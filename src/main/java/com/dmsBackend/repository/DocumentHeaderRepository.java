@@ -4,6 +4,7 @@ import com.dmsBackend.entity.BranchMaster;
 import com.dmsBackend.entity.DepartmentMaster;
 import com.dmsBackend.entity.DocApprovalStatus;
 import com.dmsBackend.entity.DocumentHeader;
+import com.dmsBackend.response.DocumentResponse;
 import io.micrometer.common.lang.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -131,27 +132,12 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     List<DocumentHeader> findPendingByDepartment(@Param("departmentId") Integer departmentId);
 
 
-
-//    @Query("""
-//       SELECT dh
-//       FROM DocumentHeader dh
-//       JOIN dh.employee e
-//       WHERE dh.categoryMaster.id = :categoryId
-//         AND dh.approvalStatus = :approvalStatus
-//         AND (COALESCE(:createdOn, dh.createdOn) = dh.createdOn OR dh.createdOn >= :createdOn)
-//         AND e.branch.id = :branchId
-//         AND e.department.id = :departmentId
-//       """)
-//    List<DocumentHeader> findDocumentsByFilters(
-//            @Param("categoryId") Integer categoryId,
-//            @Param("approvalStatus") DocApprovalStatus approvalStatus,
-//            @Param("createdOn") Timestamp createdOn,
-//            @Param("branchId") Integer branchId,
-//            @Param("departmentId") Integer departmentId
-//    );
-
+//for download report
     @Query("""
-       SELECT dh
+       SELECT new com.dmsBackend.response.DocumentResponse(
+           dh.title, dh.fileNo, dh.subject, dh.version,
+           dh.categoryMaster.name, e.branch.name, e.department.name,
+           dh.createdOn, dh.approvalStatus, SIZE(dh.documentDetails))
        FROM DocumentHeader dh
        JOIN dh.employee e
        WHERE dh.categoryMaster.id = :categoryId
@@ -160,7 +146,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
          AND e.branch.id = :branchId
          AND e.department.id = :departmentId
        """)
-    List<DocumentHeader> findDocumentsByFilters(
+    List<DocumentResponse> findFilteredDocuments(
             @Param("categoryId") Integer categoryId,
             @Param("approvalStatus") DocApprovalStatus approvalStatus,
             @Param("startDate") Timestamp startDate,
@@ -168,9 +154,6 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
             @Param("branchId") Integer branchId,
             @Param("departmentId") Integer departmentId
     );
-
-
-
 
 
 

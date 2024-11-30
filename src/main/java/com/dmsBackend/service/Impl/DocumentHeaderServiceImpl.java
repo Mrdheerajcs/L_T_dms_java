@@ -9,6 +9,7 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.CategoryMasterRepository;
 import com.dmsBackend.repository.DocumentHeaderRepository;
 import com.dmsBackend.repository.EmployeeRepository;
+import com.dmsBackend.response.DocumentResponse;
 import com.dmsBackend.service.BranchMasterService;
 import com.dmsBackend.service.DocumentHeaderService;
 import jakarta.transaction.Transactional;
@@ -478,31 +479,17 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     }
 
 
-//    @Override
-//    public List<DocumentHeader> getPendingDocumentsForAllBranches() {
-//        return documentHeaderRepository.findPendingDocumentsForAllBranches();
-//    }
-
-
-//    @Override
-//    public DocumentHeader getDocumentHeaderById(Integer headerId) {
-//        return documentHeaderRepository.findById(headerId)
-//                .orElseThrow(() -> new ResourceNotFoundException("DocumentHeader not found for id: " + headerId));
-//    }
-
-
-//    public List<DocumentHeader> getFilteredDocuments(Integer categoryId, DocApprovalStatus approvalStatus,
-//                                                     Timestamp createdOn, Integer branchId, Integer departmentId) {
-//        return documentHeaderRepository.findDocumentsByFilters(categoryId, approvalStatus, createdOn, branchId, departmentId);
-//    }
-
 
     @Override
-    public List<DocumentHeader> getFilteredDocuments(Integer categoryId, DocApprovalStatus approvalStatus,
-                                                     Timestamp startDate, Timestamp endDate,
-                                                     Integer branchId, Integer departmentId) {
-        return documentHeaderRepository.findDocumentsByFilters(categoryId, approvalStatus, startDate, endDate, branchId, departmentId);
+    public List<DocumentResponse> getFilteredDocuments(Integer categoryId, DocApprovalStatus approvalStatus,
+                                                       Timestamp startDate, Timestamp endDate,
+                                                       Integer branchId, Integer departmentId) {
+        return documentHeaderRepository.findFilteredDocuments(categoryId, approvalStatus, startDate, endDate, branchId, departmentId);
     }
+
+
+//===========================================================================================================================================================================================
+
 
 
 

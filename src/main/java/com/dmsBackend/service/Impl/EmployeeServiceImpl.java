@@ -10,6 +10,7 @@ import com.dmsBackend.repository.BranchMasterRepository;
 import com.dmsBackend.repository.DepartmentMasterRepository;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.repository.RoleMasterRepository;
+import com.dmsBackend.response.EmployeeDTO;
 import com.dmsBackend.service.EmployeeService;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -214,9 +215,13 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
-    public List<Employee> findEmployeesByBranch(BranchMaster branch) {
-        return employeeRepository.findByBranch(branch);
+    public List<EmployeeDTO> findEmployeesByBranch(BranchMaster branch) {
+        List<Employee> employees = employeeRepository.findByBranch(branch);
+        return employees.stream()
+                .map(this::mapToDTO) // Assuming `mapToDTO` method exists in the service
+                .toList();
     }
+
 
     @Override
     public List<Employee> getEmployeesByRoleIsNullById(Integer id) {
@@ -278,6 +283,29 @@ public class EmployeeServiceImpl implements EmployeeService {
     public List<Employee> findEmployeesWithNullRoleByBranch(BranchMaster branch) {
         return employeeRepository.findByRoleIsNullAndBranch(branch);
     }
+
+    @Override
+    public EmployeeDTO mapToDTO(Employee employee) {
+        if (employee == null) return null;
+
+        EmployeeDTO dto = new EmployeeDTO();
+        dto.setId(employee.getId());
+        dto.setEmployeeId(employee.getEmployeeId());
+        dto.setName(employee.getName());
+        dto.setEmail(employee.getEmail());
+        dto.setBranch(employee.getBranch());
+        dto.setMobile(employee.getMobile());
+        dto.setActive(employee.isActive());
+        dto.setCreatedOn(employee.getCreatedOn());
+        dto.setUpdatedOn(employee.getUpdatedOn());
+        dto.setDepartment(employee.getDepartment());
+        dto.setRole(employee.getRole());
+        dto.setCreatedBy(mapToDTO(employee.getCreatedBy())); // Recursive mapping
+        dto.setUpdatedBy(mapToDTO(employee.getUpdatedBy())); // Recursive mapping
+
+        return dto;
+    }
+
 
     @Override
     public List<Employee> findEmployeesWithNullRole() {

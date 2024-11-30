@@ -2,6 +2,7 @@ package com.dmsBackend.service;
 
 import com.dmsBackend.entity.DocumentHeader;
 import com.dmsBackend.entity.DocApprovalStatus;
+import com.dmsBackend.response.DocumentResponse;
 
 import java.sql.Timestamp;
 import java.util.List;
@@ -102,14 +103,9 @@ public interface DocumentHeaderService {
 
     List<DocumentHeader> getPendingDocumentsByDepartment(Integer departmentId);
 
-
-    List<DocumentHeader> getFilteredDocuments(Integer categoryId, DocApprovalStatus approvalStatus,
-                                              Timestamp startDate, Timestamp endDate,
-                                              Integer branchId, Integer departmentId);
-
-
-//    List<DocumentHeader> getFilteredDocuments(Integer categoryId, DocApprovalStatus approvalStatus,
-//                                              Timestamp createdOn, Integer branchId, Integer departmentId);
+    List<DocumentResponse> getFilteredDocuments(Integer categoryId, DocApprovalStatus approvalStatus,
+                                                Timestamp startDate, Timestamp endDate,
+                                                Integer branchId, Integer departmentId);
 
 
 

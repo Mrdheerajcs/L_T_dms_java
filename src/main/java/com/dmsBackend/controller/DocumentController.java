@@ -5,17 +5,22 @@ import com.dmsBackend.entity.*;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.sql.Timestamp;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
+
+import com.dmsBackend.response.*;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import com.dmsBackend.exception.ResourceConflictException;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.CategoryMasterRepository;
-import com.dmsBackend.response.DocumentSaveRequest;
-import com.dmsBackend.response.SearchCriteria;
 import com.dmsBackend.service.BranchMasterService;
 import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentHeaderService;
@@ -66,6 +71,9 @@ public class DocumentController {
     private CategoryMasterRepository categoryMasterRepository;
     @Autowired
     private BranchMasterService branchMasterService;
+
+    @Value("${document.storage.path}")
+    private String documentStoragePath;
 
     // ================== DocumentHeader Operations ================== //
 
@@ -332,10 +340,8 @@ public class DocumentController {
             @PathVariable String fileName) {
 
         try {
-            // Construct the file path
-            String filePath = String.format(
-                    "D:/Dheeraj_Codes/Backend/Java/Projects/dms/DocumentServer/%s/%s/%s/%s",
-                    year, month, category, fileName);
+            // Construct the file path using the property value from application.properties
+            String filePath = String.format("%s/%s/%s/%s", documentStoragePath, year, month, category, fileName);
 
             // Ensure the file path is valid
             Path path = Paths.get(filePath);
@@ -442,37 +448,63 @@ public class DocumentController {
     }
 
 
-//    @GetMapping("/filter")
-//    public List<DocumentHeader> getFilteredDocuments(
-//            @RequestParam Integer categoryId,
-//            @RequestParam DocApprovalStatus approvalStatus,
-//            @RequestParam(required = false) Timestamp createdOn, // Optional
-//            @RequestParam Integer branchId,
-//            @RequestParam Integer departmentId) {
-//        return documentHeaderService.getFilteredDocuments(categoryId, approvalStatus, createdOn, branchId, departmentId);
-//    }
+    @PostMapping("/export")
+    public void exportDocuments(@RequestBody DocFilterRequest request, HttpServletResponse response) throws IOException {
+        // Fetch the filtered documents based on the request
+        List<DocumentResponse> filteredDocuments = documentHeaderService.getFilteredDocuments(
+                request.getCategoryId(),
+                request.getApprovalStatus(),
+                request.getStartDate(),
+                request.getEndDate(),
+                request.getBranchId(),
+                request.getDepartmentId()
+        );
+
+        // Assuming you have methods in `DocumentResponse` to get the category and branch name
+        String categoryName = filteredDocuments.isEmpty() ? "Sample Category" : filteredDocuments.get(0).getCategoryName();
+        String branch = filteredDocuments.isEmpty() ? "Sample Branch" : filteredDocuments.get(0).getBranchName();
+
+        String fromDate = request.getStartDate().toString();  // Adjust formatting as needed
+        String toDate = request.getEndDate().toString();  // Adjust formatting as needed
+
+        try (OutputStream outputStream = response.getOutputStream()) {
+            // Handle PDF generation
+            if ("PDF".equalsIgnoreCase(request.getDocType())) {
+                response.setContentType("application/pdf");
+                response.setHeader("Content-Disposition", "attachment; filename=documents.pdf");
+                try {
+                    PDFGenerator.generate(outputStream, filteredDocuments, categoryName, branch, fromDate, toDate);
+                } catch (Exception e) {
+                    // Handle exception gracefully (log or rethrow)
+                    throw new IOException("Error generating PDF", e);
+                }
+            }
+            // Handle Excel generation
+            else if ("EXCEL".equalsIgnoreCase(request.getDocType())) {
+                response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                response.setHeader("Content-Disposition", "attachment; filename=documents.xlsx");
+                try {
+                    ExcelGenerator.generate(outputStream, filteredDocuments, categoryName, branch, fromDate, toDate);
+                } catch (Exception e) {
+                    // Handle exception gracefully (log or rethrow)
+                    throw new IOException("Error generating Excel", e);
+                }
+            } else {
+                throw new IllegalArgumentException("Invalid document type specified: " + request.getDocType());
+            }
+        }
+    }
 
 
-//    @GetMapping("/filter")
-//    public List<DocumentHeader> getFilteredDocuments(
-//            @RequestParam Integer categoryId,
-//            @RequestParam DocApprovalStatus approvalStatus,
-//            @RequestParam(required = false) Timestamp startDate, // Optional
-//            @RequestParam(required = false) Timestamp endDate, // Optional
-//            @RequestParam Integer branchId,
-//            @RequestParam Integer departmentId) {
-//        return documentHeaderService.getFilteredDocuments(categoryId, approvalStatus, startDate, endDate, branchId, departmentId);
-//    }
 
-    @GetMapping("/filter")
-    public List<DocumentHeader> getFilteredDocuments(
-            @RequestParam Integer categoryId,
-            @RequestParam DocApprovalStatus approvalStatus,
-            @RequestParam(required = false) Timestamp startDate, // Optional
-            @RequestParam(required = false) Timestamp endDate, // Optional
-            @RequestParam Integer branchId,
-            @RequestParam Integer departmentId) {
-        return documentHeaderService.getFilteredDocuments(categoryId, approvalStatus, startDate, endDate, branchId, departmentId);
+    public String formatDate(String date) {
+        try {
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+            return sdf.format(new SimpleDateFormat("yyyy-MM-dd").parse(date));
+        } catch (ParseException e) {
+            e.printStackTrace();
+            return "";
+        }
     }
 
 

@@ -3,6 +3,7 @@ package com.dmsBackend.service;
 import com.dmsBackend.entity.BranchMaster;
 import com.dmsBackend.entity.DepartmentMaster;
 import com.dmsBackend.entity.Employee;
+import com.dmsBackend.response.EmployeeDTO;
 import jakarta.transaction.Transactional;
 
 import java.util.List;
@@ -23,7 +24,7 @@ public interface EmployeeService {
 
     //List<Employee> findEmployeesByBranch(BranchMaster branch);
 
-    List<Employee> findEmployeesByBranch(BranchMaster branch);
+//    List<Employee> findEmployeesByBranch(BranchMaster branch);
 
     // New methods
     List<Employee> getEmployeesByRoleIsNullById(Integer id);
@@ -37,7 +38,10 @@ public interface EmployeeService {
     void changePassword(String email, String currentPassword, String newPassword);
 
 
+    List<EmployeeDTO> findEmployeesByBranch(BranchMaster branch);
     List<Employee> findEmployeesWithNullRoleByBranch(BranchMaster branch);
+
+    EmployeeDTO mapToDTO(Employee employee);
 
     List<Employee> findEmployeesWithNullRole();
 

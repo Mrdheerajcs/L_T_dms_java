@@ -63,9 +63,9 @@ public class BranchMasterServiceImpl implements BranchMasterService {
         return branchMasterRepository.findById(id);
     }
 
-    @Override
     public BranchMaster findByIdBran(Integer id) {
-        return branchMasterRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Branch not found","Id",id));
+        return branchMasterRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Branch not found", "Id", id));
     }
 
     @Override

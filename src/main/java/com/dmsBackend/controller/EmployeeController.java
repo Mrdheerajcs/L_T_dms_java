@@ -6,6 +6,8 @@ import com.dmsBackend.entity.Employee;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.payloads.Helper;
+import com.dmsBackend.response.EmployeeDTO;
+import com.dmsBackend.service.BranchMasterService;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.RoleMasterService;
 import jakarta.transaction.Transactional;
@@ -33,6 +35,8 @@ public class EmployeeController {
 
     @Autowired
     private RoleMasterService roleService;
+
+    private BranchMasterService branchService;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -102,10 +106,14 @@ public class EmployeeController {
     }
 
     @GetMapping("/findAll")
-    public ResponseEntity<List<Employee>> findAllEmployee() {
+    public ResponseEntity<List<EmployeeDTO>> findAllEmployee() {
         List<Employee> allEmployees = employeeService.findAllEmployee();
-        return ResponseEntity.ok(allEmployees);
+        List<EmployeeDTO> employeeDTOs = allEmployees.stream()
+                .map(employeeService::mapToDTO)
+                .toList();
+        return ResponseEntity.ok(employeeDTOs);
     }
+
 
     @GetMapping("/findById/{id}")
     public ResponseEntity<Employee> findByIdEmployee(@PathVariable Integer id) {
@@ -210,13 +218,21 @@ public class EmployeeController {
     }
 
     @GetMapping("/branch/{branchId}")
-    public ResponseEntity<List<Employee>> getEmployeesByBranch(@PathVariable("branchId") BranchMaster branch) {
-        List<Employee> employees = employeeService.findEmployeesByBranch(branch);
-        if (employees.isEmpty()) {
-            return ResponseEntity.noContent().build();
+    public ResponseEntity<List<EmployeeDTO>> findEmployeesByBranch(@PathVariable Integer branchId) {
+        // Fetch the BranchMaster entity using the provided branchId
+        BranchMaster branch = branchService.findByIdBran(branchId);
+
+        if (branch == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
         }
-        return ResponseEntity.ok(employees);
+
+        // Fetch employees by branch and map to DTOs
+        List<EmployeeDTO> employeeDTOs = employeeService.findEmployeesByBranch(branch);
+
+        return ResponseEntity.ok(employeeDTOs);
     }
+
+
 
     @GetMapping("/role-is-null")
     public ResponseEntity<List<Employee>> getEmployeesByRoleIsNull() {
@@ -230,10 +246,41 @@ public class EmployeeController {
         return ResponseEntity.ok(employees);
     }
 
+//    @GetMapping("/pending-by-branch")
+//    public ResponseEntity<?> getPendingEmployeesByCurrentUserBranch() {
+//        try {
+//            // Get the current authenticated user
+//            User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+//            Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
+//
+//            if (currentEmployee == null) {
+//                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Current user not found");
+//            }
+//
+//            // Check if the current user has the ADMIN role
+//            boolean isAdmin = currentUser.getAuthorities().stream()
+//                    .anyMatch(authority -> authority.getAuthority().equals("ADMIN"));
+//
+//            List<Employee> pendingEmployees;
+//            if (isAdmin) {
+//                // Admin can view pending employees from all branches
+//                pendingEmployees = employeeService.findEmployeesWithNullRole();
+//            } else if (currentEmployee.getBranch() != null) {
+//                // Non-admin users can only view pending employees from their own branch
+//                pendingEmployees = employeeService.findEmployeesWithNullRoleByBranch(currentEmployee.getBranch());
+//            } else {
+//                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Current user's branch not found");
+//            }
+//
+//            return ResponseEntity.ok(pendingEmployees);
+//        } catch (Exception e) {
+//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error fetching pending employees: " + e.getMessage());
+//        }
+//    }
+
     @GetMapping("/pending-by-branch")
     public ResponseEntity<?> getPendingEmployeesByCurrentUserBranch() {
         try {
-            // Get the current authenticated user
             User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
             Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
 
@@ -241,24 +288,27 @@ public class EmployeeController {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Current user not found");
             }
 
-            // Check if the current user has the ADMIN role
             boolean isAdmin = currentUser.getAuthorities().stream()
                     .anyMatch(authority -> authority.getAuthority().equals("ADMIN"));
 
             List<Employee> pendingEmployees;
             if (isAdmin) {
-                // Admin can view pending employees from all branches
                 pendingEmployees = employeeService.findEmployeesWithNullRole();
             } else if (currentEmployee.getBranch() != null) {
-                // Non-admin users can only view pending employees from their own branch
                 pendingEmployees = employeeService.findEmployeesWithNullRoleByBranch(currentEmployee.getBranch());
             } else {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Current user's branch not found");
             }
 
-            return ResponseEntity.ok(pendingEmployees);
+            // Map entities to DTOs
+            List<EmployeeDTO> employeeDTOs = pendingEmployees.stream()
+                    .map(employeeService::mapToDTO)
+                    .toList();
+
+            return ResponseEntity.ok(employeeDTOs);
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error fetching pending employees: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error fetching pending employees: " + e.getMessage());
         }
     }
 
