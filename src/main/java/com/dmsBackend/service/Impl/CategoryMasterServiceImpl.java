@@ -18,6 +18,7 @@ public class CategoryMasterServiceImpl implements CategoryMasterService {
 
     @Override
     public CategoryMaster savecategoryMaster(CategoryMaster categoryMaster) {
+        categoryMaster.setActive(true);
         categoryMaster.setCreatedOn(Helper.getCurrentTimeStamp());
         categoryMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
         return categoryMasterRepository.save(categoryMaster);
