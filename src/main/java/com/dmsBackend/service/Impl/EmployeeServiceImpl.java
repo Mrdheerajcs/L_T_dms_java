@@ -300,11 +300,25 @@ public class EmployeeServiceImpl implements EmployeeService {
         dto.setUpdatedOn(employee.getUpdatedOn());
         dto.setDepartment(employee.getDepartment());
         dto.setRole(employee.getRole());
-        dto.setCreatedBy(mapToDTO(employee.getCreatedBy())); // Recursive mapping
-        dto.setUpdatedBy(mapToDTO(employee.getUpdatedBy())); // Recursive mapping
+
+        // Handle createdBy and updatedBy with limited mapping or null-check
+        if (employee.getCreatedBy() != null) {
+            EmployeeDTO createdByDTO = new EmployeeDTO();
+            createdByDTO.setId(employee.getCreatedBy().getId());
+            createdByDTO.setName(employee.getCreatedBy().getName());
+            dto.setCreatedBy(createdByDTO);
+        }
+
+        if (employee.getUpdatedBy() != null) {
+            EmployeeDTO updatedByDTO = new EmployeeDTO();
+            updatedByDTO.setId(employee.getUpdatedBy().getId());
+            updatedByDTO.setName(employee.getUpdatedBy().getName());
+            dto.setUpdatedBy(updatedByDTO);
+        }
 
         return dto;
     }
+
 
 
     @Override

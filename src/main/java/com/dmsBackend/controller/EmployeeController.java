@@ -109,7 +109,7 @@ public class EmployeeController {
     public ResponseEntity<List<EmployeeDTO>> findAllEmployee() {
         List<Employee> allEmployees = employeeService.findAllEmployee();
         List<EmployeeDTO> employeeDTOs = allEmployees.stream()
-                .map(employeeService::mapToDTO)
+                .map(employeeService::mapToDTO) // Calls updated mapToDTO
                 .toList();
         return ResponseEntity.ok(employeeDTOs);
     }
