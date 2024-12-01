@@ -30,20 +30,24 @@ import java.util.Optional;
 //@CrossOrigin("https://happytyagi.github.io/DmsFrontend/")
 public class EmployeeController {
 
-    @Autowired
-    private EmployeeService employeeService;
+    private final EmployeeService employeeService;
+    private final RoleMasterService roleService;
+    private final BranchMasterService branchService;
+    private final PasswordEncoder passwordEncoder;
+    private final JavaMailSender mailSender;
 
-    @Autowired
-    private RoleMasterService roleService;
-
-    private BranchMasterService branchService;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
-
-
-    @Autowired
-    private JavaMailSender mailSender;
+    public EmployeeController(
+            EmployeeService employeeService,
+            RoleMasterService roleService,
+            BranchMasterService branchService,
+            PasswordEncoder passwordEncoder,
+            JavaMailSender mailSender) {
+        this.employeeService = employeeService;
+        this.roleService = roleService;
+        this.branchService = branchService;
+        this.passwordEncoder = passwordEncoder;
+        this.mailSender = mailSender;
+    }
 
     @PutMapping("/update/{id}")
     @Transactional
