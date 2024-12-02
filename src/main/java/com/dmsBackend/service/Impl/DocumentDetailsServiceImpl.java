@@ -7,6 +7,7 @@ import com.dmsBackend.repository.DocumentHeaderRepository;
 import com.dmsBackend.service.DocumentDetailsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -26,6 +27,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     private final DocumentDetailsRepository documentDetailsRepository;
     private final DocumentHeaderRepository documentHeaderRepository;
 
+    @Value("${document.storage.path}")
+    private String documentStoragePath;
+
     public DocumentDetailsServiceImpl(DocumentDetailsRepository documentDetailsRepository, DocumentHeaderRepository documentHeaderRepository) {
         this.documentDetailsRepository = documentDetailsRepository;
         this.documentHeaderRepository = documentHeaderRepository;
@@ -38,9 +42,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         String year = String.valueOf(LocalDate.now().getYear());
         String month = String.format("%02d", LocalDate.now().getMonthValue());
 
-        // Construct base directory
-        String baseDir = "D:/Dheeraj_Codes/Backend/Java/Projects/dms/DocumentServer"
-                + "/" + year + "/" + month + "/" + category;
+        // Construct base directory using injected property
+        String baseDir = String.format("%s/%s/%s/%s", documentStoragePath, year, month, category);
 
         // Create the directory if it doesn't exist
         File directory = new File(baseDir);

@@ -7,6 +7,8 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.MalformedURLException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.sql.Timestamp;
 import java.text.ParseException;
@@ -74,6 +76,8 @@ public class DocumentController {
 
     @Value("${document.storage.path}")
     private String documentStoragePath;
+
+
 
     // ================== DocumentHeader Operations ================== //
 
@@ -340,38 +344,59 @@ public class DocumentController {
             @PathVariable String fileName) {
 
         try {
-            // Construct the file path using the property value from application.properties
-            String filePath = String.format("%s/%s/%s/%s", documentStoragePath, year, month, category, fileName);
+            // Decode the category and fileName to handle special characters
+            category = URLDecoder.decode(category, StandardCharsets.UTF_8.name());
+            fileName = URLDecoder.decode(fileName, StandardCharsets.UTF_8.name());
 
-            // Ensure the file path is valid
+            // Construct the full file path
+            String filePath = String.format("%s/%s/%s/%s/%s", documentStoragePath, year, month, category, fileName);
             Path path = Paths.get(filePath);
-            Resource resource = new UrlResource(path.toUri());
 
-            if (resource.exists() && resource.isReadable()) {
-                // Determine the MIME type
-                String mimeType = Files.probeContentType(path);
+            System.out.println("Requested File Path: " + filePath);
 
-                if (mimeType == null) {
-                    // Fallback to generic binary stream if MIME type cannot be determined
-                    mimeType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
-                }
-
-                // Return the file as a resource
-                return ResponseEntity.ok()
-                        .contentType(MediaType.parseMediaType(mimeType))
-                        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
-                        .body(resource);
-            } else {
-                throw new RuntimeException("File not found or not readable: " + fileName);
+            // Check if the file exists and is readable
+            if (!Files.exists(path)) {
+                System.err.println("File does not exist: " + filePath);
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
             }
+            if (!Files.isReadable(path)) {
+                System.err.println("File is not readable: " + filePath);
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(null);
+            }
+
+            // Create a Resource for the file
+            Resource resource = new UrlResource(path.toUri());
+            if (!resource.exists() || !resource.isReadable()) {
+                System.err.println("Resource is not accessible: " + path.toUri());
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+            }
+
+            // Detect MIME type
+            String mimeType = Files.probeContentType(path);
+            if (mimeType == null) {
+                mimeType = "application/octet-stream";
+            }
+
+            System.out.println("MIME Type: " + mimeType);
+
+            // Return the file as a response
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(mimeType))
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
+                    .body(resource);
+
         } catch (MalformedURLException e) {
-            throw new RuntimeException("Error retrieving file: " + fileName, e);
+            System.err.println("Malformed URL: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
         } catch (IOException e) {
-            throw new RuntimeException("Error determining MIME type for file: " + fileName, e);
+            System.err.println("I/O error: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
         } catch (Exception e) {
-            throw new RuntimeException("Unexpected error occurred while downloading the file: " + fileName, e);
+            System.err.println("Unexpected error: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
         }
     }
+
 
     // You can add more endpoints for retrieving DocumentDetails if needed
 
