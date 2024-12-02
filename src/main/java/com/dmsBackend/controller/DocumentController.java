@@ -313,11 +313,11 @@ public class DocumentController {
         return ResponseEntity.ok(result);
     }
 
-    @GetMapping("/document/summary/by/{employeeId}")
-    public ResponseEntity<Map<String, Object>> getDocumentSummaryByEmployee(@PathVariable Integer employeeId) {
-        Map<String, Object> summary = documentHeaderService.getApprovalSummaryByEmployeeId(employeeId);
-        return ResponseEntity.ok(summary);
-    }
+//    @GetMapping("/document/summary/by/{employeeId}")
+//    public ResponseEntity<Map<String, Object>> getDocumentSummaryByEmployee(@PathVariable Integer employeeId) {
+//        Map<String, Object> summary = documentHeaderService.getApprovalSummaryByEmployeeId(employeeId);
+//        return ResponseEntity.ok(summary);
+//    }
 
 
     // ================== DocumentDetails (File Upload) Operations ================== //
@@ -533,5 +533,31 @@ public class DocumentController {
     }
 
 
+    //for user
+    @GetMapping("/document/summary/by/{employeeId}")
+    public ResponseEntity<Map<String, Object>> getDocumentSummaryByEmployee(@PathVariable Integer employeeId) {
+        Map<String, Object> summary = documentHeaderService.getApprovalSummaryByEmployeeId(employeeId);
+        return ResponseEntity.ok(summary);
+    }
 
+    //branch and department
+    @GetMapping("/branch/{branchId}")
+    public ResponseEntity<Map<String, Object>> getMonthlySummaryByBranch(@PathVariable Integer branchId) {
+        Map<String, Object> response = documentHeaderService.getMonthlyApprovalSummary("branch", branchId);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/department/{departmentId}")
+    public ResponseEntity<Map<String, Object>> getMonthlySummaryByDepartment(@PathVariable Integer departmentId) {
+        Map<String, Object> response = documentHeaderService.getMonthlyApprovalSummary("department", departmentId);
+        return ResponseEntity.ok(response);
+    }
+
+    //system admin
+
+    @GetMapping("/total")
+    public ResponseEntity<Map<String, Object>> getMonthlyTotalSummary() {
+        Map<String, Object> response = documentHeaderService.getTotalMonthlySummary();
+        return ResponseEntity.ok(response);
+    }
 }

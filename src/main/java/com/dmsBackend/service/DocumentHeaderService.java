@@ -115,4 +115,9 @@ public interface DocumentHeaderService {
     long countApprovedByDepartmentId(Integer departmentId);
 
     long countRejectedByDepartmentId(Integer departmentId);
+
+
+    Map<String, Object> getMonthlyApprovalSummary(String queryType, Integer departmentOrBranchId);
+
+    Map<String, Object> getTotalMonthlySummary();
 }

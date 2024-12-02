@@ -1,10 +1,9 @@
 package com.dmsBackend.repository;
 
-import com.dmsBackend.entity.BranchMaster;
-import com.dmsBackend.entity.DepartmentMaster;
-import com.dmsBackend.entity.Employee;
-import com.dmsBackend.entity.RoleMaster;
+import com.dmsBackend.entity.*;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -58,4 +57,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
     long countByDepartmentId(Integer departmentId);
 
     long countByDepartmentIdAndRoleIsNull(Integer departmentId);
+
+    long countByCreatedById(Integer createdById);
+
 }

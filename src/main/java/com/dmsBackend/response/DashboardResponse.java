@@ -39,4 +39,11 @@ public class DashboardResponse {
     private long totalApprovedStatusDocByDepartmentId;
     private long totalRejectedStatusDocByDepartmentId;
 
+    private long createdByCount;
+    private long pendingDocsbyid;
+    private long approvedDocsbyid;
+    private long rejectedDocsbyid;
+
+
+
 }

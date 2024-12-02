@@ -16,6 +16,7 @@ import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -379,46 +380,48 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         return groupedResult;
     }
 
-    @Override
-    public Map<String, Object> getApprovalSummaryByEmployeeId(Integer employeeId) {
-        List<Object[]> rejectedCounts = documentHeaderRepository.countByEmployeeAndApprovalStatusGroupedByMonth(employeeId, DocApprovalStatus.REJECTED);
-        List<Object[]> approvedCounts = documentHeaderRepository.countByEmployeeAndApprovalStatusGroupedByMonth(employeeId, DocApprovalStatus.APPROVED);
-
-        // Initialize month names
-        String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
-
-        // Initialize document counts for each month (12 months)
-        int[] rejectedDocuments = new int[12];
-        int[] approvedDocuments = new int[12];
-
-        // Fill rejected document counts based on query results
-        for (Object[] row : rejectedCounts) {
-            Integer month = (Integer) row[0];
-            Long count = (Long) row[1];
-            rejectedDocuments[month - 1] = count.intValue();  // month - 1 to convert to 0-based index
-        }
-
-        // Fill approved document counts based on query results
-        for (Object[] row : approvedCounts) {
-            Integer month = (Integer) row[0];
-            Long count = (Long) row[1];
-            approvedDocuments[month - 1] = count.intValue();  // month - 1 to convert to 0-based index
-        }
-
-        // Construct the response map
-        Map<String, Object> response = new HashMap<>();
-        response.put("months", months);
-        response.put("rejectedDocuments", rejectedDocuments);
-        response.put("approvedDocuments", approvedDocuments);
-
-        return response;
-    }
+//    @Override
+//    public Map<String, Object> getApprovalSummaryByEmployeeId(Integer employeeId) {
+//        List<Object[]> rejectedCounts = documentHeaderRepository.countByEmployeeAndApprovalStatusGroupedByMonth(employeeId, DocApprovalStatus.REJECTED);
+//        List<Object[]> approvedCounts = documentHeaderRepository.countByEmployeeAndApprovalStatusGroupedByMonth(employeeId, DocApprovalStatus.APPROVED);
+//
+//        // Initialize month names
+//        String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+//
+//        // Initialize document counts for each month (12 months)
+//        int[] rejectedDocuments = new int[12];
+//        int[] approvedDocuments = new int[12];
+//
+//        // Fill rejected document counts based on query results
+//        for (Object[] row : rejectedCounts) {
+//            Integer month = (Integer) row[0];
+//            Long count = (Long) row[1];
+//            rejectedDocuments[month - 1] = count.intValue();  // month - 1 to convert to 0-based index
+//        }
+//
+//        // Fill approved document counts based on query results
+//        for (Object[] row : approvedCounts) {
+//            Integer month = (Integer) row[0];
+//            Long count = (Long) row[1];
+//            approvedDocuments[month - 1] = count.intValue();  // month - 1 to convert to 0-based index
+//        }
+//
+//        // Construct the response map
+//        Map<String, Object> response = new HashMap<>();
+//        response.put("months", months);
+//        response.put("rejectedDocuments", rejectedDocuments);
+//        response.put("approvedDocuments", approvedDocuments);
+//
+//        return response;
+//    }
 
     @Override
     public List<DocumentHeader> getPendingDocumentsByBranch(Integer branchId) {
         return documentHeaderRepository.findPendingByBranch(branchId);
 
     }
+
+
 
     @Override
     public List<DocumentHeader> findApprovedDocumentsByBranchAdmin(Integer employeeId) {
@@ -508,11 +511,120 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     }
 
 
+
 //===========================================================================================================================================================================================
 
+    @Override
+    public Map<String, Object> getApprovalSummaryByEmployeeId(Integer employeeId) {
+        // Fetch counts grouped by month and status
+        List<Object[]> results = documentHeaderRepository.countByEmployeeGroupedByStatusAndMonth(employeeId);
+
+        // Initialize month names
+        String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+
+        // Initialize document counts for each status (12 months each)
+        int[] pendingDocuments = new int[12];
+        int[] rejectedDocuments = new int[12];
+        int[] approvedDocuments = new int[12];
+
+        // Populate the counts based on query results
+        for (Object[] row : results) {
+            Integer month = (Integer) row[0]; // Month (1-12)
+            DocApprovalStatus status = (DocApprovalStatus) row[1]; // Approval status
+            Long count = (Long) row[2]; // Document count
+
+            int index = month - 1; // Convert month to 0-based index
+            switch (status) {
+                case PENDING -> pendingDocuments[index] = count.intValue();
+                case REJECTED -> rejectedDocuments[index] = count.intValue();
+                case APPROVED -> approvedDocuments[index] = count.intValue();
+            }
+        }
+
+        // Construct the response map
+        Map<String, Object> response = new HashMap<>();
+        response.put("months", months);
+        response.put("pendingDocuments", pendingDocuments);
+        response.put("rejectedDocuments", rejectedDocuments);
+        response.put("approvedDocuments", approvedDocuments);
+
+        return response;
+    }
 
 
+    @Override
+    public Map<String, Object> getMonthlyApprovalSummary(String queryType, Integer departmentOrBranchId) {
+        String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+        int[] pendingDocuments = new int[12];
+        int[] rejectedDocuments = new int[12];
+        int[] approvedDocuments = new int[12];
 
+        // Choose query based on the type
+        List<Object[]> results;
+        if ("department".equals(queryType)) {
+            results = documentHeaderRepository.countByDepartment(departmentOrBranchId);
+        } else if ("branch".equals(queryType)) {
+            results = documentHeaderRepository.countByBranch(departmentOrBranchId);
+        } else {
+            throw new IllegalArgumentException("Invalid query type.");
+        }
+
+        // Populate counts from query results
+        for (Object[] row : results) {
+            Integer month = (Integer) row[0]; // 1-12
+            DocApprovalStatus status = (DocApprovalStatus) row[1]; // Cast to the enum
+            Long count = (Long) row[2];
+
+            int index = month - 1; // Convert to 0-based index
+            switch (status) {
+                case PENDING -> pendingDocuments[index] = count.intValue();
+                case REJECTED -> rejectedDocuments[index] = count.intValue();
+                case APPROVED -> approvedDocuments[index] = count.intValue();
+            }
+        }
+
+        // Construct the JSON response
+        Map<String, Object> response = new HashMap<>();
+        response.put("months", months);
+        response.put("pendingDocuments", pendingDocuments);
+        response.put("rejectedDocuments", rejectedDocuments);
+        response.put("approvedDocuments", approvedDocuments);
+
+        return response;
+}
+
+    public Map<String, Object> getTotalMonthlySummary() {
+        String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+        int[] pendingDocuments = new int[12];
+        int[] rejectedDocuments = new int[12];
+        int[] approvedDocuments = new int[12];
+
+        List<Object[]> results = documentHeaderRepository.countTotalByMonth();
+
+        // Populate counts from query results
+        for (Object[] row : results) {
+            // Convert BigDecimal to Integer for the month
+            Integer month = ((BigDecimal) row[0]).intValue();
+            String status = (String) row[1]; // "PENDING", "REJECTED", "APPROVED"
+            Long count = (Long) row[2];
+
+            int index = month - 1; // Convert to 0-based index
+            switch (status) {
+                case "PENDING" -> pendingDocuments[index] = count.intValue();
+                case "REJECTED" -> rejectedDocuments[index] = count.intValue();
+                case "APPROVED" -> approvedDocuments[index] = count.intValue();
+            }
+        }
+
+        // Construct the JSON response
+        Map<String, Object> response = new HashMap<>();
+        response.put("months", months);
+        response.put("pendingDocuments", pendingDocuments);
+        response.put("rejectedDocuments", rejectedDocuments);
+        response.put("approvedDocuments", approvedDocuments);
+
+        return response;
+    }
 
 }
 

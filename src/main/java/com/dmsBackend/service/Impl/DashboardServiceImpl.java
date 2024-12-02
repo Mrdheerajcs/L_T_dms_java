@@ -1,5 +1,6 @@
 package com.dmsBackend.service.Impl;
 
+import com.dmsBackend.entity.DocApprovalStatus;
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.DashboardResponse;
@@ -77,6 +78,19 @@ public class DashboardServiceImpl implements DashboardService {
         dashboardResponse.setTotalRejectedDocuments(documentHeaderService.countRejectedDocuments());
         dashboardResponse.setTotalPendingDocuments(documentHeaderService.countPendingDocuments());
         dashboardResponse.setTotalNullEmployeeType(employeeService.countEmployeesByRoleNull());
+
+
+        //user
+        long createdByCount = employeeRepository.countByCreatedById(empId);
+        dashboardResponse.setCreatedByCount(createdByCount);
+
+        long pendingCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatus(empId, DocApprovalStatus.PENDING);
+        long approvedCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatus(empId, DocApprovalStatus.APPROVED);
+        long rejectedCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatus(empId, DocApprovalStatus.REJECTED);
+
+        dashboardResponse.setPendingDocsbyid(pendingCount);
+        dashboardResponse.setApprovedDocsbyid(approvedCount);
+        dashboardResponse.setRejectedDocsbyid(rejectedCount);
 
         // Set branch-specific counts
         dashboardResponse.setBranchUser(employeeRepository.countByBranchId(branchId));
