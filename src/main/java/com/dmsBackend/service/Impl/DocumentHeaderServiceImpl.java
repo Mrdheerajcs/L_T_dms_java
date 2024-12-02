@@ -487,6 +487,26 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         return documentHeaderRepository.findFilteredDocuments(categoryId, approvalStatus, startDate, endDate, branchId, departmentId);
     }
 
+    @Override
+    public long countDocumentHeadersByDepartmentId(Integer departmentId) {
+        return documentHeaderRepository.countByEmployee_Department_Id(departmentId);
+    }
+
+    @Override
+    public long countPendingDocumentsByDepartmentId(Integer departmentId) {
+        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatus(departmentId, DocApprovalStatus.PENDING);
+    }
+
+    @Override
+    public long countApprovedByDepartmentId(Integer departmentId) {
+        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatus(departmentId, DocApprovalStatus.APPROVED);
+    }
+
+    @Override
+    public long countRejectedByDepartmentId(Integer departmentId) {
+        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatus(departmentId, DocApprovalStatus.REJECTED);
+    }
+
 
 //===========================================================================================================================================================================================
 

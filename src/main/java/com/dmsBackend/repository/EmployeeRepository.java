@@ -54,4 +54,8 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
     List<Employee> findByDepartment(DepartmentMaster department);
 
     List<Employee> findByRoleIsNullAndDepartment(DepartmentMaster department);
+
+    long countByDepartmentId(Integer departmentId);
+
+    long countByDepartmentIdAndRoleIsNull(Integer departmentId);
 }

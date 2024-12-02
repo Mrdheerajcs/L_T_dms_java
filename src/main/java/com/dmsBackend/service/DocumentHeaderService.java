@@ -108,5 +108,11 @@ public interface DocumentHeaderService {
                                                 Integer branchId, Integer departmentId);
 
 
+    long countDocumentHeadersByDepartmentId(Integer departmentId);
 
+    long countPendingDocumentsByDepartmentId(Integer departmentId);
+
+    long countApprovedByDepartmentId(Integer departmentId);
+
+    long countRejectedByDepartmentId(Integer departmentId);
 }

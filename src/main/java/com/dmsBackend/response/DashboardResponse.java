@@ -32,4 +32,11 @@ public class DashboardResponse {
     private long departmentCountForBranch;
     private long nullRoleEmployeeCountForBranch;
 
+    private long departmentUser;
+    private long nullRoleEmployeeCountForDepartment;
+    private long totalDocumentsByDepartmentId;
+    private long totalPendingDocumentsByDepartmentId;
+    private long totalApprovedStatusDocByDepartmentId;
+    private long totalRejectedStatusDocByDepartmentId;
+
 }

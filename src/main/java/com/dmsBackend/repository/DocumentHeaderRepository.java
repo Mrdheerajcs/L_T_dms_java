@@ -156,7 +156,8 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     );
 
 
+    long countByEmployee_Department_Id(Integer departmentId);
 
-
+    long countByEmployee_Department_IdAndApprovalStatus(Integer departmentId, DocApprovalStatus docApprovalStatus);
 }
 

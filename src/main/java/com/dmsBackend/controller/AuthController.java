@@ -48,110 +48,65 @@ public class AuthController {
     public ResponseEntity<?> login(@RequestBody @Valid AuthRequest authRequest) {
         logger.info("User {} is attempting to login.", authRequest.getEmail());
 
-        // Check for null or empty email
+        // Validate email and password
         if (authRequest.getEmail() == null || authRequest.getEmail().trim().isEmpty()) {
-            return ResponseEntity
-                    .status(HttpStatus.BAD_REQUEST)
-                    .body(new ErrorResponse("Email cannot be empty"));
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email cannot be empty");
         }
-
-        // Check for null or empty password
         if (authRequest.getPassword() == null || authRequest.getPassword().trim().isEmpty()) {
-            return ResponseEntity
-                    .status(HttpStatus.BAD_REQUEST)
-                    .body(new ErrorResponse("Password cannot be empty"));
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password cannot be empty");
         }
 
         try {
             // Check if the employee exists
             Employee employee = employeeService.findByEmail(authRequest.getEmail());
-
-            // If employee doesn't exist, return email incorrect message
             if (employee == null) {
-                logger.error("Login attempt with non-existent email: {}", authRequest.getEmail());
-                return ResponseEntity
-                        .status(HttpStatus.UNAUTHORIZED)
-                        .body(new ErrorResponse("Email is incorrect"));
+                logger.warn("Login attempt with non-existent email: {}", authRequest.getEmail());
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid email or password");
             }
 
             // Attempt authentication
+            Authentication authentication;
             try {
-                Authentication authentication = authenticationManager.authenticate(
+                authentication = authenticationManager.authenticate(
                         new UsernamePasswordAuthenticationToken(authRequest.getEmail(), authRequest.getPassword())
                 );
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             } catch (BadCredentialsException e) {
-                // If authentication fails, return password incorrect message
-                logger.error("Bad credentials for user {}", authRequest.getEmail());
-                return ResponseEntity
-                        .status(HttpStatus.UNAUTHORIZED)
-                        .body(new ErrorResponse("Password is incorrect"));
+                logger.warn("Invalid credentials for user {}", authRequest.getEmail());
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid email or password");
             }
 
-            try {
-                Authentication authentication = authenticationManager.authenticate(
-                        new UsernamePasswordAuthenticationToken(authRequest.getEmail(), authRequest.getPassword())
-                );
-                SecurityContextHolder.getContext().setAuthentication(authentication);
-            } catch (BadCredentialsException e) {
-                // If authentication fails, return generic invalid credentials message
-                logger.error("Invalid credentials for user {}", authRequest.getEmail());
-                return ResponseEntity
-                        .status(HttpStatus.UNAUTHORIZED)
-                        .body(new ErrorResponse("Invalid email or password. Please try again."));
-            }
-
-            // Check if the employee is active
+            // Validate employee's status and role
             if (!employee.isActive()) {
                 logger.warn("Login attempt by inactive employee: {}", authRequest.getEmail());
-                return ResponseEntity
-                        .status(HttpStatus.FORBIDDEN)
-                        .body(new ErrorResponse("Your account is currently inactive. Please contact administrator."));
+                return buildErrorResponse(HttpStatus.FORBIDDEN, "Your account is inactive. Contact the administrator.");
             }
 
-            // Check if the employee has roles assigned
-            if (employee.getRole() == null) {
-                logger.error("Login attempt by employee with no role: {}", authRequest.getEmail());
-                return ResponseEntity
-                        .status(HttpStatus.FORBIDDEN)
-                        .body(new ErrorResponse("No role assigned. Contact system administrator."));
+            String role = employee.getRole() != null ? employee.getRole().getRole() : null;
+            if (role == null || role.isEmpty() || "Unknown".equalsIgnoreCase(role)) {
+                logger.error("Invalid role for user: {}", authRequest.getEmail());
+                return buildErrorResponse(HttpStatus.FORBIDDEN, "Role not valid. Contact the administrator.");
             }
 
-            // Get the employee's primary role
-            RoleMaster primaryRole = employee.getRole();
-            String role = primaryRole != null ? primaryRole.getRole() : "Unknown";
-
-            if ("Unknown".equals(role)) {
-                logger.error("Login attempt by employee with unknown role: {}", authRequest.getEmail());
-                return ResponseEntity
-                        .status(HttpStatus.FORBIDDEN)
-                        .body(new ErrorResponse("Role not found. Contact system administrator."));
-            }
-
-            // Send OTP for login as part of 2FA
+            // Send OTP for login
             return sendOtpForLogin(employee, authRequest.getEmail(), role);
 
         } catch (Exception e) {
-            logger.error("Unexpected error during login attempt: {}", e.getMessage());
-            return ResponseEntity
-                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(new ErrorResponse( "user not found "));
+            logger.error("Unexpected error during login attempt: {}", e.getMessage(), e);
+            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred. Please try again.");
         }
     }
 
+    private ResponseEntity<?> buildErrorResponse(HttpStatus status, String message) {
+        return ResponseEntity.status(status).body(new ErrorResponse(message));
+    }
+
+    // ErrorResponse Class
     class ErrorResponse {
         private String message;
-        private String details; // Optional additional details
 
-        // Constructor with just message
         public ErrorResponse(String message) {
             this.message = message;
-        }
-
-        // Constructor with message and details
-        public ErrorResponse(String message, String details) {
-            this.message = message;
-            this.details = details;
         }
 
         public String getMessage() {
@@ -161,15 +116,8 @@ public class AuthController {
         public void setMessage(String message) {
             this.message = message;
         }
-
-        public String getDetails() {
-            return details;
-        }
-
-        public void setDetails(String details) {
-            this.details = details;
-        }
     }
+
 
     @PostMapping("/verifyOtp")
     public ResponseEntity<?> verifyOtp(@RequestBody @Valid OtpRequest otpRequest) {
