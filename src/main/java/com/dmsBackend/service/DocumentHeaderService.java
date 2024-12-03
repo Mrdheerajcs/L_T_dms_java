@@ -2,6 +2,7 @@ package com.dmsBackend.service;
 
 import com.dmsBackend.entity.DocumentHeader;
 import com.dmsBackend.entity.DocApprovalStatus;
+import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.DocumentResponse;
 
 import java.sql.Timestamp;
@@ -22,7 +23,7 @@ public interface DocumentHeaderService {
 
     DocumentHeader updateApprovalStatus(Integer id, DocApprovalStatus status, String rejectionReason, Integer employeeId);
 
-    DocumentHeader updateDocumentHeader(DocumentHeader documentHeader);
+    ApiResponse<DocumentHeader> updateDocumentHeader(DocumentHeader documentHeader);
 
     DocumentHeader updateActiveStatus(Integer id, boolean isActive);
 

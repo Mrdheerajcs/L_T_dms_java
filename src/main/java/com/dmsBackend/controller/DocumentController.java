@@ -16,6 +16,7 @@ import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 
 import com.dmsBackend.response.*;
+import com.dmsBackend.response.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -133,29 +134,16 @@ public class DocumentController {
 
 
     @PostMapping("/update")
-    public ResponseEntity<?> updateDocument(
-            @RequestBody DocumentSaveRequest documentSaveRequest) {
+    public ResponseEntity<ApiResponse<DocumentHeader>> updateDocument(@RequestBody DocumentSaveRequest documentSaveRequest) {
         System.out.println("Received document: " + documentSaveRequest.getDocumentHeader());
-        try {
             // Extract DocumentHeader from the request
-            DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
+        DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
 
             // Update DocumentHeader
-            DocumentHeader updatedDocumentHeader = documentHeaderService.updateDocumentHeader(documentHeader);
-
-            return ResponseEntity.ok("Document updated successfully");
-        } catch (ResourceConflictException e) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
-        } catch (ResourceNotFoundException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
+        ApiResponse<DocumentHeader> updatedDocumentHeader = documentHeaderService.updateDocumentHeader(documentHeader);
             // Log the exception message for debugging
-            System.out.println(e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error updating document");
+        return new ResponseEntity<>(updatedDocumentHeader, HttpStatus.OK);
         }
-    }
 
     // Update an existing DocumentHeader
 //    @PutMapping("/update/{id}")

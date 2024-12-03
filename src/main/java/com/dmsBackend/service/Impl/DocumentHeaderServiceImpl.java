@@ -9,9 +9,12 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.CategoryMasterRepository;
 import com.dmsBackend.repository.DocumentHeaderRepository;
 import com.dmsBackend.repository.EmployeeRepository;
+import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.DocumentResponse;
 import com.dmsBackend.service.BranchMasterService;
 import com.dmsBackend.service.DocumentHeaderService;
+import com.dmsBackend.utils.ResponseUtils;
+import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -92,7 +95,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
 
     @Override
-    public DocumentHeader updateDocumentHeader(DocumentHeader documentHeader) {
+    @Transactional
+    public ApiResponse<DocumentHeader> updateDocumentHeader(DocumentHeader documentHeader) {
         // Check if the document exists before updating
         DocumentHeader existingDocument = documentHeaderRepository.findById(documentHeader.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentHeader.getId()));
@@ -123,9 +127,10 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         existingDocument.setSubject(documentHeader.getSubject());
         existingDocument.setVersion(documentHeader.getVersion());
         existingDocument.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
-
         // Return the updated document
-        return documentHeaderRepository.save(existingDocument);
+        DocumentHeader updatedDocument=documentHeaderRepository.save(existingDocument);
+        return ResponseUtils.createSuccessResponse( updatedDocument, new TypeReference<>() {
+        });
     }
 
     //Update Document Active Status (Soft Delete)
