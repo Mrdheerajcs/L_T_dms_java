@@ -134,17 +134,15 @@ public class DocumentController {
 
 
     @PostMapping("/update")
-    public ResponseEntity<ApiResponse<DocumentHeader>> updateDocument(@RequestBody DocumentSaveRequest documentSaveRequest) {
-        System.out.println("Received document: " + documentSaveRequest.getDocumentHeader());
+    public ResponseEntity<ApiResponse<MessageResponse>> updateDocument(@RequestBody DocumentSaveRequest documentSaveRequest) {
+      //  System.out.println("Received document: " + documentSaveRequest.getDocumentHeader());
             // Extract DocumentHeader from the request
         DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
-
             // Update DocumentHeader
-        ApiResponse<DocumentHeader> updatedDocumentHeader = documentHeaderService.updateDocumentHeader(documentHeader);
+        ApiResponse<MessageResponse> updatedDocumentHeader = documentHeaderService.updateDocumentHeader(documentHeader);
             // Log the exception message for debugging
         return new ResponseEntity<>(updatedDocumentHeader, HttpStatus.OK);
         }
-
     // Update an existing DocumentHeader
 //    @PutMapping("/update/{id}")
 //    public ResponseEntity<?> updateDocumentHeader(@PathVariable Integer id,

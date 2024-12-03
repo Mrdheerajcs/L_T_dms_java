@@ -11,15 +11,16 @@ import com.dmsBackend.repository.DocumentHeaderRepository;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.DocumentResponse;
+import com.dmsBackend.response.MessageResponse;
 import com.dmsBackend.service.BranchMasterService;
 import com.dmsBackend.service.DocumentHeaderService;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -96,8 +97,10 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     @Transactional
-    public ApiResponse<DocumentHeader> updateDocumentHeader(DocumentHeader documentHeader) {
+    public ApiResponse<MessageResponse> updateDocumentHeader(DocumentHeader documentHeader) {
         // Check if the document exists before updating
+
+        MessageResponse msg=new MessageResponse();
         DocumentHeader existingDocument = documentHeaderRepository.findById(documentHeader.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentHeader.getId()));
 
@@ -128,8 +131,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         existingDocument.setVersion(documentHeader.getVersion());
         existingDocument.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
         // Return the updated document
-        DocumentHeader updatedDocument=documentHeaderRepository.save(existingDocument);
-        return ResponseUtils.createSuccessResponse( updatedDocument, new TypeReference<>() {
+        try {
+            DocumentHeader updatedDocument = documentHeaderRepository.save(existingDocument);
+        }catch(Exception ex ){
+            msg.setMsg("Update Document UnSuccessful");
+            return ResponseUtils.createFailureResponse(msg, new TypeReference<>(){},ex.getMessage(), HttpStatus.CONFLICT.value());
+        }
+        msg.setMsg("Update Document Successful");
+        return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {
         });
     }
 
