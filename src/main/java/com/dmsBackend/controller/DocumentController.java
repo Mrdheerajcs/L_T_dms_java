@@ -133,23 +133,17 @@ public class DocumentController {
 
 
     @PostMapping("/update")
-    public ResponseEntity<?> updateDocumentWithFiles(
+    public ResponseEntity<?> updateDocument(
             @RequestBody DocumentSaveRequest documentSaveRequest) {
         System.out.println("Received document: " + documentSaveRequest.getDocumentHeader());
-        System.out.println("Received file paths: " + documentSaveRequest.getFilePaths());
         try {
-            // Extract DocumentHeader and file paths from the request
+            // Extract DocumentHeader from the request
             DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
-            List<String> filePaths = documentSaveRequest.getFilePaths();
 
             // Update DocumentHeader
             DocumentHeader updatedDocumentHeader = documentHeaderService.updateDocumentHeader(documentHeader);
 
-            // Update file details associated with the updated document header
-            documentDetailsService.updateFileDetails(updatedDocumentHeader, filePaths);
-
-            return ResponseEntity.ok("Document and files updated successfully");
-
+            return ResponseEntity.ok("Document updated successfully");
         } catch (ResourceConflictException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
         } catch (ResourceNotFoundException e) {
@@ -157,7 +151,9 @@ public class DocumentController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error updating document and files");
+            // Log the exception message for debugging
+            System.out.println(e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error updating document");
         }
     }
 
