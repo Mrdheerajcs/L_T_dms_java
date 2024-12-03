@@ -53,15 +53,12 @@ public class DashboardServiceImpl implements DashboardService {
         // Convert employeeId from String to Integer
         Integer empId = Integer.parseInt(employeeId);
 
-        // Find employee and branch ID
+        // Find employee
         Employee employee = employeeRepository.findById(empId).orElseThrow(() -> new RuntimeException("Employee not found"));
-        Integer branchId = employee.getBranch().getId();
 
-        // Check if department is null and use branch-wise counts
-        Integer departmentId = null;
-        if (employee.getDepartment() != null) {
-            departmentId = employee.getDepartment().getId();
-        }
+        // Extract branch and department IDs (nullable)
+        Integer branchId = employee.getBranch() != null ? employee.getBranch().getId() : null;
+        Integer departmentId = employee.getDepartment() != null ? employee.getDepartment().getId() : null;
 
         // Set general counts (unchanged)
         dashboardResponse.setTotalUser(employeeRepository.count());
@@ -79,8 +76,7 @@ public class DashboardServiceImpl implements DashboardService {
         dashboardResponse.setTotalPendingDocuments(documentHeaderService.countPendingDocuments());
         dashboardResponse.setTotalNullEmployeeType(employeeService.countEmployeesByRoleNull());
 
-
-        //user
+        // User-specific counts
         long createdByCount = employeeRepository.countByCreatedById(empId);
         dashboardResponse.setCreatedByCount(createdByCount);
 
@@ -92,19 +88,22 @@ public class DashboardServiceImpl implements DashboardService {
         dashboardResponse.setApprovedDocsbyid(approvedCount);
         dashboardResponse.setRejectedDocsbyid(rejectedCount);
 
-        // Set branch-specific counts
-        dashboardResponse.setBranchUser(employeeRepository.countByBranchId(branchId));
-        dashboardResponse.setDepartmentCountForBranch(departmentMasterRepository.countByBranchId(branchId));
-        dashboardResponse.setNullRoleEmployeeCountForBranch(employeeRepository.countByBranchIdAndRoleIsNull(branchId));
+        // Determine which counts to set based on branch and department
+        if (branchId != null) {
+            // Branch-specific counts
+            dashboardResponse.setBranchUser(employeeRepository.countByBranchId(branchId));
+            dashboardResponse.setDepartmentCountForBranch(departmentMasterRepository.countByBranchId(branchId));
+            dashboardResponse.setNullRoleEmployeeCountForBranch(employeeRepository.countByBranchIdAndRoleIsNull(branchId));
 
-        // Set branch-specific document counts
-        dashboardResponse.setTotalDocumentsById(documentHeaderService.countDocumentHeadersByBranchId(branchId));
-        dashboardResponse.setTotalPendingDocumentsById(documentHeaderService.countPendingDocumentsByBranchId(branchId));
-        dashboardResponse.setTotalApprovedStatusDocById(documentHeaderService.countApprovedByBranchId(branchId));
-        dashboardResponse.setTotalRejectedStatusDocById(documentHeaderService.countRejectedByBranchId(branchId));
+            // Branch-specific document counts
+            dashboardResponse.setTotalDocumentsById(documentHeaderService.countDocumentHeadersByBranchId(branchId));
+            dashboardResponse.setTotalPendingDocumentsById(documentHeaderService.countPendingDocumentsByBranchId(branchId));
+            dashboardResponse.setTotalApprovedStatusDocById(documentHeaderService.countApprovedByBranchId(branchId));
+            dashboardResponse.setTotalRejectedStatusDocById(documentHeaderService.countRejectedByBranchId(branchId));
+        }
 
-        // Department-specific counts (with null check)
         if (departmentId != null) {
+            // Department-specific counts
             dashboardResponse.setDepartmentUser(employeeRepository.countByDepartmentId(departmentId));
             dashboardResponse.setNullRoleEmployeeCountForDepartment(employeeRepository.countByDepartmentIdAndRoleIsNull(departmentId));
 
@@ -113,16 +112,25 @@ public class DashboardServiceImpl implements DashboardService {
             dashboardResponse.setTotalPendingDocumentsByDepartmentId(documentHeaderService.countPendingDocumentsByDepartmentId(departmentId));
             dashboardResponse.setTotalApprovedStatusDocByDepartmentId(documentHeaderService.countApprovedByDepartmentId(departmentId));
             dashboardResponse.setTotalRejectedStatusDocByDepartmentId(documentHeaderService.countRejectedByDepartmentId(departmentId));
-        } else {
-            // Fallback to branch-wise counts if department is null
-            dashboardResponse.setDepartmentUser(employeeRepository.countByBranchId(branchId));
-            dashboardResponse.setNullRoleEmployeeCountForDepartment(employeeRepository.countByBranchIdAndRoleIsNull(branchId));
+        }
 
-            // Fallback document counts
-            dashboardResponse.setTotalDocumentsByDepartmentId(documentHeaderService.countDocumentHeadersByBranchId(branchId));
-            dashboardResponse.setTotalPendingDocumentsByDepartmentId(documentHeaderService.countPendingDocumentsByBranchId(branchId));
-            dashboardResponse.setTotalApprovedStatusDocByDepartmentId(documentHeaderService.countApprovedByBranchId(branchId));
-            dashboardResponse.setTotalRejectedStatusDocByDepartmentId(documentHeaderService.countRejectedByBranchId(branchId));
+        // If both branch and department are null, set total counts
+        if (branchId == null && departmentId == null) {
+            // Total user counts
+            dashboardResponse.setBranchUser(employeeRepository.count());
+            dashboardResponse.setDepartmentUser(employeeRepository.count());
+            dashboardResponse.setNullRoleEmployeeCountForBranch(employeeRepository.countByRoleIsNull());
+            dashboardResponse.setNullRoleEmployeeCountForDepartment(employeeRepository.countByRoleIsNull());
+
+            // Total document counts
+            dashboardResponse.setTotalDocumentsById(documentHeaderRepository.count());
+            dashboardResponse.setTotalDocumentsByDepartmentId(documentHeaderRepository.count());
+            dashboardResponse.setTotalPendingDocumentsById(documentHeaderService.countPendingDocuments());
+            dashboardResponse.setTotalPendingDocumentsByDepartmentId(documentHeaderService.countPendingDocuments());
+            dashboardResponse.setTotalApprovedStatusDocById(documentHeaderService.countApprovedDocuments());
+            dashboardResponse.setTotalApprovedStatusDocByDepartmentId(documentHeaderService.countApprovedDocuments());
+            dashboardResponse.setTotalRejectedStatusDocById(documentHeaderService.countRejectedDocuments());
+            dashboardResponse.setTotalRejectedStatusDocByDepartmentId(documentHeaderService.countRejectedDocuments());
         }
 
         return dashboardResponse;
