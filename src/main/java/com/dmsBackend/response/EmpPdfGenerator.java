@@ -42,7 +42,7 @@ public class EmpPdfGenerator {
             document.add(new Paragraph("\n"));
 
             // Filter Parameters Table
-            float[] columnWidths = {3, 3, 3}; // Adjust the widths as needed
+            float[] columnWidths = {2, 2}; // Adjust the widths as needed
             Table metadataTable = new Table(UnitValue.createPercentArray(columnWidths));
             metadataTable.setWidth(UnitValue.createPercentValue(100)); // Set table width to 100% of the page width
 
@@ -53,9 +53,13 @@ public class EmpPdfGenerator {
             metadataTable.addCell(createMetadataCell("Department: ", departmentName, cellFont));
             metadataTable.addCell(createMetadataCell("Status: ", statusString, cellFont));
 
-            // Row 2: From Date, To Date
-            metadataTable.addCell(createMetadataCell("From Date: ", formattedFromDate, cellFont));
-            metadataTable.addCell(createMetadataCell("To Date: ", formattedToDate, cellFont));
+            // Combine the two dates into a single string
+            String dateRange = "From Date: " + formattedFromDate + "    |    To Date: " + formattedToDate;
+            metadataTable.addCell(createMetadataCell(dateRange, "", cellFont));
+
+
+//            metadataTable.addCell(createMetadataCell("From Date: ", formattedFromDate, cellFont));
+//            metadataTable.addCell(createMetadataCell("To Date: ", formattedToDate, cellFont));
 
             document.add(metadataTable);
             document.add(new Paragraph("\n")); // Add space after metadata table

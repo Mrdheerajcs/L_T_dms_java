@@ -86,6 +86,8 @@ public class RegisterController {
             String generatedPassword = generatePassword(employee.getName(), employee.getMobile());
             employee.setPassword(generatedPassword);
 
+            employee.setActive(false);
+
             // Get the current logged-in admin user
             User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
             Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
@@ -115,6 +117,9 @@ public class RegisterController {
             // Generate and encode password
             String generatedPassword = generatePassword(employee.getName(), employee.getMobile());
             employee.setPassword(generatedPassword);
+
+            employee.setActive(false);
+
 
             // Get the current logged-in admin user
             User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();

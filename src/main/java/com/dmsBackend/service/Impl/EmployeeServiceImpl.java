@@ -55,7 +55,7 @@ public class EmployeeServiceImpl implements EmployeeService {
             employee.setBranch(branchMaster);
         }
 
-        employee.setActive(true);
+        employee.setActive(false);
 
         // Encode the password before saving
         employee.setPassword(passwordEncoder.encode(employee.getPassword()));
@@ -165,6 +165,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
         // Assign the role to the employee and update the employee
         employee.setRole(newRole);
+        employee.setActive(true);
         employee.setUpdatedOn(Helper.getCurrentTimeStamp());
 
         // Save the updated employee with the new role

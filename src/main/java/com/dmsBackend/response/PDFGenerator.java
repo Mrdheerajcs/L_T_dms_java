@@ -43,53 +43,20 @@ public class PDFGenerator {
 
         // Define Font
         PdfFont cellFont = PdfFontFactory.createFont(StandardFonts.HELVETICA);
-
-// Row 1
-        String branchText = "Branch: ";
-        String branchValue = branch;
-        Paragraph branchParagraph = new Paragraph()
-                .add(new Text(branchText).setFont(cellFont).setBold()) // Make only the label bold
-                .add(new Text(branchValue).setFont(cellFont)); // Keep the value normal
-        table.addCell(createCell(branchParagraph, cellFont, true));
-
-        String departmentText = "Department: ";
-        String departmentValue = department;
-        Paragraph departmentParagraph = new Paragraph()
-                .add(new Text(departmentText).setFont(cellFont).setBold()) // Make only the label bold
-                .add(new Text(departmentValue).setFont(cellFont)); // Keep the value normal
-        table.addCell(createCell(departmentParagraph, cellFont, false));
-
-        String categoryText = "Category: ";
-        String categoryValue = categoryName;
-        Paragraph categoryParagraph = new Paragraph()
-                .add(new Text(categoryText).setFont(cellFont).setBold()) // Make only the label bold
-                .add(new Text(categoryValue).setFont(cellFont)); // Keep the value normal
-        table.addCell(createCell(categoryParagraph, cellFont, true));
-
-// Row 2
-        String statusText = "Status: ";
-        String statusValue = status;
-        Paragraph statusParagraph = new Paragraph()
-                .add(new Text(statusText).setFont(cellFont).setBold()) // Make only the label bold
-                .add(new Text(statusValue).setFont(cellFont)); // Keep the value normal
-        table.addCell(createCell(statusParagraph, cellFont, false));
-
         String formattedsFromDate = formatDate(formattedFromDate, "yyyy-MM-dd", "dd/MM/yyyy");
         String formattedsToDate = formatDate(formattedToDate, "yyyy-MM-dd", "dd/MM/yyyy");
 
-// From Date
-        String fromDateText = "From Date: ";
-        Paragraph fromDateParagraph = new Paragraph()
-                .add(new Text(fromDateText).setFont(cellFont).setBold()) // Make only the label bold
-                .add(new Text(formattedsFromDate).setFont(cellFont)); // Keep the value normal
-        table.addCell(createCell(fromDateParagraph, cellFont, true));
+// Row 1
 
-// To Date
-        String toDateText = "To Date: ";
-        Paragraph toDateParagraph = new Paragraph()
-                .add(new Text(toDateText).setFont(cellFont).setBold()) // Make only the label bold
-                .add(new Text(formattedsToDate).setFont(cellFont)); // Keep the value normal
-        table.addCell(createCell(toDateParagraph, cellFont, false));
+        table.addCell(createMetadataCell("Branch: ", branch, cellFont));
+        table.addCell(createMetadataCell("Department: ", department, cellFont));
+        table.addCell(createMetadataCell("Status: ", status, cellFont));
+
+        // Row 2: From Date, To Date
+        table.addCell(createMetadataCell("Category: ", categoryName, cellFont));
+        table.addCell(createMetadataCell("From Date: ", formattedsFromDate, cellFont));
+        table.addCell(createMetadataCell("To Date: ", formattedsToDate, cellFont));
+
 
 
 
@@ -163,6 +130,12 @@ public class PDFGenerator {
         return cell;
     }
 
+    private static Cell createMetadataCell(String label, String value, PdfFont font) {
+        Paragraph paragraph = new Paragraph()
+                .add(new Text(label).setFont(font).setBold())
+                .add(new Text(value).setFont(font));
+        return createCell(paragraph, font, false);
+    }
 
     // Method to create header cells
     private static Cell createHeaderCell(String content) {
