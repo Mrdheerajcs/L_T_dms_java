@@ -603,8 +603,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
         // Populate counts from query results
         for (Object[] row : results) {
-            // Convert BigDecimal to Integer for the month
-            Integer month = ((BigDecimal) row[0]).intValue();
+
+            Integer month = (int) row[0];
             String status = (String) row[1]; // "PENDING", "REJECTED", "APPROVED"
             Long count = (Long) row[2];
 

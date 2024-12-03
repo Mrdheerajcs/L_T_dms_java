@@ -488,6 +488,8 @@ public class DocumentController {
         // Assuming you have methods in `DocumentResponse` to get the category and branch name
         String categoryName = filteredDocuments.isEmpty() ? "Sample Category" : filteredDocuments.get(0).getCategoryName();
         String branch = filteredDocuments.isEmpty() ? "Sample Branch" : filteredDocuments.get(0).getBranchName();
+        String department = filteredDocuments.isEmpty() ? "Sample department" : filteredDocuments.get(0).getDepartmentName();
+        String status = filteredDocuments.isEmpty()? "status" : filteredDocuments.get(0).getApprovalStatus().toString();
 
         String fromDate = request.getStartDate().toString();  // Adjust formatting as needed
         String toDate = request.getEndDate().toString();  // Adjust formatting as needed
@@ -498,7 +500,8 @@ public class DocumentController {
                 response.setContentType("application/pdf");
                 response.setHeader("Content-Disposition", "attachment; filename=documents.pdf");
                 try {
-                    PDFGenerator.generate(outputStream, filteredDocuments, categoryName, branch, fromDate, toDate);
+                    // Pass status as enum
+                    PDFGenerator.generate(outputStream, filteredDocuments, status, categoryName, department, branch, fromDate, toDate);
                 } catch (Exception e) {
                     // Handle exception gracefully (log or rethrow)
                     throw new IOException("Error generating PDF", e);
@@ -521,16 +524,6 @@ public class DocumentController {
     }
 
 
-
-    public String formatDate(String date) {
-        try {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-            return sdf.format(new SimpleDateFormat("yyyy-MM-dd").parse(date));
-        } catch (ParseException e) {
-            e.printStackTrace();
-            return "";
-        }
-    }
 
 
     //for user

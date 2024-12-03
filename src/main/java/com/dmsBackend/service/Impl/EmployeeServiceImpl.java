@@ -11,12 +11,15 @@ import com.dmsBackend.repository.DepartmentMasterRepository;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.repository.RoleMasterRepository;
 import com.dmsBackend.response.EmployeeDTO;
+import com.dmsBackend.response.EmployeeResponse;
 import com.dmsBackend.service.EmployeeService;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -339,5 +342,35 @@ public class EmployeeServiceImpl implements EmployeeService {
     public List<Employee> findEmployeesWithNullRoleByDepartment(DepartmentMaster department) {
         return employeeRepository.findByRoleIsNullAndDepartment(department);
     }
+
+    @Override
+    public List<EmployeeResponse> getFilteredEmployees(Integer departmentMasterBranchId, Integer departmentMasterId, Boolean status, Timestamp startDate, Timestamp endDate) {
+
+        List<Employee> employees = employeeRepository.findByFilters(departmentMasterBranchId, departmentMasterId, status, startDate, endDate);
+
+        return employees.stream().map(employee -> {
+            EmployeeResponse response = new EmployeeResponse();
+
+            // Handle null checks and provide default values
+            response.setId(employee != null && employee.getId() != null ? employee.getId() : -1);
+            response.setName(employee != null && employee.getName() != null ? employee.getName() : "No Data");
+            response.setBranchName(employee != null && employee.getBranch() != null && employee.getBranch().getName() != null
+                    ? employee.getBranch().getName()
+                    : "No Data");
+            response.setDepartmentName(employee != null && employee.getDepartment() != null && employee.getDepartment().getName() != null
+                    ? employee.getDepartment().getName()
+                    : "No Data");
+            response.setRoleName(employee != null && employee.getRole() != null && employee.getRole().getRole() != null
+                    ? employee.getRole().getRole()
+                    : "No Data");
+            response.setStatus(employee != null && employee.isActive() ? "active" : "inactive");
+            response.setCreateDate(employee != null && employee.getCreatedOn() != null ? employee.getCreatedOn() : null); // Keep null for timestamp
+            response.setMobile(employee != null && employee.getMobile() != null ? employee.getMobile() : "No Data");
+            response.setEmail(employee != null && employee.getEmail() != null ? employee.getEmail() : "No Data");
+
+            return response;
+        }).toList();
+    }
+
 }
 

@@ -164,6 +164,8 @@ public class AuthController {
 
         String message = "OTP sent to email for roles: " + roles;
 
+        System.out.println(otp);
+
         // Return a response to the frontend with a success message
         return ResponseEntity.ok(new AuthResponse(null, message, roles, employee.getName(), employee.getId()));
     }

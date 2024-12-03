@@ -4,8 +4,11 @@ import com.dmsBackend.entity.BranchMaster;
 import com.dmsBackend.entity.DepartmentMaster;
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.response.EmployeeDTO;
+import com.dmsBackend.response.EmployeeResponse;
 import jakarta.transaction.Transactional;
 
+import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.util.List;
 
 public interface EmployeeService {
@@ -49,4 +52,7 @@ public interface EmployeeService {
 
 
     List<Employee> findEmployeesWithNullRoleByDepartment(DepartmentMaster department);
+
+
+    List<EmployeeResponse> getFilteredEmployees(Integer departmentMasterBranchId, Integer departmentMasterId, Boolean status, Timestamp startDate, Timestamp endDate);
 }

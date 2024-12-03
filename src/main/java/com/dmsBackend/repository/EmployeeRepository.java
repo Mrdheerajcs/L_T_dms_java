@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -59,5 +61,11 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
     long countByDepartmentIdAndRoleIsNull(Integer departmentId);
 
     long countByCreatedById(Integer createdById);
+
+    @Query("SELECT e FROM Employee e WHERE e.branch.id = :departmentMasterBranchId " +
+            "AND e.department.id = :departmentMasterId " +
+            "AND e.isActive = :status " +
+            "AND e.createdOn BETWEEN :startDate AND :endDate")
+    List<Employee> findByFilters(Integer departmentMasterBranchId, Integer departmentMasterId, Boolean status, Timestamp startDate, Timestamp endDate);
 
 }
