@@ -109,6 +109,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             throw new IllegalArgumentException("CategoryMaster ID must not be null");
         }
 
+        // Fetch and set CategoryMaster
         CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
         existingDocument.setCategoryMaster(categoryMaster);
@@ -135,7 +136,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             });
         }
 
-        // Save updated document
+        // Save updated document and handle possible exceptions
         try {
             documentHeaderRepository.save(existingDocument);
         } catch (Exception ex) {
@@ -143,6 +144,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             return ResponseUtils.createFailureResponse(msg, new TypeReference<>() {}, ex.getMessage(), HttpStatus.CONFLICT.value());
         }
 
+        // Successfully updated the document
         msg.setMsg("Update Document Successful");
         return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
     }

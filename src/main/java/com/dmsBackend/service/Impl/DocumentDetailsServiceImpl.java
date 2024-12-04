@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
@@ -115,28 +116,31 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     }
 
 
+    @Transactional
     @Override
     public void updateFileDetails(DocumentHeader documentHeader, List<String> filePaths) {
         // First, delete the existing file details for the document header
         documentDetailsRepository.deleteByDocumentHeader(documentHeader);
 
         // Then, save the new file details
-        for (String filePath : filePaths) {
-            DocumentDetails documentDetails = new DocumentDetails();
+        if (filePaths != null && !filePaths.isEmpty()) {
+            for (String filePath : filePaths) {
+                DocumentDetails documentDetails = new DocumentDetails();
 
-            // Extract the document name using forward slash
-            String documentName = filePath.substring(filePath.lastIndexOf('/') + 1);
-            documentDetails.setDocName(documentName); // Set the extracted document name
-            documentDetails.setPath(filePath); // Set the file path
-            documentDetails.setDocumentHeader(documentHeader); // Associate the document header
+                // Extract the document name from the file path
+                String documentName = filePath.substring(filePath.lastIndexOf('/') + 1);
+                documentDetails.setDocName(documentName); // Set the extracted document name
+                documentDetails.setPath(filePath); // Set the file path
+                documentDetails.setDocumentHeader(documentHeader); // Associate the document header
 
-            // Set timestamps for created and updated on
-            Timestamp currentTimestamp = new Timestamp(System.currentTimeMillis());
-            documentDetails.setCreatedOn(currentTimestamp);
-            documentDetails.setUpdatedOn(currentTimestamp);
+                // Set timestamps for created and updated on
+                Timestamp currentTimestamp = new Timestamp(System.currentTimeMillis());
+                documentDetails.setCreatedOn(currentTimestamp);
+                documentDetails.setUpdatedOn(currentTimestamp);
 
-            // Save each file's details into the database
-            documentDetailsRepository.save(documentDetails);
+                // Save each file's details into the database
+                documentDetailsRepository.save(documentDetails);
+            }
         }
     }
 

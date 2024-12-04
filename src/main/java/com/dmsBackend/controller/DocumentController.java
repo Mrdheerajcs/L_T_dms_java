@@ -15,6 +15,7 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 
+import com.dmsBackend.repository.DocumentHeaderRepository;
 import com.dmsBackend.response.*;
 import com.dmsBackend.response.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
@@ -74,6 +75,9 @@ public class DocumentController {
     private CategoryMasterRepository categoryMasterRepository;
     @Autowired
     private BranchMasterService branchMasterService;
+
+    @Autowired
+    private DocumentHeaderRepository documentHeaderRepository;
 
     @Value("${document.storage.path}")
     private String documentStoragePath;
@@ -135,12 +139,19 @@ public class DocumentController {
 
     @PostMapping("/update")
     public ResponseEntity<ApiResponse<MessageResponse>> updateDocument(@RequestBody DocumentSaveRequest documentSaveRequest) {
-        // Extract DocumentHeader from the request
-        DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
+        // Extract DocumentHeader and file paths from the request
+        DocumentHeader requestDocumentHeader = documentSaveRequest.getDocumentHeader();
         List<String> filePaths = documentSaveRequest.getFilePaths();
 
-        // Update DocumentHeader
-        ApiResponse<MessageResponse> updatedDocumentHeader = documentHeaderService.updateDocumentHeader(documentHeader, filePaths);
+        // Fetch the existing DocumentHeader from the database
+        DocumentHeader existingDocumentHeader = documentHeaderRepository.findById(requestDocumentHeader.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + requestDocumentHeader.getId()));
+
+        // Update file details
+        documentDetailsService.updateFileDetails(existingDocumentHeader, filePaths);
+
+        // Update other details of DocumentHeader
+        ApiResponse<MessageResponse> updatedDocumentHeader = documentHeaderService.updateDocumentHeader(requestDocumentHeader, filePaths);
 
         // Return the updated response with status OK
         return new ResponseEntity<>(updatedDocumentHeader, HttpStatus.OK);
