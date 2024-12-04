@@ -1,9 +1,6 @@
 package com.dmsBackend.service.Impl;
 
-import com.dmsBackend.entity.CategoryMaster;
-import com.dmsBackend.entity.DocumentHeader;
-import com.dmsBackend.entity.DocApprovalStatus;
-import com.dmsBackend.entity.Employee;
+import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceConflictException;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.CategoryMasterRepository;
@@ -97,49 +94,57 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     @Transactional
-    public ApiResponse<MessageResponse> updateDocumentHeader(DocumentHeader documentHeader) {
-        // Check if the document exists before updating
+    public ApiResponse<MessageResponse> updateDocumentHeader(DocumentHeader documentHeader, List<String> filePaths) {
+        MessageResponse msg = new MessageResponse();
 
-        MessageResponse msg=new MessageResponse();
+        // Check if the document exists
         DocumentHeader existingDocument = documentHeaderRepository.findById(documentHeader.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentHeader.getId()));
 
-        if (documentHeader.getCreatedOn() == null) {
-            documentHeader.setCreatedOn(Timestamp.from(Instant.now()));  // Setting createdOn to the current timestamp
-        }
+        // Update `updatedOn` timestamp
+        existingDocument.setUpdatedOn(Timestamp.from(Instant.now()));
 
-        // Always update the updatedOn field to the current timestamp
-        documentHeader.setUpdatedOn(Timestamp.from(Instant.now()));
-
-        // Check for null relations like categoryMaster, employee, etc.
-        if (documentHeader.getCategoryMaster() == null) {
-            throw new IllegalArgumentException("CategoryMaster is required");
-        }
-        // Check if category exists
-        if (documentHeader.getCategoryMaster() != null && documentHeader.getCategoryMaster().getId() != null) {
-            CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
-                    .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
-            existingDocument.setCategoryMaster(categoryMaster);
-        } else {
+        // Validate and set CategoryMaster
+        if (documentHeader.getCategoryMaster() == null || documentHeader.getCategoryMaster().getId() == null) {
             throw new IllegalArgumentException("CategoryMaster ID must not be null");
         }
 
-        // Update fields
+        CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
+        existingDocument.setCategoryMaster(categoryMaster);
+
+        // Update other fields
         existingDocument.setFileNo(documentHeader.getFileNo());
         existingDocument.setTitle(documentHeader.getTitle());
         existingDocument.setSubject(documentHeader.getSubject());
         existingDocument.setVersion(documentHeader.getVersion());
-        existingDocument.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
-        // Return the updated document
-        try {
-            DocumentHeader updatedDocument = documentHeaderRepository.save(existingDocument);
-        }catch(Exception ex ){
-            msg.setMsg("Update Document UnSuccessful");
-            return ResponseUtils.createFailureResponse(msg, new TypeReference<>(){},ex.getMessage(), HttpStatus.CONFLICT.value());
+
+        // Handle file paths
+        if (filePaths != null) {
+            // Remove `DocumentDetails` not in the new file paths
+            existingDocument.getDocumentDetails().removeIf(detail -> !filePaths.contains(detail.getPath()));
+
+            // Add new file paths
+            filePaths.forEach(path -> {
+                if (existingDocument.getDocumentDetails().stream().noneMatch(detail -> detail.getPath().equals(path))) {
+                    DocumentDetails newDetail = new DocumentDetails();
+                    newDetail.setPath(path);
+                    newDetail.setDocumentHeader(existingDocument);
+                    existingDocument.getDocumentDetails().add(newDetail);
+                }
+            });
         }
+
+        // Save updated document
+        try {
+            documentHeaderRepository.save(existingDocument);
+        } catch (Exception ex) {
+            msg.setMsg("Update Document Unsuccessful");
+            return ResponseUtils.createFailureResponse(msg, new TypeReference<>() {}, ex.getMessage(), HttpStatus.CONFLICT.value());
+        }
+
         msg.setMsg("Update Document Successful");
-        return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {
-        });
+        return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
     }
 
     //Update Document Active Status (Soft Delete)

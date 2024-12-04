@@ -24,7 +24,7 @@ public interface DocumentHeaderService {
 
     DocumentHeader updateApprovalStatus(Integer id, DocApprovalStatus status, String rejectionReason, Integer employeeId);
 
-    ApiResponse<MessageResponse> updateDocumentHeader(DocumentHeader documentHeader);
+    ApiResponse<MessageResponse> updateDocumentHeader(DocumentHeader documentHeader, List<String> filePaths);
 
     DocumentHeader updateActiveStatus(Integer id, boolean isActive);
 
