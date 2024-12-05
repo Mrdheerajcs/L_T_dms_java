@@ -4,6 +4,7 @@ import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceConflictException;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.CategoryMasterRepository;
+import com.dmsBackend.repository.DocumentDetailsRepository;
 import com.dmsBackend.repository.DocumentHeaderRepository;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.response.ApiResponse;
@@ -34,14 +35,17 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     private final EmployeeRepository employeeRepository;
     @Autowired
     private BranchMasterService branchMasterService;
+    private final DocumentDetailsRepository documentDetailsRepository;
 
     @Autowired
     public DocumentHeaderServiceImpl(DocumentHeaderRepository documentHeaderRepository,
                                      CategoryMasterRepository categoryMasterRepository,
-                                     EmployeeRepository employeeRepository) {
+                                     EmployeeRepository employeeRepository,
+                                     DocumentDetailsRepository documentDetailsRepository) {
         this.documentHeaderRepository = documentHeaderRepository;
         this.categoryMasterRepository = categoryMasterRepository;
         this.employeeRepository = employeeRepository;
+        this.documentDetailsRepository = documentDetailsRepository;
     }
 
 
@@ -112,6 +116,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         // Fetch and set CategoryMaster
         CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
+
         existingDocument.setCategoryMaster(categoryMaster);
 
         // Update other fields
@@ -119,21 +124,21 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         existingDocument.setTitle(documentHeader.getTitle());
         existingDocument.setSubject(documentHeader.getSubject());
         existingDocument.setVersion(documentHeader.getVersion());
-
+        documentDetailsRepository.deleteByDocumentHeader(existingDocument);
         // Handle file paths
         if (filePaths != null) {
-            // Remove `DocumentDetails` not in the new file paths
-            existingDocument.getDocumentDetails().removeIf(detail -> !filePaths.contains(detail.getPath()));
-
-            // Add new file paths
-            filePaths.forEach(path -> {
-                if (existingDocument.getDocumentDetails().stream().noneMatch(detail -> detail.getPath().equals(path))) {
-                    DocumentDetails newDetail = new DocumentDetails();
-                    newDetail.setPath(path);
-                    newDetail.setDocumentHeader(existingDocument);
-                    existingDocument.getDocumentDetails().add(newDetail);
-                }
-            });
+            List<DocumentDetails> files=new ArrayList<>();
+            for(String path:filePaths){
+                DocumentDetails file=new DocumentDetails();
+                file.setPath(path);
+                file.setDocName(path.substring(path.lastIndexOf("/")+1));
+                file.setUpdatedOn(Timestamp.from(Instant.now()));
+                file.setDocumentHeader(existingDocument);
+                file.setCreatedOn(Timestamp.from(Instant.now()));
+                documentDetailsRepository.save(file);
+                files.add(file);
+            }
+            existingDocument.setDocumentDetails(files);
         }
 
         // Save updated document and handle possible exceptions
