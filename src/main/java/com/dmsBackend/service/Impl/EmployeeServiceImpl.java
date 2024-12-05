@@ -10,18 +10,21 @@ import com.dmsBackend.repository.BranchMasterRepository;
 import com.dmsBackend.repository.DepartmentMasterRepository;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.repository.RoleMasterRepository;
-import com.dmsBackend.response.EmployeeDTO;
-import com.dmsBackend.response.EmployeeResponse;
+import com.dmsBackend.response.*;
 import com.dmsBackend.service.EmployeeService;
+import com.dmsBackend.utils.ResponseUtils;
+import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
-import java.time.LocalDate;
+import java.text.SimpleDateFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 public class EmployeeServiceImpl implements EmployeeService {
@@ -331,47 +334,195 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
-    public List<Employee> findEmployeesByDepartment(DepartmentMaster department) {
+    public ApiResponse<List<Employee>> findEmployeesByDepartment(DepartmentMaster department) {
         if (department == null) {
             throw new IllegalArgumentException("Department cannot be null");
         }
 
-        return employeeRepository.findByDepartment(department);
+        List<Employee> employeeList = employeeRepository.findByDepartment(department);
+
+        return ResponseUtils.createSuccessResponse(employeeList, new TypeReference<>() {});
     }
+
 
     @Override
     public List<Employee> findEmployeesWithNullRoleByDepartment(DepartmentMaster department) {
         return employeeRepository.findByRoleIsNullAndDepartment(department);
     }
 
+
     @Override
-    public List<EmployeeResponse> getFilteredEmployees(Integer departmentMasterBranchId, Integer departmentMasterId, Boolean status, Timestamp startDate, Timestamp endDate) {
+    public ApiResponse<FileResponse> getFilteredEmployeesApiResponse(EmployeeFilterRequest employeeFilterRequest) {
+        List<EmployeeResponse> employeeResponses = employeeRepository.findByFilters(
+                        employeeFilterRequest.getDepartmentMasterBranchId(),
+                        employeeFilterRequest.getDepartmentMasterId(),
+                        employeeFilterRequest.getStatus(),
+                        employeeFilterRequest.getStartDate(),
+                        employeeFilterRequest.getEndDate()
+                ).stream()
+                .map(this::mapToEmployeeResponse) // Ensure mapToEmployeeResponse is defined in this class
+                .collect(Collectors.toList());
 
-        List<Employee> employees = employeeRepository.findByFilters(departmentMasterBranchId, departmentMasterId, status, startDate, endDate);
-
-        return employees.stream().map(employee -> {
-            EmployeeResponse response = new EmployeeResponse();
-
-            // Handle null checks and provide default values
-            response.setId(employee != null && employee.getId() != null ? employee.getId() : -1);
-            response.setName(employee != null && employee.getName() != null ? employee.getName() : "No Data");
-            response.setBranchName(employee != null && employee.getBranch() != null && employee.getBranch().getName() != null
-                    ? employee.getBranch().getName()
-                    : "No Data");
-            response.setDepartmentName(employee != null && employee.getDepartment() != null && employee.getDepartment().getName() != null
-                    ? employee.getDepartment().getName()
-                    : "No Data");
-            response.setRoleName(employee != null && employee.getRole() != null && employee.getRole().getRole() != null
-                    ? employee.getRole().getRole()
-                    : "No Data");
-            response.setStatus(employee != null && employee.isActive() ? "active" : "inactive");
-            response.setCreateDate(employee != null && employee.getCreatedOn() != null ? employee.getCreatedOn() : null); // Keep null for timestamp
-            response.setMobile(employee != null && employee.getMobile() != null ? employee.getMobile() : "No Data");
-            response.setEmail(employee != null && employee.getEmail() != null ? employee.getEmail() : "No Data");
-
-            return response;
-        }).toList();
+        try {
+            FileResponse fileResponse = generateDocument(employeeResponses, employeeFilterRequest);
+            return ResponseUtils.createSuccessResponse(fileResponse, new TypeReference<FileResponse>() {});
+        } catch (IllegalArgumentException e) {
+            return ResponseUtils.createFailureResponse(null, new TypeReference<FileResponse>() {}, e.getMessage(), HttpStatus.BAD_REQUEST.value());
+        } catch (Exception e) {
+            return ResponseUtils.createFailureResponse(null, new TypeReference<FileResponse>() {}, "Error generating document: " + e.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR.value());
+        }
     }
+
+    private EmployeeResponse mapToEmployeeResponse(Employee employee) {
+        return new EmployeeResponse(
+                employee.getId() != null ? employee.getId() : -1,
+                employee.getName() != null ? employee.getName() : "No Data",
+                employee.getBranch() != null && employee.getBranch().getName() != null ? employee.getBranch().getName() : "No Data",
+                employee.getDepartment() != null && employee.getDepartment().getName() != null ? employee.getDepartment().getName() : "No Data",
+                employee.getRole() != null && employee.getRole().getRole() != null ? employee.getRole().getRole() : "No Data",
+                employee.isActive() ? "Active" : "Inactive",
+                employee.getCreatedOn(),
+                employee.getMobile() != null ? employee.getMobile() : "No Data",
+                employee.getEmail() != null ? employee.getEmail() : "No Data"
+        );
+    }
+
+    private FileResponse generateDocument(List<EmployeeResponse> employeeResponses, EmployeeFilterRequest request) throws Exception {
+        String docType = request.getDocType();
+        byte[] fileContent;
+        String fileName;
+
+        // Resolve branchName and departmentName based on request's IDs
+        String branchName = resolveBranchName(request.getDepartmentMasterBranchId());
+        String departmentName = resolveDepartmentName(request.getDepartmentMasterId());
+
+        if ("PDF".equalsIgnoreCase(docType)) {
+            EmpPdfGenerator pdfGenerator = new EmpPdfGenerator();
+
+            // Convert Timestamp to String
+            String formattedStartDate = request.getStartDate() != null
+                    ? new SimpleDateFormat("yyyy-MM-dd").format(request.getStartDate())
+                    : null;
+
+            String formattedEndDate = request.getEndDate() != null
+                    ? new SimpleDateFormat("yyyy-MM-dd").format(request.getEndDate())
+                    : null;
+
+            fileContent = pdfGenerator.generatePdf(
+                    employeeResponses,
+                    branchName,
+                    departmentName,
+                    resolveStatus(request.getStatus()),
+                    EmpPdfGenerator.formatDate(formattedStartDate, "yyyy-MM-dd", "dd-MM-yyyy"),
+                    EmpPdfGenerator.formatDate(formattedEndDate, "yyyy-MM-dd", "dd-MM-yyyy")
+            );
+
+            // Generate dynamic file name
+            fileName = pdfGenerator.getDynamicFileName(branchName, departmentName);
+            System.out.println("service " + fileName);
+        } else if ("Excel".equalsIgnoreCase(docType)) {
+            EmpExcelGenerator excelGenerator = new EmpExcelGenerator();
+            fileContent = excelGenerator.generateExcel(employeeResponses);
+
+            String fromDate = resolveFromDate(request.getStartDate());
+            String toDate = resolveToDate(request.getEndDate());
+
+            fileName =excelGenerator.getDynamicFileName(branchName, departmentName, fromDate, toDate);
+        } else {
+            throw new IllegalArgumentException("Invalid document type. Supported types: 'PDF' or 'Excel'.");
+        }
+
+        FileResponse fileResponse = new FileResponse();
+        fileResponse.setFileName(fileName);
+        fileResponse.setFileContent(fileContent);
+        return fileResponse;
+    }
+
+    // Helper methods to resolve names
+    private String resolveBranchName(Integer branchId) {
+        if (branchId == null) {
+            return "All Branches"; // Default value if no branch is selected
+        }
+        return branchMasterRepository.findById(branchId)
+                .map(BranchMaster::getName)
+                .orElse("Unknown Branch");
+    }
+
+    private String resolveDepartmentName(Integer departmentId) {
+        if (departmentId == null) {
+            return "All Departments"; // Default value if no department is selected
+        }
+        return departmentMasterRepository.findById(departmentId)
+                .map(DepartmentMaster::getName)
+                .orElse("Unknown Department");
+    }
+
+    private String resolveFromDate(Timestamp timestamp) {
+        if (timestamp == null) {
+            return null; // or a default date if needed
+        }
+        SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy");
+        return dateFormat.format(timestamp);
+    }
+
+    private String resolveToDate(Timestamp timestamp) {
+        if (timestamp == null) {
+            return null; // or a default date if needed
+        }
+        SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy");
+        return dateFormat.format(timestamp);
+    }
+
+
+    private String resolveStatus(Boolean status) {
+        return status != null && status ? "Active" : "Inactive";
+    }
+
+//    private EmployeeResponse mapToEmployeeResponse(Employee employee) {
+//        return new EmployeeResponse(
+//                employee.getId() != null ? employee.getId() : -1,
+//                employee.getName() != null ? employee.getName() : "No Data",
+//                employee.getBranch() != null && employee.getBranch().getName() != null ? employee.getBranch().getName() : "No Data",
+//                employee.getDepartment() != null && employee.getDepartment().getName() != null ? employee.getDepartment().getName() : "No Data",
+//                employee.getRole() != null && employee.getRole().getRole() != null ? employee.getRole().getRole() : "No Data",
+//                employee.isActive() ? "Active" : "Inactive",
+//                employee.getCreatedOn(),
+//                employee.getMobile() != null ? employee.getMobile() : "No Data",
+//                employee.getEmail() != null ? employee.getEmail() : "No Data"
+//        );
+//    }
+
+
+
+
+//    @Override
+//    public List<EmployeeResponse> getFilteredEmployees(Integer departmentMasterBranchId, Integer departmentMasterId, Boolean status, Timestamp startDate, Timestamp endDate) {
+//
+//        List<Employee> employees = employeeRepository.findByFilters(departmentMasterBranchId, departmentMasterId, status, startDate, endDate);
+//
+//        return employees.stream().map(employee -> {
+//            EmployeeResponse response = new EmployeeResponse();
+//
+//            // Handle null checks and provide default values
+//            response.setId(employee != null && employee.getId() != null ? employee.getId() : -1);
+//            response.setName(employee != null && employee.getName() != null ? employee.getName() : "");
+//            response.setBranchName(employee != null && employee.getBranch() != null && employee.getBranch().getName() != null
+//                    ? employee.getBranch().getName()
+//                    : "No Data");
+//            response.setDepartmentName(employee != null && employee.getDepartment() != null && employee.getDepartment().getName() != null
+//                    ? employee.getDepartment().getName()
+//                    : "No Data");
+//            response.setRoleName(employee != null && employee.getRole() != null && employee.getRole().getRole() != null
+//                    ? employee.getRole().getRole()
+//                    : "No Data");
+//            response.setStatus(employee != null && employee.isActive() ? "Active" : "Inactive");
+//            response.setCreateDate(employee != null && employee.getCreatedOn() != null ? employee.getCreatedOn() : null); // Keep null for timestamp
+//            response.setMobile(employee != null && employee.getMobile() != null ? employee.getMobile() : "No Data");
+//            response.setEmail(employee != null && employee.getEmail() != null ? employee.getEmail() : "No Data");
+//
+//            return response;
+//        }).toList();
+//    }
 
 }
 
