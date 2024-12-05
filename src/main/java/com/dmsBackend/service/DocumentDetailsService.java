@@ -1,5 +1,6 @@
 package com.dmsBackend.service;
 
+import com.dmsBackend.entity.CategoryMaster;
 import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.DocumentHeader;
 import org.springframework.web.multipart.MultipartFile;
@@ -16,7 +17,7 @@ public interface DocumentDetailsService {
 
 //    List<DocumentDetails> getByDocumentHeader(DocumentHeader documentHeader);
 
-    void updateFileDetails(DocumentHeader documentHeader, List<String> filePaths);
+    List<DocumentDetails> updateFileDetails(CategoryMaster category, DocumentHeader documentHeader, List<String> filePaths);
 
     List<DocumentDetails> findDocumentsByHeaderId(Long headerId);
 

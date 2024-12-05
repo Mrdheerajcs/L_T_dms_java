@@ -11,6 +11,7 @@ import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.DocumentResponse;
 import com.dmsBackend.response.MessageResponse;
 import com.dmsBackend.service.BranchMasterService;
+import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentHeaderService;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -35,6 +36,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     private final EmployeeRepository employeeRepository;
     @Autowired
     private BranchMasterService branchMasterService;
+
+    @Autowired
+    private DocumentDetailsService documentDetailsService;
     private final DocumentDetailsRepository documentDetailsRepository;
 
     @Autowired
@@ -101,6 +105,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     public ApiResponse<MessageResponse> updateDocumentHeader(DocumentHeader documentHeader, List<String> filePaths) {
         MessageResponse msg = new MessageResponse();
 
+
         // Check if the document exists
         DocumentHeader existingDocument = documentHeaderRepository.findById(documentHeader.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentHeader.getId()));
@@ -124,22 +129,25 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         existingDocument.setTitle(documentHeader.getTitle());
         existingDocument.setSubject(documentHeader.getSubject());
         existingDocument.setVersion(documentHeader.getVersion());
-        documentDetailsRepository.deleteByDocumentHeader(existingDocument);
-        // Handle file paths
-        if (filePaths != null) {
-            List<DocumentDetails> files=new ArrayList<>();
-            for(String path:filePaths){
-                DocumentDetails file=new DocumentDetails();
-                file.setPath(path);
-                file.setDocName(path.substring(path.lastIndexOf("/")+1));
-                file.setUpdatedOn(Timestamp.from(Instant.now()));
-                file.setDocumentHeader(existingDocument);
-                file.setCreatedOn(Timestamp.from(Instant.now()));
-                documentDetailsRepository.save(file);
-                files.add(file);
-            }
-            existingDocument.setDocumentDetails(files);
-        }
+        List<DocumentDetails> files=documentDetailsService.updateFileDetails(categoryMaster,existingDocument, filePaths);
+      existingDocument.setDocumentDetails(files);
+      existingDocument.setApprovalStatus(DocApprovalStatus.PENDING);
+//        documentDetailsRepository.deleteByDocumentHeader(existingDocument);
+//        // Handle file paths
+//        if (filePaths != null) {
+//            List<DocumentDetails> files=new ArrayList<>();
+//            for(String path:filePaths){
+//                DocumentDetails file=new DocumentDetails();
+//                file.setPath(path);
+//                file.setDocName(path.substring(path.lastIndexOf("/")+1));
+//                file.setUpdatedOn(Timestamp.from(Instant.now()));
+//                file.setDocumentHeader(existingDocument);
+//                file.setCreatedOn(Timestamp.from(Instant.now()));
+//                documentDetailsRepository.save(file);
+//                files.add(file);
+//            }
+//
+//        }
 
         // Save updated document and handle possible exceptions
         try {

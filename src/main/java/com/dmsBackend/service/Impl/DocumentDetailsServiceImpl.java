@@ -1,7 +1,9 @@
 package com.dmsBackend.service.Impl;
 
+import com.dmsBackend.entity.CategoryMaster;
 import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.DocumentHeader;
+import com.dmsBackend.repository.CategoryMasterRepository;
 import com.dmsBackend.repository.DocumentDetailsRepository;
 import com.dmsBackend.repository.DocumentHeaderRepository;
 import com.dmsBackend.service.DocumentDetailsService;
@@ -14,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.*;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -30,10 +33,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     @Value("${document.storage.path}")
     private String documentStoragePath;
+    private final CategoryMasterRepository categoryMasterRepository;
 
-    public DocumentDetailsServiceImpl(DocumentDetailsRepository documentDetailsRepository, DocumentHeaderRepository documentHeaderRepository) {
+    public DocumentDetailsServiceImpl(DocumentDetailsRepository documentDetailsRepository, DocumentHeaderRepository documentHeaderRepository,
+                                      CategoryMasterRepository categoryMasterRepository) {
         this.documentDetailsRepository = documentDetailsRepository;
         this.documentHeaderRepository = documentHeaderRepository;
+        this.categoryMasterRepository = categoryMasterRepository;
     }
 
     @Override
@@ -118,30 +124,66 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     @Transactional
     @Override
-    public void updateFileDetails(DocumentHeader documentHeader, List<String> filePaths) {
+    public List<DocumentDetails> updateFileDetails(CategoryMaster cat, DocumentHeader documentHeader, List<String> filePaths) {
         // First, delete the existing file details for the document header
+        List<DocumentDetails> oldDocList=documentDetailsRepository.findByDocumentHeaderId(Long.valueOf(documentHeader.getId()));
+        List<DocumentDetails> newDocList=documentDetailsRepository.findByDocumentHeaderId(Long.valueOf(documentHeader.getId()));
         documentDetailsRepository.deleteByDocumentHeader(documentHeader);
 
         // Then, save the new file details
         if (filePaths != null && !filePaths.isEmpty()) {
             for (String filePath : filePaths) {
+                String fileName=filePath.substring(filePath.lastIndexOf('/') + 1);
                 DocumentDetails documentDetails = new DocumentDetails();
+                Path source = Paths.get(filePath); // Source file path
 
+
+                String year = String.valueOf(LocalDate.now().getYear());
+                String month = String.format("%02d", LocalDate.now().getMonthValue());
+                // Construct base directory using injected property
+                String baseDir = String.format("%s/%s/%s/%s", documentStoragePath, year, month, cat.getName());
+                Path target = Paths.get(baseDir+"/"+fileName); // Destination file path
+                try {
+                    Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+                    System.out.println("File moved successfully.");
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
                 // Extract the document name from the file path
-                String documentName = filePath.substring(filePath.lastIndexOf('/') + 1);
-                documentDetails.setDocName(documentName); // Set the extracted document name
-                documentDetails.setPath(filePath); // Set the file path
+
+                documentDetails.setDocName(fileName); // Set the extracted document name
+                documentDetails.setPath(baseDir+"/"+fileName); // Set the file path
                 documentDetails.setDocumentHeader(documentHeader); // Associate the document header
 
                 // Set timestamps for created and updated on
                 Timestamp currentTimestamp = new Timestamp(System.currentTimeMillis());
                 documentDetails.setCreatedOn(currentTimestamp);
                 documentDetails.setUpdatedOn(currentTimestamp);
-
+                newDocList.add(documentDetails);
                 // Save each file's details into the database
                 documentDetailsRepository.save(documentDetails);
             }
         }
+        if(cat.getId()!=documentHeader.getCategoryMaster().getId()){
+            for(DocumentDetails file:oldDocList){
+                Path filePath = Paths.get(file.getPath()); // Replace with your file path
+                try {
+                    File oldfile = new File(file.getPath()); // Replace with your file path
+
+                    if (oldfile.exists()) {
+                        Files.delete(filePath); // Deletes the file
+                    }
+                } catch (NoSuchFileException e) {
+                    System.out.println("File not found: " + filePath);
+                } catch (DirectoryNotEmptyException e) {
+                    System.out.println("Directory is not empty: " + filePath);
+                } catch (IOException e) {
+                    System.out.println("An error occurred while deleting the file: " + e.getMessage());
+                }
+            }
+        }
+
+        return newDocList;
     }
 
 //    @Override
