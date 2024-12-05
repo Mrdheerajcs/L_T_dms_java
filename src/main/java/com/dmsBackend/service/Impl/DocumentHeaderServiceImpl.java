@@ -131,6 +131,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         existingDocument.setVersion(documentHeader.getVersion());
         List<DocumentDetails> files=documentDetailsService.updateFileDetails(categoryMaster,existingDocument, filePaths);
       existingDocument.setDocumentDetails(files);
+      existingDocument.setApprovalStatus(DocApprovalStatus.PENDING);
 //        documentDetailsRepository.deleteByDocumentHeader(existingDocument);
 //        // Handle file paths
 //        if (filePaths != null) {
