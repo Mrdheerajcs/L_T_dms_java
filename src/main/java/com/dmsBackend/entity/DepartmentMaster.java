@@ -3,13 +3,16 @@ package com.dmsBackend.entity;
 import com.fasterxml.jackson.annotation.JsonBackReference;
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.data.repository.cdi.Eager;
 
 import java.sql.Timestamp;
 import java.util.List;
 
 @Entity
-@Data
+@Getter
+@Setter
 public class DepartmentMaster {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -4,11 +4,15 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+
 import java.sql.Timestamp;
 import java.util.List;
 
 @Entity
-@Data
+@Getter
+@Setter
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class DocumentHeader {
 
@@ -40,7 +44,7 @@ public class DocumentHeader {
     @JoinColumn(name = "approval_status_by_id", referencedColumnName = "id", nullable = true)
     private Employee employeeBy;
 
-    @OneToMany(mappedBy = "documentHeader", fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "documentHeader", fetch = FetchType.EAGER)
     @JsonIgnoreProperties("documentHeader")  // Ignore back reference to prevent infinite loop
     private List<DocumentDetails> documentDetails;
 

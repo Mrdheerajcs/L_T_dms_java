@@ -2,10 +2,14 @@ package com.dmsBackend.entity;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+
 import java.sql.Timestamp;
 
 @Entity
-@Data
+@Getter
+@Setter
 public class CategoryMaster {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
