@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface CategoryMasterRepository extends JpaRepository<CategoryMaster,Integer> {
     List<CategoryMaster> findByActive(boolean active);
+    List<CategoryMaster> findAllById(Integer id);
 }

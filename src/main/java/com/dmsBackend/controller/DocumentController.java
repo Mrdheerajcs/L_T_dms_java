@@ -19,6 +19,7 @@ import com.dmsBackend.repository.DocumentHeaderRepository;
 import com.dmsBackend.response.*;
 import com.dmsBackend.response.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -138,6 +139,7 @@ public class DocumentController {
 
 
     @PostMapping("/update")
+    @Transactional
     public ResponseEntity<ApiResponse<MessageResponse>> updateDocument(@RequestBody DocumentSaveRequest documentSaveRequest) {
         // Extract DocumentHeader and file paths from the request
         DocumentHeader requestDocumentHeader = documentSaveRequest.getDocumentHeader();
@@ -148,7 +150,7 @@ public class DocumentController {
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + requestDocumentHeader.getId()));
 
         // Update file details
-        documentDetailsService.updateFileDetails(existingDocumentHeader, filePaths);
+
 
         // Update other details of DocumentHeader
         ApiResponse<MessageResponse> updatedDocumentHeader = documentHeaderService.updateDocumentHeader(requestDocumentHeader, filePaths);
