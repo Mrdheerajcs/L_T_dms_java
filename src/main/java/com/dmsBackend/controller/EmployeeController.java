@@ -395,6 +395,17 @@ public class EmployeeController {
         return ResponseEntity.ok(employees);
     }
 
+    @GetMapping("/employeeCreateby/{empId}")
+    public ResponseEntity<com.dmsBackend.response.ApiResponse<List<Employee>>> getEmployeeByCreatedBy(
+            @PathVariable("empId") Integer empId) {
+        Employee employee = employeeService.findById(empId); // Ensure this method exists in your service
+        if (employee == null) {
+            throw new IllegalArgumentException("Employee with ID " + empId + " not found.");
+        }
+        com.dmsBackend.response.ApiResponse<List<Employee>> response = employeeService.findEmployeeByCreatedByEmp(employee);
+        return ResponseEntity.ok(response);
+    }
+
 
 
     @PostMapping("report/filter")

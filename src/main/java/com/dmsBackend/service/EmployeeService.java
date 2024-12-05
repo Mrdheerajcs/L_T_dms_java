@@ -54,9 +54,5 @@ public interface EmployeeService {
 
     ApiResponse<FileResponse> getFilteredEmployeesApiResponse(EmployeeFilterRequest employeeFilterRequest);
 
-
-//    List<EmployeeResponse> getFilteredEmployees(Integer departmentMasterBranchId, Integer departmentMasterId, Boolean status, Timestamp startDate, Timestamp endDate);
-
-//    ApiResponse<List<EmployeeResponse>> getFilteredEmployeesApiResponse(EmployeeFilterRequest employeeFilterRequest);
-
+    ApiResponse<List<Employee>>findEmployeeByCreatedByEmp(Employee employee);
 }

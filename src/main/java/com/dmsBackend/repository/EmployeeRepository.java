@@ -20,6 +20,8 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
 
     List<Employee> findByBranch(BranchMaster branchId);
 
+    List<Employee>findEmployeesByCreatedBy(Employee employee);
+
     // Find employees who have no role (role is null)
     List<Employee> findByRoleIsNull();
 
