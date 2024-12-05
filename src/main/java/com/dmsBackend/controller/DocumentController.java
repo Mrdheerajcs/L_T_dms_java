@@ -246,10 +246,22 @@ public class DocumentController {
 
     // Get all pending documents
     @GetMapping("/pending")
-    public ResponseEntity<List<DocumentHeader>> getAllPending() {
-        List<DocumentHeader> pendingDocuments = documentHeaderService.getAllPending();
-        return new ResponseEntity<>(pendingDocuments, HttpStatus.OK);
+    public ResponseEntity<?> getAllPending() {
+        try {
+            List<DocumentHeader> pendingDocuments = documentHeaderService.getAllPending();
+            return new ResponseEntity<>(pendingDocuments, HttpStatus.OK);
+        } catch (RuntimeException e) {
+            // Log the error
+            System.err.println("Error fetching pending documents: " + e.getMessage());
+            // Return meaningful error response
+            return new ResponseEntity<>("Failed to fetch pending documents. Please try again later.", HttpStatus.INTERNAL_SERVER_ERROR);
+        } catch (Exception e) {
+            // Catch unexpected errors
+            System.err.println("Unexpected error: " + e.getMessage());
+            return new ResponseEntity<>("An unexpected error occurred. Please contact support.", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
+
 
     // Get all approved documents for a specific employee
     @GetMapping("/approved/employee/{employeeId}")

@@ -236,7 +236,12 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     //Find All Pending Document
     @Override
     public List<DocumentHeader> getAllPending() {
-        return documentHeaderRepository.findAllByApprovalStatus(DocApprovalStatus.PENDING);
+        try {
+            return documentHeaderRepository.findAllByApprovalStatus(DocApprovalStatus.PENDING);
+        } catch (Exception e) {
+            // Log the error for debugging
+            throw new RuntimeException("Failed to fetch pending documents", e);
+        }
     }
 
     //========================================== USER ==========================================
