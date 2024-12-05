@@ -3,8 +3,7 @@ package com.dmsBackend.service;
 import com.dmsBackend.entity.BranchMaster;
 import com.dmsBackend.entity.DepartmentMaster;
 import com.dmsBackend.entity.Employee;
-import com.dmsBackend.response.EmployeeDTO;
-import com.dmsBackend.response.EmployeeResponse;
+import com.dmsBackend.response.*;
 import jakarta.transaction.Transactional;
 
 import java.sql.Timestamp;
@@ -48,11 +47,16 @@ public interface EmployeeService {
 
     List<Employee> findEmployeesWithNullRole();
 
-    List<Employee> findEmployeesByDepartment(DepartmentMaster department);
+    ApiResponse<List<Employee>> findEmployeesByDepartment(DepartmentMaster department);
 
 
     List<Employee> findEmployeesWithNullRoleByDepartment(DepartmentMaster department);
 
+    ApiResponse<FileResponse> getFilteredEmployeesApiResponse(EmployeeFilterRequest employeeFilterRequest);
 
-    List<EmployeeResponse> getFilteredEmployees(Integer departmentMasterBranchId, Integer departmentMasterId, Boolean status, Timestamp startDate, Timestamp endDate);
+
+//    List<EmployeeResponse> getFilteredEmployees(Integer departmentMasterBranchId, Integer departmentMasterId, Boolean status, Timestamp startDate, Timestamp endDate);
+
+//    ApiResponse<List<EmployeeResponse>> getFilteredEmployeesApiResponse(EmployeeFilterRequest employeeFilterRequest);
+
 }

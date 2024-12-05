@@ -6,7 +6,10 @@ import com.dmsBackend.entity.Employee;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.payloads.Helper;
-import com.dmsBackend.response.*;
+import com.dmsBackend.response.EmployeeDTO;
+import com.dmsBackend.response.EmployeeFilterRequest;
+import com.dmsBackend.response.EmployeeResponse;
+import com.dmsBackend.response.FileResponse;
 import com.dmsBackend.service.BranchMasterService;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.RoleMasterService;
@@ -39,11 +42,6 @@ public class EmployeeController {
     private final PasswordEncoder passwordEncoder;
     private final JavaMailSender mailSender;
 
-    @Autowired
-    private EmpPdfGenerator pdfGenerator;
-
-    @Autowired
-    private EmpExcelGenerator excelGenerator;
     public EmployeeController(
             EmployeeService employeeService,
             RoleMasterService roleService,
@@ -387,80 +385,89 @@ public class EmployeeController {
     }
 
     @GetMapping("/department/{departmentId}")
-    public ResponseEntity<List<Employee>> getEmployeesByDepartment(@PathVariable("departmentId") DepartmentMaster department) {
-        List<Employee> employees = employeeService.findEmployeesByDepartment(department);
+    public ResponseEntity<com.dmsBackend.response.ApiResponse<List<Employee>>> getEmployeesByDepartment(@PathVariable("departmentId") DepartmentMaster department) {
+        com.dmsBackend.response.ApiResponse<List<Employee>> employees = employeeService.findEmployeesByDepartment(department);
 
-        if (employees.isEmpty()) {
+        if (employees.equals(null)) {
             return ResponseEntity.noContent().build();
         }
 
         return ResponseEntity.ok(employees);
     }
 
+
+
     @PostMapping("report/filter")
-    public ResponseEntity<?> getFilteredEmployees(@RequestBody EmployeeFilterRequest filterRequest) {
-        // Extract filter parameters from the request
-        Integer departmentMasterBranchId = filterRequest.getDepartmentMasterBranchId();
-        Integer departmentMasterId = filterRequest.getDepartmentMasterId();
-        Boolean status = filterRequest.getStatus();
-        Timestamp startDate = filterRequest.getStartDate();
-        Timestamp endDate = filterRequest.getEndDate();
-        String docType = filterRequest.getDocType();
-
-        // Fetch filtered employees based on the filter parameters
-        List<EmployeeResponse> employees = employeeService.getFilteredEmployees(
-                departmentMasterBranchId, departmentMasterId, status, startDate, endDate);
-
-        // Set dynamic values for branch and department names (to be replaced with actual values)
-        String branchName = employees.isEmpty() ? "No Branch" : employees.get(0).getBranchName();
-        String departmentName = employees.isEmpty() ? "No department" : employees.get(0).getDepartmentName();
-
-        // Handle status as a string (active or inactive)
-        String statusString = (status != null) ? (status ? "active" : "inactive") : "";
-
-        // Format start and end dates
-        String formattedStartDate = (startDate != null) ? new SimpleDateFormat("dd/MM/yyyy").format(startDate) : "";
-        String formattedEndDate = (endDate != null) ? new SimpleDateFormat("dd/MM/yyyy").format(endDate) : "";
-        // Check if employees are found, if not, return a proper response
-        if (employees.isEmpty()) {
-            return ResponseEntity.noContent().build();
-        }
-
-        // Handle document type (PDF or EXCEL)
-        if ("PDF".equalsIgnoreCase(docType)) {
-            try {
-                // Generate PDF if requested
-                byte[] pdfData = pdfGenerator.generatePdf(employees, branchName, departmentName,
-                        statusString, formattedStartDate, formattedEndDate);
-                String dynamicFileName = pdfGenerator.getDynamicFileName(branchName, departmentName);
-                return ResponseEntity.ok()
-                        .header("Content-Type", "application/pdf")
-                        .header("Content-Disposition", "attachment; filename=" + dynamicFileName)
-                        .body(pdfData);
-            } catch (Exception e) {
-                // Handle exception (e.g., log it and return a server error response)
-                e.printStackTrace();
-                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                        .body("An error occurred while generating the PDF: " + e.getMessage());
-            }
-        } else if ("EXCEL".equalsIgnoreCase(docType)) {
-            // Generate Excel if requested
-            byte[] excelData = excelGenerator.generateExcel(employees);
-            return ResponseEntity.ok()
-                    .header("Content-Type", "application/vnd.ms-excel")
-                    .header("Content-Disposition", "attachment; filename=employees.xlsx")
-                    .body(excelData);
-        } else {
-            // If neither PDF nor Excel is requested, return the employee data as JSON
-            return ResponseEntity.ok(employees);
-        }
+    public ResponseEntity<com.dmsBackend.response.ApiResponse<FileResponse>> getFilteredEmployees(
+            @RequestBody EmployeeFilterRequest employeeFilterRequest) {
+        com.dmsBackend.response.ApiResponse<FileResponse> apiResponse = employeeService.getFilteredEmployeesApiResponse(employeeFilterRequest);
+        return ResponseEntity.status(apiResponse.getStatus()).body(apiResponse);
     }
 
 
-    // Helper method to format date
-    private String formatDate(Timestamp timestamp) {
-        SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy");
-        return sdf.format(timestamp);
-    }
+
+
+
+
+
+//    @PostMapping("report/filter")
+//    public ResponseEntity<?> getFilteredEmployees(@RequestBody EmployeeFilterRequest filterRequest) {
+//        // Extract filter parameters from the request
+//
+//        Integer departmentMasterId = filterRequest.getDepartmentMasterId();
+//        Boolean status = filterRequest.getStatus();
+//        Timestamp startDate = filterRequest.getStartDate();
+//        Timestamp endDate = filterRequest.getEndDate();
+//        String docType = filterRequest.getDocType();
+//
+//        // Fetch filtered employees based on the filter parameters
+//        List<EmployeeResponse> employees = employeeService.getFilteredEmployees(
+//                departmentMasterBranchId, departmentMasterId, status, startDate, endDate);
+//
+//        // Set dynamic values for branch and department names (to be replaced with actual values)
+//        String branchName = employees.isEmpty() ? "No Branch" : employees.get(0).getBranchName();
+//        String departmentName = employees.isEmpty() ? "No department" : employees.get(0).getDepartmentName();
+//
+//        // Handle status as a string (active or inactive)
+//        String statusString = (status != null) ? (status ? "active" : "inactive") : "";
+//
+//        // Format start and end dates
+//        String formattedStartDate = (startDate != null) ? new SimpleDateFormat("dd/MM/yyyy").format(startDate) : "";
+//        String formattedEndDate = (endDate != null) ? new SimpleDateFormat("dd/MM/yyyy").format(endDate) : "";
+//        // Check if employees are found, if not, return a proper response
+//        if (employees.isEmpty()) {
+//            return ResponseEntity.noContent().build();
+//        }
+//
+//        // Handle document type (PDF or EXCEL)
+//        if ("PDF".equalsIgnoreCase(docType)) {
+//            try {
+//                // Generate PDF if requested
+//                byte[] pdfData = pdfGenerator.generatePdf(employees, branchName, departmentName,
+//                        statusString, formattedStartDate, formattedEndDate);
+//                String dynamicFileName = pdfGenerator.getDynamicFileName(branchName, departmentName);
+//                return ResponseEntity.ok()
+//                        .header("Content-Type", "application/pdf")
+//                        .header("Content-Disposition", "attachment; filename=" + dynamicFileName)
+//                        .body(pdfData);
+//            } catch (Exception e) {
+//                // Handle exception (e.g., log it and return a server error response)
+//                e.printStackTrace();
+//                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+//                        .body("An error occurred while generating the PDF: " + e.getMessage());
+//            }
+//        } else if ("EXCEL".equalsIgnoreCase(docType)) {
+//            // Generate Excel if requested
+//            byte[] excelData = excelGenerator.generateExcel(employees);
+//            return ResponseEntity.ok()
+//                    .header("Content-Type", "application/vnd.ms-excel")
+//                    .header("Content-Disposition", "attachment; filename=employees.xlsx")
+//                    .body(excelData);
+//        } else {
+//            // If neither PDF nor Excel is requested, return the employee data as JSON
+//            return ResponseEntity.ok(employees);
+//        }
+//    }
+
 
 }

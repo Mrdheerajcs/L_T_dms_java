@@ -26,77 +26,49 @@ public class EmpPdfGenerator {
     public byte[] generatePdf(List<EmployeeResponse> employees, String branchName, String departmentName,
                               String statusString, String formattedFromDate, String formattedToDate) throws Exception {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            PdfWriter writer = new PdfWriter(out);
-            PdfDocument pdfDocument = new PdfDocument(writer);
-//            Document document = new Document(pdfDocument);
+            PdfDocument pdfDocument = new PdfDocument(new PdfWriter(out));
             Document document = new Document(pdfDocument, PageSize.A4.rotate());
 
-            // Title Section
-            String title = "Employee Report";
-            PdfFont boldFont = PdfFontFactory.createFont(StandardFonts.TIMES_BOLD);
-            Paragraph titleParagraph = new Paragraph(title)
-                    .setFont(boldFont)
+            System.out.println("branch: "+branchName+"  departmentName "+ departmentName);
+
+            // Add Title
+            Paragraph title = new Paragraph(statusString + " Employee Report")
+                    .setTextAlignment(TextAlignment.CENTER)
                     .setFontSize(16)
-                    .setTextAlignment(TextAlignment.CENTER);
-            document.add(titleParagraph);
-            document.add(new Paragraph("\n"));
+                    .setBold();
+            document.add(title);
 
-            // Filter Parameters Table
-            float[] columnWidths = {2, 2}; // Adjust the widths as needed
-            Table metadataTable = new Table(UnitValue.createPercentArray(columnWidths));
-            metadataTable.setWidth(UnitValue.createPercentValue(100)); // Set table width to 100% of the page width
+            // Add Filter Details
+            Table filterTable = new Table(2).setWidth(UnitValue.createPercentValue(100));
+            filterTable.addCell("Branch: " + branchName);
+            filterTable.addCell("Department: " + departmentName);
+            filterTable.addCell("Status: " + statusString);
+            filterTable.addCell("Date Range: " + formattedFromDate + " to " + formattedToDate);
+            document.add(filterTable);
 
-            PdfFont cellFont = PdfFontFactory.createFont(StandardFonts.HELVETICA);
+            // Add Employee Data
+            Table table = new Table(new float[]{1, 2, 2, 2, 2, 2, 2, 2, 2});
+            table.setWidth(UnitValue.createPercentValue(100));
 
-            // Row 1: Branch, Department, Status
-            metadataTable.addCell(createMetadataCell("Branch: ", branchName, cellFont));
-            metadataTable.addCell(createMetadataCell("Department: ", departmentName, cellFont));
-            metadataTable.addCell(createMetadataCell("Status: ", statusString, cellFont));
-
-            // Combine the two dates into a single string
-            String dateRange = "From Date: " + formattedFromDate + "    |    To Date: " + formattedToDate;
-            metadataTable.addCell(createMetadataCell(dateRange, "", cellFont));
-
-
-//            metadataTable.addCell(createMetadataCell("From Date: ", formattedFromDate, cellFont));
-//            metadataTable.addCell(createMetadataCell("To Date: ", formattedToDate, cellFont));
-
-            document.add(metadataTable);
-            document.add(new Paragraph("\n")); // Add space after metadata table
-
-            // Employee Data Table
-            float[] employeeColumnWidths = {3f, 4f, 3f, 4f, 3f, 4f, 4f, 4f, 4f};
-            Table employeeTable = new Table(UnitValue.createPercentArray(employeeColumnWidths));
-            employeeTable.setWidth(UnitValue.createPercentValue(100)); // Set table width to 100% of the page width
-
-            // Add Header Cells
-            employeeTable.addCell(createHeaderCell("S.N."));
-            employeeTable.addCell(createHeaderCell("Name"));
-            employeeTable.addCell(createHeaderCell("Branch Name"));
-            employeeTable.addCell(createHeaderCell("Department Name"));
-            employeeTable.addCell(createHeaderCell("Role"));
-            employeeTable.addCell(createHeaderCell("Status"));
-            employeeTable.addCell(createHeaderCell("Created Date"));
-            employeeTable.addCell(createHeaderCell("Mobile No."));
-            employeeTable.addCell(createHeaderCell("Email"));
-
-            // Add Data Rows
-            int serialNumber = 1;
-            for (EmployeeResponse employee : employees) {
-                employeeTable.addCell(createDataCell(String.valueOf(serialNumber++)));
-                employeeTable.addCell(createDataCell(employee.getName() != null ? employee.getName() : "No Data"));
-                employeeTable.addCell(createDataCell(employee.getBranchName() != null ? employee.getBranchName() : "No Data"));
-                employeeTable.addCell(createDataCell(employee.getDepartmentName() != null ? employee.getDepartmentName() : "No Data"));
-                employeeTable.addCell(createDataCell(employee.getRoleName() != null ? employee.getRoleName() : "No Data"));
-                employeeTable.addCell(createDataCell(employee.getStatus() != null ? employee.getStatus() : "No Data"));
-                employeeTable.addCell(createDataCell(employee.getCreateDate() != null ? employee.getCreateDate().toString() : "No Data"));
-                employeeTable.addCell(createDataCell(employee.getMobile() != null ? employee.getMobile() : "No Data"));
-                employeeTable.addCell(createDataCell(employee.getEmail() != null ? employee.getEmail() : "No Data"));
+            String[] headers = {"S.N.", "Name", "Branch", "Department", "Role", "Status", "Created Date", "Mobile", "Email"};
+            for (String header : headers) {
+                table.addHeaderCell(new Cell().add(new Paragraph(header).setBold()));
             }
 
-            document.add(employeeTable);
+            int count = 1;
+            for (EmployeeResponse emp : employees) {
+                table.addCell(String.valueOf(count++));
+                table.addCell(emp.getName());
+                table.addCell(emp.getBranchName());
+                table.addCell(emp.getDepartmentName());
+                table.addCell(emp.getRoleName());
+                table.addCell(emp.getStatus());
+                table.addCell(emp.getCreateDate().toString());
+                table.addCell(emp.getMobile());
+                table.addCell(emp.getEmail());
+            }
+            document.add(table);
             document.close();
-
             return out.toByteArray();
         }
     }
@@ -136,9 +108,11 @@ public class EmpPdfGenerator {
         return cell;
     }
     public String getDynamicFileName(String branchName, String departmentName) {
-        String sanitizedBranchName = branchName != null ? branchName.replaceAll("\\s+", "_") : "UnknownBranch";
-        String sanitizedDepartmentName = departmentName != null ? departmentName.replaceAll("\\s+", "_") : "UnknownDepartment";
-        return sanitizedBranchName + "_" + sanitizedDepartmentName + "_Employee_Report.pdf";
+        String sanitizedBranchName = branchName != null ? branchName.replaceAll("\\s+", "_") : "";
+        String sanitizedDepartmentName = departmentName != null ? departmentName.replaceAll("\\s+", "_") : "";
+        String name = sanitizedBranchName + "_" + sanitizedDepartmentName + "_Employee_Report.pdf";
+        System.out.println("pdf generater "+ name);
+        return name;
     }
 
     public static String formatDate(String date, String inputFormat, String outputFormat) {
