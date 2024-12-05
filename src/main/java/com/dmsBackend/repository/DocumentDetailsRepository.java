@@ -3,6 +3,9 @@ package com.dmsBackend.repository;
 import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.DocumentHeader;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -14,4 +17,9 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     List<DocumentDetails> findByDocumentHeaderId(Long documentHeaderId);
 
     void deleteByDocumentHeader(DocumentHeader documentHeader);
+
+
+    @Modifying
+    @Query("DELETE FROM DocumentDetails d WHERE d.documentHeader = :headerId")
+    void deleteByHeaderId(@Param("headerId") Integer headerId);
 }
