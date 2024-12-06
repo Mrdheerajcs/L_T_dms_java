@@ -558,7 +558,7 @@ public class DocumentController {
 
     //system admin
 
-    @GetMapping("/total")
+    @GetMapping("/monthly-total")
     public ResponseEntity<Map<String, Object>> getMonthlyTotalSummary() {
         Map<String, Object> response = documentHeaderService.getTotalMonthlySummary();
         return ResponseEntity.ok(response);

@@ -632,30 +632,32 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         return response;
 }
 
+    @Override
     public Map<String, Object> getTotalMonthlySummary() {
+        // Month names for the response
         String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
         int[] pendingDocuments = new int[12];
         int[] rejectedDocuments = new int[12];
         int[] approvedDocuments = new int[12];
 
+        // Fetch results from repository
         List<Object[]> results = documentHeaderRepository.countTotalByMonth();
 
         // Populate counts from query results
         for (Object[] row : results) {
+            int month = ((Number) row[0]).intValue(); // Extract month (1-based index)
+            String status = (String) row[1];          // Extract status ("PENDING", "REJECTED", "APPROVED")
+            long count = ((Number) row[2]).longValue(); // Extract count
 
-            Integer month = (int) row[0];
-            String status = (String) row[1]; // "PENDING", "REJECTED", "APPROVED"
-            Long count = (Long) row[2];
-
-            int index = month - 1; // Convert to 0-based index
+            int index = month - 1; // Convert to 0-based index for arrays
             switch (status) {
-                case "PENDING" -> pendingDocuments[index] = count.intValue();
-                case "REJECTED" -> rejectedDocuments[index] = count.intValue();
-                case "APPROVED" -> approvedDocuments[index] = count.intValue();
+                case "PENDING" -> pendingDocuments[index] = (int) count;
+                case "REJECTED" -> rejectedDocuments[index] = (int) count;
+                case "APPROVED" -> approvedDocuments[index] = (int) count;
             }
         }
 
-        // Construct the JSON response
+        // Construct response map
         Map<String, Object> response = new HashMap<>();
         response.put("months", months);
         response.put("pendingDocuments", pendingDocuments);
@@ -664,6 +666,5 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
         return response;
     }
-
 }
 

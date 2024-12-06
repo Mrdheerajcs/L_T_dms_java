@@ -20,6 +20,7 @@ public class YearMasterServiceImpl implements YearMasterService {
 
     @Override
     public YearMaster saveYearMaster(YearMaster yearMaster) {
+        yearMaster.setIsActive(1);
         yearMaster.setCreatedOn(Helper.getCurrentTimeStamp());
         yearMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
         return yearMasterRepository.save(yearMaster);

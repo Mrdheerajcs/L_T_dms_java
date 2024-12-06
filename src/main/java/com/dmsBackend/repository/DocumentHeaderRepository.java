@@ -188,13 +188,17 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
             "ORDER BY MONTH(dh.createdOn)")
     List<Object[]> countByDepartment(@Param("departmentId") Integer departmentId);
 
-    @Query(value = "SELECT EXTRACT(MONTH FROM dh.created_on) AS month, dh.approval_status AS status, COUNT(dh.id) AS totalCount " +
-            "FROM document_header dh " +
-            "GROUP BY EXTRACT(MONTH FROM dh.created_on), dh.approval_status " +
-            "ORDER BY EXTRACT(MONTH FROM dh.created_on)", nativeQuery = true)
+
+    @Query(value = """
+            SELECT EXTRACT(MONTH FROM dh.created_on) AS month, 
+                   dh.approval_status AS status, 
+                   COUNT(dh.id) AS totalCount
+            FROM document_header dh
+            GROUP BY EXTRACT(MONTH FROM dh.created_on), dh.approval_status
+            ORDER BY EXTRACT(MONTH FROM dh.created_on)
+            """, nativeQuery = true)
     List<Object[]> countTotalByMonth();
-
-
-
 }
+
+
 
