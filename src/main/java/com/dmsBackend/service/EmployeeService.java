@@ -6,8 +6,6 @@ import com.dmsBackend.entity.Employee;
 import com.dmsBackend.response.*;
 import jakarta.transaction.Transactional;
 
-import java.sql.Timestamp;
-import java.time.LocalDate;
 import java.util.List;
 
 public interface EmployeeService {
@@ -47,7 +45,7 @@ public interface EmployeeService {
 
     List<Employee> findEmployeesWithNullRole();
 
-    ApiResponse<List<Employee>> findEmployeesByDepartment(DepartmentMaster department);
+    ApiResponse<List<EmployeeDTO>> findEmployeesByDepartment(DepartmentMaster department);
 
 
     List<Employee> findEmployeesWithNullRoleByDepartment(DepartmentMaster department);
