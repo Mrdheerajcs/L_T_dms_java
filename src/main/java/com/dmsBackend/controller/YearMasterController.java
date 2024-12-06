@@ -49,6 +49,12 @@ public class YearMasterController {
         return new ResponseEntity(allYearMasterMaster, HttpStatus.OK);
     }
 
+    @GetMapping("/findActiveYear")
+    public ResponseEntity<List<YearMaster>> findAllActiveYearMaster() {
+        List<YearMaster> allActiveYearMasters = yearMasterService.findAllActiveYearMaster(1);
+        return ResponseEntity.ok(allActiveYearMasters);
+    }
+
 
     @GetMapping("/findById/{id}")
     public ResponseEntity<YearMaster> findByIdYearMaster(@PathVariable Integer id) {

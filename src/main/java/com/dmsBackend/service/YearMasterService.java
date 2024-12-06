@@ -12,6 +12,9 @@ import java.util.Optional;
 public interface YearMasterService {
     YearMaster saveYearMaster(YearMaster yearMaster);
     YearMaster updateYearMaster(YearMaster yearMaster,Integer id);
+
+    List<YearMaster> findAllActiveYearMaster(int isActive);
+
     void deleteByIdYearMaster(Integer id);
     List<YearMaster> findAllYearMaster();
     Optional<YearMaster> findYearMasterById(Integer id);

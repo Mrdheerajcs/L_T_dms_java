@@ -1,7 +1,5 @@
 package com.dmsBackend.service.Impl;
 
-import com.dmsBackend.entity.CategoryMaster;
-import com.dmsBackend.entity.TypeMaster;
 import com.dmsBackend.entity.YearMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.Helper;
@@ -41,6 +39,10 @@ public class YearMasterServiceImpl implements YearMasterService {
         }
     }
 
+    @Override
+    public List<YearMaster> findAllActiveYearMaster(int isActive) {
+        return yearMasterRepository.findByIsActive(isActive);
+    }
     @Override
     public void deleteByIdYearMaster(Integer id) {
         this.yearMasterRepository.deleteById(id);
