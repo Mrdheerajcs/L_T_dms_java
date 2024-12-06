@@ -385,8 +385,8 @@ public class EmployeeController {
     }
 
     @GetMapping("/department/{departmentId}")
-    public ResponseEntity<com.dmsBackend.response.ApiResponse<List<Employee>>> getEmployeesByDepartment(@PathVariable("departmentId") DepartmentMaster department) {
-        com.dmsBackend.response.ApiResponse<List<Employee>> employees = employeeService.findEmployeesByDepartment(department);
+    public ResponseEntity<com.dmsBackend.response.ApiResponse<List<EmployeeDTO>>> getEmployeesByDepartment(@PathVariable("departmentId") DepartmentMaster department) {
+        com.dmsBackend.response.ApiResponse<List<EmployeeDTO>> employees = employeeService.findEmployeesByDepartment(department);
 
         if (employees.equals(null)) {
             return ResponseEntity.noContent().build();

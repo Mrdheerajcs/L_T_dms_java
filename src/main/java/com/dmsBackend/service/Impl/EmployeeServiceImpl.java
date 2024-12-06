@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -334,15 +335,24 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
-    public ApiResponse<List<Employee>> findEmployeesByDepartment(DepartmentMaster department) {
+    public ApiResponse<List<EmployeeDTO>> findEmployeesByDepartment(DepartmentMaster department) {
         if (department == null) {
             throw new IllegalArgumentException("Department cannot be null");
         }
 
+        // Fetch the list of employees
         List<Employee> employeeList = employeeRepository.findByDepartment(department);
 
-        return ResponseUtils.createSuccessResponse(employeeList, new TypeReference<>() {});
+        // Map Employee entities to EmployeeDTOs
+        List<EmployeeDTO> resp = employeeList.stream()
+                .map(this::mapToDTO) // Convert each Employee to EmployeeDTO
+                .toList();
+
+        // Return the success response
+        return ResponseUtils.createSuccessResponse(resp, new TypeReference<>() {});
     }
+
+
 
     @Override
     public ApiResponse<List<Employee>>findEmployeeByCreatedByEmp(Employee employee){
