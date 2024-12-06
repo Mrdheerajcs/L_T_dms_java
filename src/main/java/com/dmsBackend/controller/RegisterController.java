@@ -16,6 +16,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+import com.dmsBackend.response.MessageResponse;
+
+import java.sql.Timestamp;
 
 @RestController
 @RequestMapping("/register")
@@ -110,36 +113,63 @@ public class RegisterController {
         }
     }
 
+
+
     @PostMapping("/create")
     @Transactional
     public ResponseEntity<?> createEmployee(@RequestBody Employee employee) {
         try {
+            // Check if the email already exists
+            Employee existingEmployee = employeeService.findByEmail(employee.getEmail());
+            if (existingEmployee != null) {
+                // Return a message if the email already exists
+                MessageResponse message = new MessageResponse();
+                message.setMsg("Error: Email address is already Registered.please use different one. ");
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(message);
+            }
+
             // Generate and encode password
             String generatedPassword = generatePassword(employee.getName(), employee.getMobile());
             employee.setPassword(generatedPassword);
-
-            employee.setActive(false);
-
+            employee.setActive(false);  // Set default active status to false
 
             // Get the current logged-in admin user
             User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
             Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
 
             if (currentEmployee == null) {
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Current user not found");
+                MessageResponse errorMessage = new MessageResponse();
+                errorMessage.setMsg("Unauthorized: Current user not found or invalid authentication.");
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorMessage);
             }
 
-            // Set creator and timestamps
+            // Set creator and timestamps (Optional: Adjust according to your system)
+            employee.setCreatedBy(currentEmployee);  // Assuming `currentEmployee` is the logged-in admin who is creating
+            employee.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+            employee.setUpdatedBy(currentEmployee);
+            employee.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
 
-            // Save employee without role
+            // Save employee without role (assuming role is set separately)
             Employee savedEmployee = employeeService.create(employee);
 
             // Send email with the generated password
             sendPasswordEmail(employee.getEmail(), generatedPassword);
 
-            return ResponseEntity.ok(savedEmployee);
+            // Return a success message response
+            MessageResponse successMessage = new MessageResponse();
+            successMessage.setMsg("Employee created successfully with ID: " + savedEmployee.getId());
+            return ResponseEntity.ok(successMessage);
+
+        } catch (IllegalArgumentException e) {
+            // Handle specific errors like invalid data
+            MessageResponse errorMessage = new MessageResponse();
+            errorMessage.setMsg("Error: Invalid employee data - " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorMessage);
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error saving employee: " + e.getMessage());
+            // General catch block for unexpected errors
+            MessageResponse errorMessage = new MessageResponse();
+            errorMessage.setMsg("Error saving employee: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorMessage);
         }
     }
 
