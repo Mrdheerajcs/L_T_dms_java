@@ -10,10 +10,16 @@ import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.util.List;
@@ -40,6 +46,10 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Autowired
     private BranchMasterRepository branchMasterRepository;
+
+    @Value("${ProfileStoragePath}")
+    private String ProfileStoragePath;
+
 
     @Override
     @Transactional
@@ -507,22 +517,38 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
-    public void saveProfileImage(Employee employee, String imageSrc) {
-        ProfileImage profileImage = employee.getProfileImage();
+    @Transactional
+    public void saveProfileImage(Employee employee, MultipartFile file) {
+        try {
+            // Ensure the upload directory exists
+            Files.createDirectories(Paths.get(ProfileStoragePath));
 
-        // If the employee doesn't have a profile image, create a new one with dpImageSrc set to null
-        if (profileImage == null) {
-            profileImage = new ProfileImage();
-            profileImage.setEmployee(employee);  // Associate the profile image with the employee
-            profileImage.setDpImageSrc(imageSrc);  // Set the imageSrc (can be null if provided as null)
-        } else {
-            // If the profile image exists, update the dpImageSrc with the provided imageSrc
-            profileImage.setDpImageSrc(imageSrc);
+            // Construct the file name and full path
+            String fileName = System.currentTimeMillis() + "_" + file.getOriginalFilename();
+            Path filePath = Paths.get(ProfileStoragePath, fileName);
+
+            // Save the file to the directory
+            Files.write(filePath, file.getBytes());
+
+            // Construct the full path for the database
+            String fullPath = filePath.toAbsolutePath().toString();
+
+            // Handle ProfileImage entity
+            ProfileImage profileImage = employee.getProfileImage();
+            if (profileImage == null) {
+                profileImage = new ProfileImage();
+                profileImage.setEmployee(employee);
+            }
+            profileImage.setDpImageSrc(fullPath); // Update the full path
+            profileImage.setDpImageName(fileName); // Save the file name as well
+
+            // Save profile image details in the database
+            profileImageRepository.save(profileImage);
+
+        } catch (IOException e) {
+            throw new RuntimeException("Error saving profile image", e);
         }
-
-        profileImageRepository.save(profileImage);  // Save the profile image
     }
-
     @Override
     @Transactional
     public Employee updateProfile(Employee employee, Integer loggedInEmployeeId) {

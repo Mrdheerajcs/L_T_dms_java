@@ -66,8 +66,6 @@ public class EmployeeController {
         this.mailSender = mailSender;
     }
 
-    @Value("${document.storage.path}")
-    private String ProfileStoragePath;
 
     @PutMapping("/update/{id}")
     @Transactional
@@ -496,33 +494,20 @@ public class EmployeeController {
 
 
     // Endpoint to upload profile image
-    private final String UPLOAD_DIR = ProfileStoragePath;
     @PostMapping("/upload/{employeeId}")
-    public ResponseEntity<?> uploadProfileImage(@PathVariable Integer employeeId, @RequestParam("file") MultipartFile file) {
+    public ResponseEntity<?> uploadProfileImage(
+            @PathVariable Integer employeeId,
+            @RequestParam("file") MultipartFile file) {
         try {
-            // Validate employee existence
+            // Find employee and save profile image
             Employee employee = employeeService.findById(employeeId);
-
-            // Save file to the directory
-            String fileName = file.getOriginalFilename();
-            Path filePath = Paths.get(UPLOAD_DIR + fileName);
-            Files.write(filePath, file.getBytes());
-
-            // Create or update the ProfileImage entity
-            ProfileImage profileImage = employeeService.findByEmployee(employee).orElse(new ProfileImage());
-            profileImage.setDpImageSrc(filePath.toString());
-            profileImage.setDpImageName(fileName);
-            profileImage.setEmployee(employee);
-
-            // Save profile image details in the database
-            employeeService.saveProfileImage(profileImage);
+            employeeService.saveProfileImage(employee, file);
 
             return ResponseEntity.ok("Image uploaded and saved successfully.");
-        } catch (IOException e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error uploading image");
+        } catch (RuntimeException ex) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ex.getMessage());
         }
     }
-
     @GetMapping("/getImageSrc/{employeeId}")
     public ResponseEntity<?> getProfileImageSrc(@PathVariable Integer employeeId) {
         Employee employee = employeeService.findById(employeeId);

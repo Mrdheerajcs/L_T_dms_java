@@ -6,6 +6,7 @@ import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.ProfileImage;
 import com.dmsBackend.response.*;
 import jakarta.transaction.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Optional;
@@ -60,7 +61,8 @@ public interface EmployeeService {
 
     void saveProfileImage(ProfileImage profileImage);
 
-    void saveProfileImage(Employee employee, String imageSrc);
+    @Transactional
+    void saveProfileImage(Employee employee, MultipartFile file);
 
     @Transactional
     Employee updateProfile(Employee employee, Integer loggedInEmployeeId);
