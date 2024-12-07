@@ -367,7 +367,13 @@ public class EmployeeController {
                         .body("Current user's department not found");
             }
 
-            return ResponseEntity.ok(pendingEmployees);
+//            return ResponseEntity.ok(pendingEmployees);
+
+            List<EmployeeDTO> employeeDTOs = pendingEmployees.stream()
+                    .map(employeeService::mapToDTO)
+                    .toList();
+
+            return ResponseEntity.ok(employeeDTOs);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Error fetching pending employees: " + e.getMessage());
