@@ -89,6 +89,9 @@ public class Employee implements UserDetails {
     @JsonBackReference("employee-createdBy")
     private Employee createdBy;
 
+    @OneToOne(mappedBy = "employee", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    private ProfileImage profileImage;
+
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {

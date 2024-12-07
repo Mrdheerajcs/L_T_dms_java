@@ -3,10 +3,12 @@ package com.dmsBackend.service;
 import com.dmsBackend.entity.BranchMaster;
 import com.dmsBackend.entity.DepartmentMaster;
 import com.dmsBackend.entity.Employee;
+import com.dmsBackend.entity.ProfileImage;
 import com.dmsBackend.response.*;
 import jakarta.transaction.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface EmployeeService {
     @Transactional
@@ -53,4 +55,13 @@ public interface EmployeeService {
     ApiResponse<FileResponse> getFilteredEmployeesApiResponse(EmployeeFilterRequest employeeFilterRequest);
 
     ApiResponse<List<Employee>>findEmployeeByCreatedByEmp(Employee employee);
+
+    Optional<ProfileImage> findByEmployee(Employee employee);
+
+    void saveProfileImage(ProfileImage profileImage);
+
+    void saveProfileImage(Employee employee, String imageSrc);
+
+    @Transactional
+    Employee updateProfile(Employee employee, Integer loggedInEmployeeId);
 }

@@ -1,15 +1,9 @@
 package com.dmsBackend.service.Impl;
 
-import com.dmsBackend.entity.BranchMaster;
-import com.dmsBackend.entity.DepartmentMaster;
-import com.dmsBackend.entity.Employee;
-import com.dmsBackend.entity.RoleMaster;
+import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.Helper;
-import com.dmsBackend.repository.BranchMasterRepository;
-import com.dmsBackend.repository.DepartmentMasterRepository;
-import com.dmsBackend.repository.EmployeeRepository;
-import com.dmsBackend.repository.RoleMasterRepository;
+import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.utils.ResponseUtils;
@@ -22,7 +16,6 @@ import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -32,6 +25,9 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Autowired
     private EmployeeRepository employeeRepository;
+
+    @Autowired
+    private ProfileImageRepository profileImageRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -497,6 +493,54 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
 
+
+    //=========================Profile image=========================
+
+    @Override
+    public Optional<ProfileImage> findByEmployee(Employee employee) {
+        return profileImageRepository.findByEmployee(employee);
+    }
+
+    @Override
+    public void saveProfileImage(ProfileImage profileImage) {
+        profileImageRepository.save(profileImage);
+    }
+
+    @Override
+    public void saveProfileImage(Employee employee, String imageSrc) {
+        ProfileImage profileImage = employee.getProfileImage();
+
+        // If the employee doesn't have a profile image, create a new one with dpImageSrc set to null
+        if (profileImage == null) {
+            profileImage = new ProfileImage();
+            profileImage.setEmployee(employee);  // Associate the profile image with the employee
+            profileImage.setDpImageSrc(imageSrc);  // Set the imageSrc (can be null if provided as null)
+        } else {
+            // If the profile image exists, update the dpImageSrc with the provided imageSrc
+            profileImage.setDpImageSrc(imageSrc);
+        }
+
+        profileImageRepository.save(profileImage);  // Save the profile image
+    }
+
+    @Override
+    @Transactional
+    public Employee updateProfile(Employee employee, Integer loggedInEmployeeId) {
+        Employee existingEmployee = employeeRepository.findById(employee.getId())
+                .orElseThrow(() -> new RuntimeException("Employee Not Found"));
+
+        // Update the other fields
+        existingEmployee.setMobile(employee.getMobile());
+        existingEmployee.setName(employee.getName());
+        existingEmployee.setUpdatedOn(Helper.getCurrentTimeStamp());
+
+        // Set the employee performing the update
+        Employee updatedBy = employeeRepository.findById(loggedInEmployeeId)
+                .orElseThrow(() -> new RuntimeException("Logged-in Employee Not Found"));
+        existingEmployee.setUpdatedBy(updatedBy);
+
+        return employeeRepository.save(existingEmployee);
+    }
 
 }
 

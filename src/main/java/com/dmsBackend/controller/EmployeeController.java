@@ -3,6 +3,7 @@ package com.dmsBackend.controller;
 import com.dmsBackend.entity.BranchMaster;
 import com.dmsBackend.entity.DepartmentMaster;
 import com.dmsBackend.entity.Employee;
+import com.dmsBackend.entity.ProfileImage;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.payloads.Helper;
@@ -15,15 +16,25 @@ import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.RoleMasterService;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
@@ -54,6 +65,9 @@ public class EmployeeController {
         this.passwordEncoder = passwordEncoder;
         this.mailSender = mailSender;
     }
+
+    @Value("${document.storage.path}")
+    private String ProfileStoragePath;
 
     @PutMapping("/update/{id}")
     @Transactional
@@ -481,4 +495,82 @@ public class EmployeeController {
 //    }
 
 
+    // Endpoint to upload profile image
+    private final String UPLOAD_DIR = ProfileStoragePath;
+    @PostMapping("/upload/{employeeId}")
+    public ResponseEntity<?> uploadProfileImage(@PathVariable Integer employeeId, @RequestParam("file") MultipartFile file) {
+        try {
+            // Validate employee existence
+            Employee employee = employeeService.findById(employeeId);
+
+            // Save file to the directory
+            String fileName = file.getOriginalFilename();
+            Path filePath = Paths.get(UPLOAD_DIR + fileName);
+            Files.write(filePath, file.getBytes());
+
+            // Create or update the ProfileImage entity
+            ProfileImage profileImage = employeeService.findByEmployee(employee).orElse(new ProfileImage());
+            profileImage.setDpImageSrc(filePath.toString());
+            profileImage.setDpImageName(fileName);
+            profileImage.setEmployee(employee);
+
+            // Save profile image details in the database
+            employeeService.saveProfileImage(profileImage);
+
+            return ResponseEntity.ok("Image uploaded and saved successfully.");
+        } catch (IOException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error uploading image");
+        }
+    }
+
+    @GetMapping("/getImageSrc/{employeeId}")
+    public ResponseEntity<?> getProfileImageSrc(@PathVariable Integer employeeId) {
+        Employee employee = employeeService.findById(employeeId);
+
+        ProfileImage profileImage = employeeService.findByEmployee(employee)
+                .orElseThrow(() -> new ResourceNotFoundException("Profile image not found", "Employee ID", employeeId));
+
+        String imagePath = profileImage.getDpImageSrc(); // e.g., D:/Dheeraj_Codes/Backend/Java/Projects/dms/Doc_Dp_Image/photo.JPG
+
+        File imageFile = new File(imagePath);
+
+        if (!imageFile.exists()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Image not found");
+        }
+
+        try {
+            // Read the image as a byte array
+            Path path = Paths.get(imagePath);
+            byte[] imageBytes = Files.readAllBytes(path);
+
+            // Return the image as a byte array with the correct MIME type
+            return ResponseEntity.ok()
+                    .contentType(MediaType.IMAGE_JPEG) // Assuming it's a JPEG; adjust based on actual image type
+                    .body(imageBytes);
+        } catch (IOException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error reading image");
+        }
+    }
+
+    @PutMapping("/update/profile")
+    public ResponseEntity<Employee> updateProfile(@RequestBody Employee employee) {
+        try {
+            // Get the logged-in employee's ID
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            Object principal = authentication.getPrincipal();
+            Integer loggedInEmployeeId = null;
+
+            if (principal instanceof UserDetails) {
+                UserDetails userDetails = (UserDetails) principal;
+                String email = userDetails.getUsername();
+                Employee loggedInEmployee = employeeService.findByEmail(email);
+                loggedInEmployeeId = loggedInEmployee.getId();
+            }
+            Employee updatedEmployee = employeeService.updateProfile(employee, loggedInEmployeeId);
+
+            return new ResponseEntity<>(updatedEmployee, HttpStatus.OK);
+        } catch (Exception e) {
+            return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
 }
