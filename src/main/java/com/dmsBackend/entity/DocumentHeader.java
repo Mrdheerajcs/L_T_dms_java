@@ -37,6 +37,10 @@ public class DocumentHeader {
     private CategoryMaster categoryMaster;
 
     @ManyToOne
+    @JoinColumn(name = "year_id", referencedColumnName = "id")
+    private YearMaster yearMaster;
+
+    @ManyToOne
     @JoinColumn(name = "employee_id", referencedColumnName = "id", nullable = false)
     private Employee employee;
 

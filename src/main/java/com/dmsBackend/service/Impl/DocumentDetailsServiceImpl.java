@@ -1,8 +1,6 @@
 package com.dmsBackend.service.Impl;
 
-import com.dmsBackend.entity.CategoryMaster;
-import com.dmsBackend.entity.DocumentDetails;
-import com.dmsBackend.entity.DocumentHeader;
+import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.CategoryMasterRepository;
 import com.dmsBackend.repository.DocumentDetailsRepository;
 import com.dmsBackend.repository.DocumentHeaderRepository;
@@ -18,7 +16,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.*;
 import java.sql.Timestamp;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -43,61 +40,50 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     }
 
     @Override
-    public List<String> uploadFiles(List<MultipartFile> files, String category) {
+    public List<String> uploadFiles(List<MultipartFile> files, String branch, String department, String category, String year, String version) {
         List<String> filePaths = new ArrayList<>();
 
-        String year = String.valueOf(LocalDate.now().getYear());
-        String month = String.format("%02d", LocalDate.now().getMonthValue());
+        String baseDir = String.format("%s/%s/%s/%s/%s/%s", documentStoragePath, branch, department, year, category, version);
 
-        // Construct base directory using injected property
-        String baseDir = String.format("%s/%s/%s/%s", documentStoragePath, year, month, category);
-
-        // Create the directory if it doesn't exist
         File directory = new File(baseDir);
         if (!directory.exists() && !directory.mkdirs()) {
-            logger.error("Failed to create directory: " + baseDir);
+            logger.error("Failed to create directory: {}", baseDir);
             throw new RuntimeException("Failed to create directory: " + baseDir);
         }
 
-        // Allowed MIME types (optional, for validation)
         List<String> allowedMimeTypes = Arrays.asList(
-                "application/pdf", // PDF
-                "application/msword", // .doc
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document", // .docx
-                "application/vnd.ms-excel", // .xls
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", // .xlsx
-                "image/jpeg", // .jpg, .jpeg
-                "image/png"  // .png
+                "application/pdf",
+                "application/msword",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.ms-excel",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "image/jpeg",
+                "image/png"
         );
 
-        // Iterate through each file and upload it
         for (MultipartFile file : files) {
             if (file != null && !file.isEmpty()) {
                 String contentType = file.getContentType();
-
-                // Check if the file type is allowed
                 if (contentType != null && !allowedMimeTypes.contains(contentType)) {
                     throw new RuntimeException("Unsupported file type: " + file.getOriginalFilename());
                 }
 
                 try {
-                    // Sanitize and rename the file to avoid collisions
                     String sanitizedFileName = System.currentTimeMillis() + "_"
                             + file.getOriginalFilename().replaceAll("[^a-zA-Z0-9.]", "_");
                     String filePath = baseDir + "/" + sanitizedFileName;
                     File serverFile = new File(filePath);
 
-                    // Save file to disk
                     file.transferTo(serverFile);
-                    filePaths.add(filePath);  // Add the file path to the list
+                    filePaths.add(filePath);
                 } catch (IOException e) {
-                    logger.error("Failed to upload file: " + file.getOriginalFilename(), e);
+                    logger.error("Failed to upload file: {}", file.getOriginalFilename(), e);
                     throw new RuntimeException("Failed to upload file: " + file.getOriginalFilename(), e);
                 }
             }
         }
 
-        return filePaths;  // Return the paths of the uploaded files
+        return filePaths;
     }
 
     @Override
@@ -124,12 +110,16 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     @Transactional
     @Override
-    public List<DocumentDetails> updateFileDetails(CategoryMaster cat, DocumentHeader documentHeader, List<String> filePaths) {
+    public List<DocumentDetails> updateFileDetails( CategoryMaster cat, YearMaster year, DocumentHeader documentHeader, List<String> filePaths) {
         // First, delete the existing file details for the document header
         List<DocumentDetails> oldDocList=documentDetailsRepository.findByDocumentHeaderId(Long.valueOf(documentHeader.getId()));
         List<DocumentDetails> newDocList=documentDetailsRepository.findByDocumentHeaderId(Long.valueOf(documentHeader.getId()));
         documentDetailsRepository.deleteByDocumentHeader(documentHeader);
 
+        String branch = documentHeader.getEmployee().getBranch().getName();
+        String department = documentHeader.getEmployee().getDepartment().getName();
+
+        System.out.println("branch "+branch+"  dep "+department);
         // Then, save the new file details
         if (filePaths != null && !filePaths.isEmpty()) {
             for (String filePath : filePaths) {
@@ -138,10 +128,16 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 Path source = Paths.get(filePath); // Source file path
 
 
-                String year = String.valueOf(LocalDate.now().getYear());
-                String month = String.format("%02d", LocalDate.now().getMonthValue());
+
+//                String year = String.valueOf(LocalDate.now().getYear());
+//                String month = String.format("%02d", LocalDate.now().getMonthValue());
                 // Construct base directory using injected property
-                String baseDir = String.format("%s/%s/%s/%s", documentStoragePath, year, month, cat.getName());
+//                String baseDir = String.format("%s/%s/%s/%s/%s/%s/%s", documentStoragePath, branch, department, year.getName(), cat.getName(), documentHeader.getVersion());
+
+                String baseDir = documentStoragePath + "/" + branch + "/" + department + "/" + year.getName() + "/" + cat.getName() + "/" + documentHeader.getVersion();
+                System.out.println("Constructed baseDir: " + baseDir);
+
+
                 Path target = Paths.get(baseDir+"/"+fileName); // Destination file path
                 try {
                     Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);

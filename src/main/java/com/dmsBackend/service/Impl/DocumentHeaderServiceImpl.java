@@ -3,10 +3,7 @@ package com.dmsBackend.service.Impl;
 import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceConflictException;
 import com.dmsBackend.exception.ResourceNotFoundException;
-import com.dmsBackend.repository.CategoryMasterRepository;
-import com.dmsBackend.repository.DocumentDetailsRepository;
-import com.dmsBackend.repository.DocumentHeaderRepository;
-import com.dmsBackend.repository.EmployeeRepository;
+import com.dmsBackend.repository.*;
 import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.DocumentResponse;
 import com.dmsBackend.response.MessageResponse;
@@ -33,6 +30,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     private final DocumentHeaderRepository documentHeaderRepository;
     private final CategoryMasterRepository categoryMasterRepository;
+
+    private final YearMasterRepository yearMasterRepository;
     private final EmployeeRepository employeeRepository;
     @Autowired
     private BranchMasterService branchMasterService;
@@ -44,10 +43,12 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     @Autowired
     public DocumentHeaderServiceImpl(DocumentHeaderRepository documentHeaderRepository,
                                      CategoryMasterRepository categoryMasterRepository,
+                                     YearMasterRepository yearMasterRepository,
                                      EmployeeRepository employeeRepository,
                                      DocumentDetailsRepository documentDetailsRepository) {
         this.documentHeaderRepository = documentHeaderRepository;
         this.categoryMasterRepository = categoryMasterRepository;
+        this.yearMasterRepository = yearMasterRepository;
         this.employeeRepository = employeeRepository;
         this.documentDetailsRepository = documentDetailsRepository;
     }
@@ -67,6 +68,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
             documentHeader.setCategoryMaster(categoryMaster);
+        } else {
+            throw new IllegalArgumentException("CategoryMaster ID must not be null");
+        }
+
+        if (documentHeader.getYearMaster() != null && documentHeader.getYearMaster().getId() != null) {
+            YearMaster yearMaster = yearMasterRepository.findById(documentHeader.getYearMaster().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + documentHeader.getYearMaster().getId()));
+            documentHeader.setYearMaster(yearMaster);
         } else {
             throw new IllegalArgumentException("CategoryMaster ID must not be null");
         }
@@ -124,12 +133,23 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
         existingDocument.setCategoryMaster(categoryMaster);
 
+//year
+        if (documentHeader.getYearMaster() == null || documentHeader.getYearMaster().getId() == null) {
+            throw new IllegalArgumentException("CategoryMaster ID must not be null");
+        }
+
+        // Fetch and set CategoryMaster
+        YearMaster yearMaster = yearMasterRepository.findById(documentHeader.getYearMaster().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getYearMaster().getId()));
+
+        existingDocument.setYearMaster(yearMaster);
+
         // Update other fields
         existingDocument.setFileNo(documentHeader.getFileNo());
         existingDocument.setTitle(documentHeader.getTitle());
         existingDocument.setSubject(documentHeader.getSubject());
         existingDocument.setVersion(documentHeader.getVersion());
-        List<DocumentDetails> files=documentDetailsService.updateFileDetails(categoryMaster,existingDocument, filePaths);
+        List<DocumentDetails> files=documentDetailsService.updateFileDetails(categoryMaster, yearMaster,  existingDocument, filePaths);
       existingDocument.setDocumentDetails(files);
       existingDocument.setApprovalStatus(DocApprovalStatus.PENDING);
 //        documentDetailsRepository.deleteByDocumentHeader(existingDocument);

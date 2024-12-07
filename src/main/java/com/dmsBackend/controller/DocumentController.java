@@ -3,6 +3,8 @@ package com.dmsBackend.controller;
 import com.dmsBackend.entity.*;
 
 import java.io.File;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -83,7 +85,7 @@ public class DocumentController {
     @Value("${document.storage.path}")
     private String documentStoragePath;
 
-
+    private static final Logger logger = LoggerFactory.getLogger(DocumentController.class);
 
     // ================== DocumentHeader Operations ================== //
 
@@ -335,16 +337,21 @@ public class DocumentController {
     @PostMapping("/upload")
     public ResponseEntity<List<String>> uploadFiles(
             @RequestParam("files") List<MultipartFile> files,
-            @RequestParam("category") String category) {  // Add category parameter back
+            @RequestParam("category") String category,
+            @RequestParam("year") String year,
+            @RequestParam("branch") String branch,
+            @RequestParam("department") String department,
+            @RequestParam("version") String version) {
         try {
-            // Call the service method to upload files with the category
-            List<String> filePaths = documentDetailsService.uploadFiles(files, category);
-            return ResponseEntity.ok(filePaths);  // Return the file paths
+            List<String> filePaths = documentDetailsService.uploadFiles(files, branch, department, category, year, version);
+            return ResponseEntity.ok(filePaths);
         } catch (RuntimeException e) {
+            logger.error("Error occurred during file upload: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(Collections.singletonList("Error uploading files: " + e.getMessage()));
         }
     }
+
 
     @GetMapping("/{year}/{month}/{category}/{fileName}")
     public ResponseEntity<Resource> downloadFile(
