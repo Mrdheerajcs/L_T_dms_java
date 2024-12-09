@@ -89,28 +89,6 @@ public class DocumentController {
 
     // ================== DocumentHeader Operations ================== //
 
-    // Create a new DocumentHeader
-//    @PostMapping("/save")
-//    public ResponseEntity<?> saveDocumentHeader(
-//            @RequestBody DocumentHeader documentHeader,
-//            @RequestParam("filePaths") List<String> filePaths) {
-//        try {
-//            // Save the document header
-//            DocumentHeader savedDocumentHeader = documentHeaderService.saveDocumentHeader(documentHeader);
-//
-//            // Associate and save file details
-//            documentDetailsService.saveFileDetails(savedDocumentHeader, filePaths);
-//
-//            return ResponseEntity.ok("Document saved successfully with files");
-//        } catch (ResourceConflictException e) {
-//            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
-//        } catch (IllegalArgumentException e) {
-//            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
-//        } catch (Exception e) {
-//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("An error occurred while saving the document");
-//        }
-//    }
-
     @PostMapping("/save")
     public ResponseEntity<?> saveDocumentWithFiles(
             @RequestBody DocumentSaveRequest documentSaveRequest) { // Expect the full payload as a single object
@@ -160,24 +138,6 @@ public class DocumentController {
         // Return the updated response with status OK
         return new ResponseEntity<>(updatedDocumentHeader, HttpStatus.OK);
     }
-
-    // Update an existing DocumentHeader
-//    @PutMapping("/update/{id}")
-//    public ResponseEntity<?> updateDocumentHeader(@PathVariable Integer id,
-//                                                  @RequestBody DocumentHeader updatedDocument) {
-//        try {
-//            // Log incoming request for debugging
-//            System.out.println("Updating DocumentHeader with ID: " + id);
-//            System.out.println("Incoming DocumentHeader: " + updatedDocument);
-//
-//            DocumentHeader documentHeader = documentHeaderService.updateDocumentHeader(id, updatedDocument);
-//            return ResponseEntity.ok(documentHeader);
-//        } catch (ResourceNotFoundException e) {
-//            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage()); // Return 404 if not found
-//        } catch (Exception e) {
-//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("An error occurred while updating the document."); // Handle other exceptions
-//        }
-//    }
 
 
     //get all enum
@@ -325,12 +285,6 @@ public class DocumentController {
         return ResponseEntity.ok(result);
     }
 
-//    @GetMapping("/document/summary/by/{employeeId}")
-//    public ResponseEntity<Map<String, Object>> getDocumentSummaryByEmployee(@PathVariable Integer employeeId) {
-//        Map<String, Object> summary = documentHeaderService.getApprovalSummaryByEmployeeId(employeeId);
-//        return ResponseEntity.ok(summary);
-//    }
-
 
     // ================== DocumentDetails (File Upload) Operations ================== //
 
@@ -353,20 +307,29 @@ public class DocumentController {
     }
 
 
-    @GetMapping("/{year}/{month}/{category}/{fileName}")
+    @GetMapping("/download/{branch}/{department}/{year}/{category}/{version}/{fileName}")
     public ResponseEntity<Resource> downloadFile(
+            @PathVariable String branch,
+            @PathVariable String department,
             @PathVariable String year,
-            @PathVariable String month,
             @PathVariable String category,
+            @PathVariable String version,
             @PathVariable String fileName) {
 
         try {
-            // Decode the category and fileName to handle special characters
+            // Decode category and fileName to handle special characters
             category = URLDecoder.decode(category, StandardCharsets.UTF_8.name());
             fileName = URLDecoder.decode(fileName, StandardCharsets.UTF_8.name());
 
             // Construct the full file path
-            String filePath = String.format("%s/%s/%s/%s/%s", documentStoragePath, year, month, category, fileName);
+            String filePath = String.format("%s/%s/%s/%s/%s/%s/%s",
+                    documentStoragePath,
+                    branch,
+                    department,
+                    year,
+                    category,
+                    version,
+                    fileName);
             Path path = Paths.get(filePath);
 
             System.out.println("Requested File Path: " + filePath);
@@ -413,6 +376,7 @@ public class DocumentController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
         }
     }
+
 
 
     // You can add more endpoints for retrieving DocumentDetails if needed

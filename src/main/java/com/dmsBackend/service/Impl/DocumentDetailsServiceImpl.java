@@ -43,6 +43,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     public List<String> uploadFiles(List<MultipartFile> files, String branch, String department, String category, String year, String version) {
         List<String> filePaths = new ArrayList<>();
 
+        // Replace spaces with underscores in the path components
+        branch = branch.replace(" ", "_");
+        department = department.replace(" ", "_");
+        category = category.replace(" ", "_");
+        year = year.replace(" ", "_");
+        version = version.replace(" ", "_");
+
         String baseDir = String.format("%s/%s/%s/%s/%s/%s", documentStoragePath, branch, department, year, category, version);
 
         File directory = new File(baseDir);
@@ -69,11 +76,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 }
 
                 try {
+                    // Sanitize file name
                     String sanitizedFileName = System.currentTimeMillis() + "_"
                             + file.getOriginalFilename().replaceAll("[^a-zA-Z0-9.]", "_");
                     String filePath = baseDir + "/" + sanitizedFileName;
                     File serverFile = new File(filePath);
 
+                    // Save the file
                     file.transferTo(serverFile);
                     filePaths.add(filePath);
                 } catch (IOException e) {
@@ -181,34 +190,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
         return newDocList;
     }
-
-//    @Override
-//    public void saveFileDetails(DocumentHeader documentHeader, List<String> filePaths) {
-//        for (String filePath : filePaths) {
-//            DocumentDetails documentDetails = new DocumentDetails();
-//
-//            // Set document name and file path
-//            String documentName = filePath.substring(filePath.lastIndexOf(File.separator) + 1);
-//            documentDetails.setDocName(documentName);
-//            documentDetails.setPath(filePath);
-//
-//            // Check if documentHeader is provided, otherwise handle accordingly
-//            if (documentHeader != null) {
-//                documentDetails.setDocumentHeader(documentHeader);
-//            }
-//
-//            // Set timestamps for created and updated on
-//            Timestamp currentTimestamp = new Timestamp(System.currentTimeMillis());
-//            documentDetails.setUpdatedOn(currentTimestamp);
-//            documentDetails.setCreatedOn(currentTimestamp);
-//
-//            // Logging the document name before saving
-//            System.out.println("Saving document name: " + documentDetails.getDocName());
-//
-//            // Save each file's details into the database
-//            documentDetailsRepository.save(documentDetails);
-//        }
-//    }
 
     @Override
     public List<DocumentDetails> findDocumentsByHeaderId(Long headerId) {
