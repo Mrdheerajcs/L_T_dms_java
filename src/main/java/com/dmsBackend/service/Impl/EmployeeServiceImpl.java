@@ -161,9 +161,10 @@ public class EmployeeServiceImpl implements EmployeeService {
 
         // Check if the new role is 'admin' and if the employee's branch already has an admin
         if (newRole.getRole().equalsIgnoreCase("ADMIN")) {
-            Optional<Employee> existingAdmin = employeeRepository.findByRoleAndBranch(newRole, employee.getBranch());
+            Optional<Employee> existingAdmin = employeeRepository.findSingleByRole(newRole);
+
             if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
-                throw new RuntimeException("There is already an admin assigned to this branch.");
+                throw new RuntimeException("There is already a system-wide admin assigned.");
             }
         }
 

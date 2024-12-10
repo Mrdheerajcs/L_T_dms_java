@@ -2,7 +2,10 @@ package com.dmsBackend.service;
 
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.EmployeeRole;
+import com.dmsBackend.response.EmployeeResponse;
+import com.dmsBackend.response.EmployeeRoleResponse;
 import org.springframework.stereotype.Service;
+import java.util.List;
 
 @Service
 public interface EmployeeRoleService {
@@ -11,4 +14,7 @@ public interface EmployeeRoleService {
 
 
     public String deactivateEmployeeRole(Integer empId, Integer roleId);
+
+
+    EmployeeRoleResponse getEmployeeWithRolesById(Integer employeeId);
 }

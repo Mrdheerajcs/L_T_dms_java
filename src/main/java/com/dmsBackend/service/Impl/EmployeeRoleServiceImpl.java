@@ -4,7 +4,10 @@ import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.EmployeeRole;
 import com.dmsBackend.entity.RoleMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
+import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.repository.EmployeeRoleRepository;
+import com.dmsBackend.response.EmployeeResponse;
+import com.dmsBackend.response.EmployeeRoleResponse;
 import com.dmsBackend.service.EmployeeRoleService;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.RoleMasterService;
@@ -12,6 +15,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 public class EmployeeRoleServiceImpl implements EmployeeRoleService {
@@ -23,6 +29,10 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
     @Autowired
     private EmployeeRoleRepository employeeRoleRepository;
+
+    @Autowired
+    private EmployeeRepository employeeRepository;
+
 
     @Override
     public EmployeeRole updateEmployeeRole(String identifier, String roleName, Employee currentUser) {
@@ -79,6 +89,38 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
         return "Role deactivated successfully.";
     }
+
+    @Override
+    public EmployeeRoleResponse getEmployeeWithRolesById(Integer employeeId) {
+        // Fetch the employee by ID
+        Optional<Employee> optionalEmployee = employeeRepository.findById(employeeId);
+        if (optionalEmployee.isEmpty()) {
+            throw new RuntimeException("Employee with ID " + employeeId + " not found.");
+        }
+
+        Employee employee = optionalEmployee.get();
+
+        // Fetch roles for the employee from EmployeeRole
+        List<EmployeeRole> employeeRoles = employeeRoleRepository.findAllRolesByEmployeeId(employeeId);
+        List<String> roleNamesList = employeeRoles.stream()
+                .map(role -> role.getRoleId().getRole()) // Getting role names
+                .collect(Collectors.toList());
+
+        // Map to EmployeeRoleResponse
+        return new EmployeeRoleResponse(
+                employee.getId(),
+                employee.getName(),
+                employee.getBranch() != null ? employee.getBranch().getName() : null,
+                employee.getDepartment() != null ? employee.getDepartment().getName() : null,
+                employee.getRole() != null ? employee.getRole().getRole() : null, // Single role if applicable
+                roleNamesList, // List of role names
+                employee.isActive() ? "Active" : "Inactive",
+                employee.getCreatedOn(),
+                employee.getMobile(),
+                employee.getEmail()
+        );
+    }
+
 }
 
 

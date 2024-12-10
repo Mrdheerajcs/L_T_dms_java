@@ -195,17 +195,17 @@ public class EmployeeController {
 
         try {
             // Find the role by name and get its ID
-
-
             Integer employeeId = Integer.parseInt(identifier);
-            Employee updatedEmployee=employeeService.updateEmployeeRoleByName(employeeId, roleName); // Update role by employee ID
+            Employee updatedEmployee = employeeService.updateEmployeeRoleByName(employeeId, roleName); // Update role by employee ID
+
             // Notify the user of the role change
             notifyUserRole(updatedEmployee.getEmail(), roleName);
+
             return ResponseEntity.ok("Success: Role updated successfully for employee with identifier: " + identifier + ".");
         } catch (ResourceNotFoundException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return ResponseEntity.status(404).body("{\"error\": \"" + e.getMessage() + "\"}"); // Return a JSON error message
         } catch (Exception e) {
-            return ResponseEntity.status(500).body("Error: An unexpected error occurred while updating the role. " + e.getMessage());
+            return ResponseEntity.status(500).body("{\"error\": \"An unexpected error occurred while updating the role. " + e.getMessage() + "\"}");
         }
     }
 

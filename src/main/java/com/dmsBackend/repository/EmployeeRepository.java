@@ -70,4 +70,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
             "AND e.createdOn BETWEEN :startDate AND :endDate")
     List<Employee> findByFilters(Integer departmentMasterBranchId, Integer departmentMasterId, Boolean status, Timestamp startDate, Timestamp endDate);
 
+    @Query("SELECT e FROM Employee e WHERE e.role = :role")
+    Optional<Employee> findSingleByRole(@Param("role") RoleMaster role);
+
 }
