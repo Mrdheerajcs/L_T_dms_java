@@ -1,0 +1,85 @@
+package com.dmsBackend.service.Impl;
+
+import com.dmsBackend.entity.Employee;
+import com.dmsBackend.entity.EmployeeRole;
+import com.dmsBackend.entity.RoleMaster;
+import com.dmsBackend.exception.ResourceNotFoundException;
+import com.dmsBackend.repository.EmployeeRoleRepository;
+import com.dmsBackend.service.EmployeeRoleService;
+import com.dmsBackend.service.EmployeeService;
+import com.dmsBackend.service.RoleMasterService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.sql.Timestamp;
+
+@Service
+public class EmployeeRoleServiceImpl implements EmployeeRoleService {
+    @Autowired
+    private EmployeeService employeeService;
+
+    @Autowired
+    private RoleMasterService roleMasterService;
+
+    @Autowired
+    private EmployeeRoleRepository employeeRoleRepository;
+
+    @Override
+    public EmployeeRole updateEmployeeRole(String identifier, String roleName, Employee currentUser) {
+        // Validate the role name
+        if (roleName == null || roleName.isEmpty()) {
+            throw new IllegalArgumentException("Role name must not be null or empty.");
+        }
+
+        // Find the role by name
+        RoleMaster role = roleMasterService.findRoleByName(roleName);
+        EmployeeRole employeeRole = new EmployeeRole();
+        Employee employee;
+        Integer employeeId = Integer.parseInt(identifier);
+        employee = employeeService.findById(employeeId);
+
+        if (employee == null) {
+            throw new ResourceNotFoundException("Employee not found for identifier: " + identifier);
+        }
+        if (role != null) {
+            if (employee.getRole() == null) {
+                employee.setRole(role);
+            }
+            // Create or update the EmployeeRole record
+            employeeRole.setEmpId(employee);
+            employeeRole.setRoleId(role);
+            employeeRole.setActive(true); // Assume active by default
+            employeeRole.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+            employeeRole.setUpdatedBy(currentUser);
+
+            if (employeeRole.getCreatedOn() == null) {
+                employeeRole.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+                employeeRole.setCreatedBy(currentUser);
+            }
+        } else {
+            throw new ResourceNotFoundException("Role not found for Role: " + roleName);
+        }
+        return employeeRoleRepository.save(employeeRole);
+
+    }
+
+
+    @Override
+    public String deactivateEmployeeRole(Integer empId, Integer roleId) {
+        // Find the employee role by employee ID and role ID
+        EmployeeRole employeeRole = employeeRoleRepository.findByEmpIdAndRoleId( empId,roleId);
+
+        if (employeeRole == null) {
+            return "Employee role not found.";
+        }
+
+        // Deactivate the role
+        employeeRole.setActive(false); // Assuming 'isActive' is a boolean field
+        employeeRoleRepository.save(employeeRole); // Save the changes
+
+        return "Role deactivated successfully.";
+    }
+}
+
+
+

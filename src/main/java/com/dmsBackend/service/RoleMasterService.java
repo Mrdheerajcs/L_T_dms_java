@@ -13,7 +13,7 @@ public interface RoleMasterService {
     List<RoleMaster> findAllRoleMaster();
     Optional<RoleMaster> findRoleMasterById(Integer id);
     List<RoleMaster> findAllActiveRoleMaster(boolean isActive);
-    Optional<RoleMaster> findRoleByName(String name);
+    RoleMaster findRoleByName(String name);
 
     RoleMaster updateStatus(Integer id, boolean isActive);
 

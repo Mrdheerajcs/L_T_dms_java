@@ -63,8 +63,8 @@ public class RoleMasterServiceImpl implements RoleMasterService {
         return roleMasterRepository.findByIsActive(isActive);
     }
 
-    public Optional<RoleMaster> findRoleByName(String name) {
-        return roleMasterRepository.findByRole(name);
+    public RoleMaster findRoleByName(String name) {
+        return roleMasterRepository.findRoleByRole(name);
     }
 
     @Override

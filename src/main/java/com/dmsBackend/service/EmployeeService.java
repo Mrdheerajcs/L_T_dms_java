@@ -23,7 +23,7 @@ public interface EmployeeService {
     void updateEmployeeStatus(Integer id, boolean isActive);
     void updateEmployeeRoleByEmail(String email, Integer roleId);
 
-    void updateEmployeeRoleById(Integer id, Integer roleId);
+    Employee updateEmployeeRoleByName(Integer id, String roleName);
 
     //List<Employee> findEmployeesByBranch(BranchMaster branch);
 
@@ -66,4 +66,7 @@ public interface EmployeeService {
 
     @Transactional
     Employee updateProfile(Employee employee, Integer loggedInEmployeeId);
+
+    ApiResponse<Employee> switchEmployeeRole(String employeeIdentifier, String targetRoleName, Employee currentEmployee);
+
 }

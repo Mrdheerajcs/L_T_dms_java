@@ -5,6 +5,7 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
+import com.dmsBackend.service.EmployeeRoleService;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -12,6 +13,8 @@ import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.User;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -47,6 +50,8 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Autowired
     private BranchMasterRepository branchMasterRepository;
 
+    @Autowired
+    private EmployeeRoleRepository employeeRoleRepository;
     @Value("${ProfileStoragePath}")
     private String ProfileStoragePath;
 
@@ -136,7 +141,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
-    public void updateEmployeeRoleById(Integer id, Integer roleId) {
+    public Employee updateEmployeeRoleByName(Integer id, String roleName) {
         Optional<Employee> optionalEmployee = employeeRepository.findById(id);
 
         if (optionalEmployee.isEmpty()) {
@@ -144,12 +149,14 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
 
         Employee employee = optionalEmployee.get();
-        Optional<RoleMaster> optionalRole = roleMasterRepository.findById(roleId);
+        Optional<RoleMaster> optionalRole = Optional.ofNullable(roleMasterRepository.findRoleByRole(roleName));
 
         if (optionalRole.isEmpty()) {
-            throw new RuntimeException("Role with ID " + roleId + " not found.");
+            throw new RuntimeException("Role with Name " + roleName + " not found.");
         }
-
+        Boolean flag=false;
+        if(employee.getRole()!=null)
+            flag=true;
         RoleMaster newRole = optionalRole.get();
 
         // Check if the new role is 'admin' and if the employee's branch already has an admin
@@ -162,16 +169,18 @@ public class EmployeeServiceImpl implements EmployeeService {
 
         if (newRole.getRole().equalsIgnoreCase("BRANCH ADMIN")) {
             Optional<Employee> existingAdmin = employeeRepository.findByRoleAndBranch(newRole, employee.getBranch());
-            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
-                throw new RuntimeException("There is already an admin assigned to this branch.");
-            }
+//            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
+//                throw new RuntimeException("There is already an admin assigned to this branch.");
+//            }
         }
         if (newRole.getRole().equalsIgnoreCase("DEPARTMENT ADMIN")) {
             Optional<Employee> existingAdmin = employeeRepository.findByRoleAndDepartment(newRole, employee.getDepartment());
-            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
-                throw new RuntimeException("There is already a Department admin assigned to this department.");
-            }
+//            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
+//                throw new RuntimeException("There is already a Department admin assigned to this department.");
+//            }
         }
+        User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Employee currentEmployee = findByEmail(currentUser.getUsername());
 
         // Assign the role to the employee and update the employee
         employee.setRole(newRole);
@@ -179,7 +188,12 @@ public class EmployeeServiceImpl implements EmployeeService {
         employee.setUpdatedOn(Helper.getCurrentTimeStamp());
 
         // Save the updated employee with the new role
-        employeeRepository.save(employee);
+        if(!flag)
+            employeeRepository.save(employee);
+        EmployeeRoleService employeeRoleService=new EmployeeRoleServiceImpl();
+        employeeRoleService.updateEmployeeRole(employee.getEmployeeId(),newRole.getRole(),currentEmployee);
+        // Notify the user of the role change
+        return(employee);
     }
 
     @Override
@@ -202,21 +216,21 @@ public class EmployeeServiceImpl implements EmployeeService {
         // Check if the new role is 'admin' and if the employee's branch already has an admin
         if (newRole.getRole().equalsIgnoreCase("ADMIN")) {
             Optional<Employee> existingAdmin = employeeRepository.findByRoleAndBranch(newRole, employee.getBranch());
-            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
-                throw new RuntimeException("There is already an admin assigned to this ");
-            }
+//            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
+//                throw new RuntimeException("There is already an admin assigned to this ");
+//            }
         }
         if (newRole.getRole().equalsIgnoreCase("BRANCH ADMIN")) {
             Optional<Employee> existingAdmin = employeeRepository.findByRoleAndBranch(newRole, employee.getBranch());
-            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
-                throw new RuntimeException("There is already an Branch admin assigned to this branch.");
-            }
+//            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
+//                throw new RuntimeException("There is already an Branch admin assigned to this branch.");
+//            }
         }
         if (newRole.getRole().equalsIgnoreCase("DEPARTMENT ADMIN")) {
             Optional<Employee> existingAdmin = employeeRepository.findByRoleAndDepartment(newRole, employee.getDepartment());
-            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
-                throw new RuntimeException("There is already a Department admin assigned to this department.");
-            }
+//            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
+//                throw new RuntimeException("There is already a Department admin assigned to this department.");
+//            }
         }
 
 
@@ -566,6 +580,37 @@ public class EmployeeServiceImpl implements EmployeeService {
         existingEmployee.setUpdatedBy(updatedBy);
 
         return employeeRepository.save(existingEmployee);
+    }
+    @Override
+    public ApiResponse<Employee> switchEmployeeRole(String employeeIdentifier, String targetRoleName, Employee currentEmployee) {
+        // Find the employee
+        Integer employeeId = Integer.parseInt(employeeIdentifier);
+        Employee employee = findById(employeeId);
+
+        if (employee == null) {
+            throw new ResourceNotFoundException("Employee not found for identifier: " + employeeIdentifier);
+        }
+
+        // Find all roles assigned to this employee
+        List<EmployeeRole> existingEmployeeRoles = employeeRoleRepository.findAllByEmpId(employee);
+
+        if (existingEmployeeRoles.isEmpty()) {
+            throw new ResourceNotFoundException("No roles found for employee");
+        }
+
+        // Find the target role
+        EmployeeRole targetEmployeeRole = existingEmployeeRoles.stream()
+                .filter(empRole -> empRole.getRoleId().getRole().equals(targetRoleName))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Target role " + targetRoleName + " is not assigned to this employee"));
+
+        // Update the employee's role
+        RoleMaster targetRole = targetEmployeeRole.getRoleId();
+        employee.setRole(targetRole);
+
+        // Save the updated employee
+        Employee emp= employeeRepository.save(employee);
+        return ResponseUtils.createSuccessResponse(emp, new TypeReference<>() {});
     }
 
 }

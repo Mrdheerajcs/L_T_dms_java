@@ -1,19 +1,16 @@
 package com.dmsBackend.controller;
 
-import com.dmsBackend.entity.BranchMaster;
-import com.dmsBackend.entity.DepartmentMaster;
-import com.dmsBackend.entity.Employee;
-import com.dmsBackend.entity.ProfileImage;
+import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.payloads.Helper;
-import com.dmsBackend.response.EmployeeDTO;
-import com.dmsBackend.response.EmployeeFilterRequest;
-import com.dmsBackend.response.EmployeeResponse;
-import com.dmsBackend.response.FileResponse;
+import com.dmsBackend.response.*;
 import com.dmsBackend.service.BranchMasterService;
+import com.dmsBackend.service.EmployeeRoleService;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.RoleMasterService;
+import com.dmsBackend.utils.ResponseUtils;
+import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+
 @RestController
 @RequestMapping("/employee")
 //@CrossOrigin("https://happytyagi.github.io/DmsFrontend/")
@@ -52,6 +50,7 @@ public class EmployeeController {
     private final BranchMasterService branchService;
     private final PasswordEncoder passwordEncoder;
     private final JavaMailSender mailSender;
+    private  EmployeeRoleService employeeRoleService;
 
     public EmployeeController(
             EmployeeService employeeService,
@@ -196,23 +195,10 @@ public class EmployeeController {
 
         try {
             // Find the role by name and get its ID
-            Integer roleId = roleService.findRoleByName(roleName)
-                    .orElseThrow(() -> new ResourceNotFoundException("Invalid role name: " + roleName))
-                    .getId();
-            Employee updatedEmployee;
 
-            // Check if the identifier is a valid integer (ID) or an email
-            if (identifier.matches("\\d+")) {
-                // Identifier is a numeric ID
-                Integer employeeId = Integer.parseInt(identifier);
-                employeeService.updateEmployeeRoleById(employeeId, roleId); // Update role by employee ID
-                updatedEmployee = employeeService.findById(employeeId); // Get updated employee details
-            } else {
-                // Identifier is an email
-                employeeService.updateEmployeeRoleByEmail(identifier, roleId); // Update role by email
-                updatedEmployee = employeeService.findByEmail(identifier); // Get updated employee details
-            }
 
+            Integer employeeId = Integer.parseInt(identifier);
+            Employee updatedEmployee=employeeService.updateEmployeeRoleByName(employeeId, roleName); // Update role by employee ID
             // Notify the user of the role change
             notifyUserRole(updatedEmployee.getEmail(), roleName);
             return ResponseEntity.ok("Success: Role updated successfully for employee with identifier: " + identifier + ".");
@@ -562,6 +548,31 @@ public class EmployeeController {
             return new ResponseEntity<>(updatedEmployee, HttpStatus.OK);
         } catch (Exception e) {
             return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    @PutMapping("/{employeeId}/role")
+    public  ResponseEntity<com.dmsBackend.response.ApiResponse<Employee>> switchEmployeeRole(
+            @PathVariable String employeeId,
+            @RequestBody RoleSwitchRequest roleSwitchRequest) {
+
+        try {
+            // Retrieve current authenticated user
+            User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
+
+            // Call service method to switch role
+            com.dmsBackend.response.ApiResponse<Employee> updatedEmployee = employeeService.switchEmployeeRole(
+                    employeeId,
+                    roleSwitchRequest.getTargetRoleName(),
+                    currentEmployee
+            );
+
+            // Return success response
+            return new ResponseEntity<>(updatedEmployee, HttpStatus.OK);
+        } catch (Exception e) {
+            // Return failure response
+             return null;
         }
     }
 }
