@@ -13,10 +13,12 @@ public interface EmployeeRoleService {
     public EmployeeRole updateEmployeeRole(String identifier, String roleName, Employee currentUser);
 
 
-    public String deactivateEmployeeRole(Integer empId, Integer roleId);
+   // public String deactivateEmployeeRole(Integer empId, Integer roleId);
 
 
     EmployeeRoleResponse getEmployeeWithRolesById(Integer employeeId);
 
-    String activateEmployeeRole(Integer empId, Integer roleId);
+   // String activateEmployeeRole(Integer empId, Integer roleId);
+
+    String changeRoleStatus(Integer empId, Integer roleId, boolean isActive);
 }

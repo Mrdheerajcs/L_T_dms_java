@@ -74,21 +74,21 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
     }
 
 
-    @Override
-    public String deactivateEmployeeRole(Integer empId, Integer roleId) {
-        // Find the employee role by employee ID and role ID
-        EmployeeRole employeeRole = employeeRoleRepository.findByEmpIdAndRoleId( empId,roleId);
-
-        if (employeeRole == null) {
-            return "Employee role not found.";
-        }
-
-        // Deactivate the role
-        employeeRole.setActive(false); // Assuming 'isActive' is a boolean field
-        employeeRoleRepository.save(employeeRole); // Save the changes
-
-        return "Role deactivated successfully.";
-    }
+//    @Override
+//    public String deactivateEmployeeRole(Integer empId, Integer roleId) {
+//        // Find the employee role by employee ID and role ID
+//        EmployeeRole employeeRole = employeeRoleRepository.findByEmpIdAndRoleId( empId,roleId);
+//
+//        if (employeeRole == null) {
+//            return "Employee role not found.";
+//        }
+//
+//        // Deactivate the role
+//        employeeRole.setActive(false); // Assuming 'isActive' is a boolean field
+//        employeeRoleRepository.save(employeeRole); // Save the changes
+//
+//        return "Role deactivated successfully.";
+//    }
 
     @Override
     public EmployeeRoleResponse getEmployeeWithRolesById(Integer employeeId) {
@@ -121,25 +121,46 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
         );
     }
 
-    @Override
-    public String activateEmployeeRole(Integer empId, Integer roleId) {
-        // Find the employee role by employee ID and role ID
-        EmployeeRole employeeRole = employeeRoleRepository.findByEmpIdAndRoleId(empId, roleId);
+//    @Override
+//    public String activateEmployeeRole(Integer empId, Integer roleId) {
+//        // Find the employee role by employee ID and role ID
+//        EmployeeRole employeeRole = employeeRoleRepository.findByEmpIdAndRoleId(empId, roleId);
+//
+//        if (employeeRole == null) {
+//            return "Employee role not found.";
+//        }
+//
+//        // Check if the role is already active
+//        if (employeeRole.isActive()) {
+//            return "Role is already active.";
+//        }
+//
+//        // Activate the role
+//        employeeRole.setActive(true); // Assuming 'isActive' is a boolean field
+//        employeeRoleRepository.save(employeeRole); // Save the changes
+//
+//        return "Role activated successfully.";
+//    }
 
-        if (employeeRole == null) {
-            return "Employee role not found.";
+    public String changeRoleStatus(Integer empId, Integer roleId, boolean isActive) {
+        // Find the EmployeeRole entity based on empId and roleId
+        Optional<EmployeeRole> employeeRoleOpt = employeeRoleRepository.findByEmpId_IdAndRoleId_Id(empId, roleId);
+
+        if (employeeRoleOpt.isPresent()) {
+            // Get the EmployeeRole object from Optional
+            EmployeeRole employeeRole = employeeRoleOpt.get();
+
+            // Update the isActive status
+            employeeRole.setActive(isActive);
+            employeeRole.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+
+            // Save the updated entity
+            employeeRoleRepository.save(employeeRole);
+
+            return "Role status updated successfully.";
+        } else {
+            return "Role not found for the employee.";
         }
-
-        // Check if the role is already active
-        if (employeeRole.isActive()) {
-            return "Role is already active.";
-        }
-
-        // Activate the role
-        employeeRole.setActive(true); // Assuming 'isActive' is a boolean field
-        employeeRoleRepository.save(employeeRole); // Save the changes
-
-        return "Role activated successfully.";
     }
 
 

@@ -21,14 +21,22 @@ public class EmployeeRoleController {
     @Autowired
     private EmployeeRoleService employeeRoleService;
 
-    @PostMapping("/deactivate")
-    public ResponseEntity<ApiResponse<String>> deactivateRole(
+    @PostMapping("/changeRoleStatus")
+    public ResponseEntity<ApiResponse<String>> changeRoleStatus(
             @RequestParam Integer empId,
-            @RequestParam Integer roleId) {
+            @RequestParam Integer roleId,
+            @RequestParam Integer status) {
 
-        String responseMessage = employeeRoleService.deactivateEmployeeRole(empId, roleId);
+        String responseMessage;
 
-        if (responseMessage.equals("Role deactivated successfully.")) {
+        // Convert status to boolean
+        boolean isActive = (status == 1);
+
+        // Call the service to update the status
+        responseMessage = employeeRoleService.changeRoleStatus(empId, roleId, isActive);
+
+        // Return the appropriate response based on the outcome
+        if ("Role status updated successfully.".equals(responseMessage)) {
             return ResponseEntity.ok(ResponseUtils.createSuccessResponse(responseMessage, new TypeReference<>() {}));
         } else {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -36,20 +44,8 @@ public class EmployeeRoleController {
         }
     }
 
-    @PostMapping("/activate")
-    public ResponseEntity<ApiResponse<String>> activateRole(
-            @RequestParam Integer empId,
-            @RequestParam Integer roleId) {
 
-        String responseMessage = employeeRoleService.activateEmployeeRole(empId, roleId);
 
-        if (responseMessage.equals("Role activated successfully.")) {
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(responseMessage, new TypeReference<>() {}));
-        } else {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(ResponseUtils.createNotFoundResponse(responseMessage, HttpStatus.NOT_FOUND.value()));
-        }
-    }
 
 
     @GetMapping("/employee/{employeeId}")
