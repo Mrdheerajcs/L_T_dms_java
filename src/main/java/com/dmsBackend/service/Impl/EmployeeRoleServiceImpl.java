@@ -121,6 +121,29 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
         );
     }
 
+    @Override
+    public String activateEmployeeRole(Integer empId, Integer roleId) {
+        // Find the employee role by employee ID and role ID
+        EmployeeRole employeeRole = employeeRoleRepository.findByEmpIdAndRoleId(empId, roleId);
+
+        if (employeeRole == null) {
+            return "Employee role not found.";
+        }
+
+        // Check if the role is already active
+        if (employeeRole.isActive()) {
+            return "Role is already active.";
+        }
+
+        // Activate the role
+        employeeRole.setActive(true); // Assuming 'isActive' is a boolean field
+        employeeRoleRepository.save(employeeRole); // Save the changes
+
+        return "Role activated successfully.";
+    }
+
+
+
 }
 
 

@@ -605,12 +605,17 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Target role " + targetRoleName + " is not assigned to this employee"));
 
+        // Check if the role is active before proceeding with the switch
+        if (!targetEmployeeRole.isActive()) {
+            throw new IllegalStateException("Cannot switch to an inactive role: " + targetRoleName);
+        }
+
         // Update the employee's role
         RoleMaster targetRole = targetEmployeeRole.getRoleId();
         employee.setRole(targetRole);
 
         // Save the updated employee
-        Employee emp= employeeRepository.save(employee);
+        Employee emp = employeeRepository.save(employee);
         return ResponseUtils.createSuccessResponse(emp, new TypeReference<>() {});
     }
 

@@ -63,8 +63,16 @@ public class RoleMasterServiceImpl implements RoleMasterService {
         return roleMasterRepository.findByIsActive(isActive);
     }
 
+    @Override
     public RoleMaster findRoleByName(String name) {
-        return roleMasterRepository.findRoleByRole(name);
+        System.out.println("Finding role by name: " + name);
+        RoleMaster role = roleMasterRepository.findRoleByRole(name);
+
+        if (role == null) {
+            throw new ResourceNotFoundException("Role", "name", name);
+        }
+
+        return role;
     }
 
     @Override

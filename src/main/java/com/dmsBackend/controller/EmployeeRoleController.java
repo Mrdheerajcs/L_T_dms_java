@@ -36,6 +36,22 @@ public class EmployeeRoleController {
         }
     }
 
+    @PostMapping("/activate")
+    public ResponseEntity<ApiResponse<String>> activateRole(
+            @RequestParam Integer empId,
+            @RequestParam Integer roleId) {
+
+        String responseMessage = employeeRoleService.activateEmployeeRole(empId, roleId);
+
+        if (responseMessage.equals("Role activated successfully.")) {
+            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(responseMessage, new TypeReference<>() {}));
+        } else {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ResponseUtils.createNotFoundResponse(responseMessage, HttpStatus.NOT_FOUND.value()));
+        }
+    }
+
+
     @GetMapping("/employee/{employeeId}")
     public EmployeeRoleResponse getEmployeeWithRoles(@PathVariable Integer employeeId) {
         try {

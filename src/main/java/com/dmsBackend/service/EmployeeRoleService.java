@@ -17,4 +17,6 @@ public interface EmployeeRoleService {
 
 
     EmployeeRoleResponse getEmployeeWithRolesById(Integer employeeId);
+
+    String activateEmployeeRole(Integer empId, Integer roleId);
 }

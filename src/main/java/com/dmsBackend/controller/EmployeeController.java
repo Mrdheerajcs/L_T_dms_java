@@ -51,6 +51,9 @@ public class EmployeeController {
     private final PasswordEncoder passwordEncoder;
     private final JavaMailSender mailSender;
     private  EmployeeRoleService employeeRoleService;
+    //private final RoleMasterService roleMasterService;
+    @Autowired
+    private RoleMasterService roleMasterService;
 
     public EmployeeController(
             EmployeeService employeeService,
@@ -63,6 +66,7 @@ public class EmployeeController {
         this.branchService = branchService;
         this.passwordEncoder = passwordEncoder;
         this.mailSender = mailSender;
+        this.roleMasterService = roleMasterService;
     }
 
 
@@ -184,31 +188,40 @@ public class EmployeeController {
 //        }
 //    }
 
+
+
     @PutMapping("/{identifier}/role")
-    public ResponseEntity<?> updateEmployeeRole(@PathVariable String identifier, @RequestBody Map<String, String> requestBody) {
+    public ResponseEntity<?> updateEmployeeRole(
+            @PathVariable String identifier,
+            @RequestBody Map<String, String> requestBody
+    ) {
         String roleName = requestBody.get("roleName");
 
         // Validate the role name
         if (roleName == null || roleName.isEmpty()) {
-            return ResponseEntity.badRequest().body("Error: Role name must not be null or empty.");
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Role name must not be null or empty"));
         }
 
         try {
-            // Find the role by name and get its ID
+            // Update employee role
             Integer employeeId = Integer.parseInt(identifier);
-            Employee updatedEmployee = employeeService.updateEmployeeRoleByName(employeeId, roleName); // Update role by employee ID
+            Employee updatedEmployee = employeeService.updateEmployeeRoleByName(employeeId, roleName);
 
             // Notify the user of the role change
             notifyUserRole(updatedEmployee.getEmail(), roleName);
 
-            return ResponseEntity.ok("Success: Role updated successfully for employee with identifier: " + identifier + ".");
+            return ResponseEntity.ok(
+                    Map.of("message", "Role updated successfully for employee with identifier: " + identifier)
+            );
         } catch (ResourceNotFoundException e) {
-            return ResponseEntity.status(404).body("{\"error\": \"" + e.getMessage() + "\"}"); // Return a JSON error message
+            return ResponseEntity.status(404)
+                    .body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
-            return ResponseEntity.status(500).body("{\"error\": \"An unexpected error occurred while updating the role. " + e.getMessage() + "\"}");
+            return ResponseEntity.status(500)
+                    .body(Map.of("error", "An unexpected error occurred while updating the role: " + e.getMessage()));
         }
     }
-
     //find by role name
     @GetMapping("/role/{roleName}")
     public ResponseEntity<List<Employee>> getEmployeesByRole(@PathVariable String roleName) {
@@ -551,8 +564,8 @@ public class EmployeeController {
         }
     }
 
-    @PutMapping("/{employeeId}/role")
-    public  ResponseEntity<com.dmsBackend.response.ApiResponse<Employee>> switchEmployeeRole(
+    @PutMapping("/{employeeId}/role/switch")
+    public ResponseEntity<com.dmsBackend.response.ApiResponse<Employee>> switchEmployeeRole(
             @PathVariable String employeeId,
             @RequestBody RoleSwitchRequest roleSwitchRequest) {
 
@@ -570,9 +583,34 @@ public class EmployeeController {
 
             // Return success response
             return new ResponseEntity<>(updatedEmployee, HttpStatus.OK);
+
+        } catch (IllegalStateException e) {
+            // Handle the case when the target role is inactive
+            com.dmsBackend.response.ApiResponse<Employee> errorResponse = new com.dmsBackend.response.ApiResponse<>();
+            errorResponse.setMessage(e.getMessage());  // Set the message
+            errorResponse.setStatus(HttpStatus.BAD_REQUEST.value());  // Set the status code
+
+            // Return bad request response with the error message
+            return new ResponseEntity<>(errorResponse, HttpStatus.BAD_REQUEST);
+
+        } catch (ResourceNotFoundException e) {
+            // Handle the case when the employee or role is not found
+            com.dmsBackend.response.ApiResponse<Employee> errorResponse = new com.dmsBackend.response.ApiResponse<>();
+            errorResponse.setMessage(e.getMessage());  // Set the message
+            errorResponse.setStatus(HttpStatus.NOT_FOUND.value());  // Set the status code
+
+            // Return not found response with the error message
+            return new ResponseEntity<>(errorResponse, HttpStatus.NOT_FOUND);
+
         } catch (Exception e) {
-            // Return failure response
-             return null;
+            // Handle generic errors
+            com.dmsBackend.response.ApiResponse<Employee> errorResponse = new com.dmsBackend.response.ApiResponse<>();
+            errorResponse.setMessage("An unexpected error occurred.");
+            errorResponse.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
+
+            // Return internal server error response
+            return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
+
 }
