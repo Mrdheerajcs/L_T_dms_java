@@ -11,6 +11,5 @@ public interface RoleMasterRepository extends JpaRepository<RoleMaster, Integer>
     Optional<RoleMaster> findByRole(String role);
 
     List<RoleMaster> findByIsActive(boolean isActive);
-    RoleMaster findRoleByRole(String role);
 
 }

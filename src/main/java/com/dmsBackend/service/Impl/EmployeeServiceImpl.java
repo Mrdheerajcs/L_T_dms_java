@@ -149,7 +149,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
 
         Employee employee = optionalEmployee.get();
-        Optional<RoleMaster> optionalRole = Optional.ofNullable(roleMasterRepository.findRoleByRole(roleName));
+        Optional<RoleMaster> optionalRole = roleMasterRepository.findByRole(roleName);
 
         if (optionalRole.isEmpty()) {
             throw new RuntimeException("Role with Name " + roleName + " not found.");
@@ -192,7 +192,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         if(!flag)
             employeeRepository.save(employee);
         EmployeeRoleService employeeRoleService=new EmployeeRoleServiceImpl();
-        employeeRoleService.updateEmployeeRole(employee.getEmployeeId(),newRole.getRole(),currentEmployee);
+        employeeRoleService.updateEmployeeRole(employee,newRole,currentEmployee);
         // Notify the user of the role change
         return(employee);
     }

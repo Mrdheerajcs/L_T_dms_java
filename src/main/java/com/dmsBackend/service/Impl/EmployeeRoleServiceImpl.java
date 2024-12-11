@@ -6,6 +6,7 @@ import com.dmsBackend.entity.RoleMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.repository.EmployeeRoleRepository;
+import com.dmsBackend.repository.RoleMasterRepository;
 import com.dmsBackend.response.EmployeeResponse;
 import com.dmsBackend.response.EmployeeRoleResponse;
 import com.dmsBackend.service.EmployeeRoleService;
@@ -28,6 +29,9 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
     private RoleMasterService roleMasterService;
 
     @Autowired
+    private RoleMasterRepository roleMasterRepository;
+
+    @Autowired
     private EmployeeRoleRepository employeeRoleRepository;
 
     @Autowired
@@ -35,22 +39,22 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
 
     @Override
-    public EmployeeRole updateEmployeeRole(String identifier, String roleName, Employee currentUser) {
+    public EmployeeRole updateEmployeeRole(Employee employee, RoleMaster role, Employee currentUser) {
         // Validate the role name
-        if (roleName == null || roleName.isEmpty()) {
-            throw new IllegalArgumentException("Role name must not be null or empty.");
-        }
+//        if (roleName == null || roleName.isEmpty()) {
+//            throw new IllegalArgumentException("Role name must not be null or empty.");
+//        }
 
         // Find the role by name
-        RoleMaster role = roleMasterService.findRoleByName(roleName);
+//        RoleMaster role = roleMasterRepository.findByRole(roleName).get();
         EmployeeRole employeeRole = new EmployeeRole();
-        Employee employee;
-        Integer employeeId = Integer.parseInt(identifier);
-        employee = employeeService.findById(employeeId);
+//        Employee employee;
+//        Integer employeeId = Integer.parseInt(identifier);
+//        employee = employeeService.findById(employeeId);
 
-        if (employee == null) {
-            throw new ResourceNotFoundException("Employee not found for identifier: " + identifier);
-        }
+//        if (employee == null) {
+//            throw new ResourceNotFoundException("Employee not found for identifier: " + identifier);
+//        }
         if (role != null) {
             if (employee.getRole() == null) {
                 employee.setRole(role);
@@ -67,7 +71,7 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                 employeeRole.setCreatedBy(currentUser);
             }
         } else {
-            throw new ResourceNotFoundException("Role not found for Role: " + roleName);
+            throw new ResourceNotFoundException("Role not found for Role: " + role.getRole());
         }
         return employeeRoleRepository.save(employeeRole);
 
