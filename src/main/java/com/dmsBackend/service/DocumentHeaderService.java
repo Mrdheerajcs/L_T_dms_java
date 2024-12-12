@@ -3,9 +3,13 @@ package com.dmsBackend.service;
 import com.dmsBackend.entity.DocumentHeader;
 import com.dmsBackend.entity.DocApprovalStatus;
 import com.dmsBackend.response.ApiResponse;
+import com.dmsBackend.response.DocFilterRequest;
 import com.dmsBackend.response.DocumentResponse;
 import com.dmsBackend.response.MessageResponse;
+import jakarta.servlet.http.HttpServletResponse;
 
+import java.io.IOException;
+import java.io.OutputStream;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
@@ -110,6 +114,8 @@ public interface DocumentHeaderService {
                                                 Integer branchId, Integer departmentId);
 
 
+//    void exportDocuments(DocFilterRequest request, HttpServletResponse response) throws IOException;
+
     long countDocumentHeadersByDepartmentId(Integer departmentId);
 
     long countPendingDocumentsByDepartmentId(Integer departmentId);
@@ -122,4 +128,18 @@ public interface DocumentHeaderService {
     Map<String, Object> getMonthlyApprovalSummary(String queryType, Integer departmentOrBranchId);
 
     Map<String, Object> getTotalMonthlySummary();
+
+//    void exportToPDF(
+//            OutputStream outputStream,
+//            List<DocumentResponse> documents,
+//            String status,
+//            String categoryName,
+//            String department,
+//            String branch,
+//            String fromDate,
+//            String toDate) throws Exception;
+
+//    void exportToExcel(OutputStream outputStream, List<DocumentResponse> documents) throws Exception;
+
+    void exportDocuments(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception;
 }
