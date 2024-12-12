@@ -191,8 +191,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         // Save the updated employee with the new role
         if(!flag)
             employeeRepository.save(employee);
-        EmployeeRoleService employeeRoleService=new EmployeeRoleServiceImpl();
-        employeeRoleService.updateEmployeeRole(employee,newRole,currentEmployee);
+        updateEmployeeRole(employee,newRole,currentEmployee);
         // Notify the user of the role change
         return(employee);
     }
@@ -306,6 +305,43 @@ public class EmployeeServiceImpl implements EmployeeService {
         // Set the new password (make sure to encode it)
         employee.setPassword(passwordEncoder.encode(newPassword));
         employeeRepository.save(employee);
+    }
+    public EmployeeRole updateEmployeeRole(Employee employee, RoleMaster role, Employee currentUser) {
+        // Validate the role name
+//        if (roleName == null || roleName.isEmpty()) {
+//            throw new IllegalArgumentException("Role name must not be null or empty.");
+//        }
+
+        // Find the role by name
+//        RoleMaster role = roleMasterRepository.findByRole(roleName).get();
+        EmployeeRole employeeRole = new EmployeeRole();
+//        Employee employee;
+//        Integer employeeId = Integer.parseInt(identifier);
+//        employee = employeeService.findById(employeeId);
+
+//        if (employee == null) {
+//            throw new ResourceNotFoundException("Employee not found for identifier: " + identifier);
+//        }
+        if (role != null) {
+            if (employee.getRole() == null) {
+                employee.setRole(role);
+            }
+            // Create or update the EmployeeRole record
+            employeeRole.setEmpId(employee);
+            employeeRole.setRoleId(role);
+            employeeRole.setActive(true); // Assume active by default
+            employeeRole.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+            employeeRole.setUpdatedBy(currentUser);
+
+            if (employeeRole.getCreatedOn() == null) {
+                employeeRole.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+                employeeRole.setCreatedBy(currentUser);
+            }
+        } else {
+            throw new ResourceNotFoundException("Role not found for Role: " + role.getRole());
+        }
+        return employeeRoleRepository.save(employeeRole);
+
     }
 
     @Override
