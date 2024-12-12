@@ -59,4 +59,15 @@ public class EmployeeRoleController {
     }
 
 
+    //    get active role by user
+    @GetMapping("/{empId}/roles/active")
+    public EmployeeRoleResponse getEmployeeWithActiveRoles(@PathVariable Integer empId) {
+        try {
+            return employeeRoleService.getEmployeeWithActiveRolesById(empId);
+        } catch (Exception e) {
+            e.printStackTrace();  // Log the error
+            throw new RuntimeException("Failed to fetch employee details.");
+        }
+    }
+
 }

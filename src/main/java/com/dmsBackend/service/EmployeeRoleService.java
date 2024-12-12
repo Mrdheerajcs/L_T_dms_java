@@ -22,4 +22,6 @@ public interface EmployeeRoleService {
    // String activateEmployeeRole(Integer empId, Integer roleId);
 
     String changeRoleStatus(Integer empId, Integer roleId, boolean isActive);
+
+    EmployeeRoleResponse getEmployeeWithActiveRolesById(Integer empId);
 }

@@ -7,7 +7,6 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.repository.EmployeeRoleRepository;
 import com.dmsBackend.repository.RoleMasterRepository;
-import com.dmsBackend.response.EmployeeResponse;
 import com.dmsBackend.response.EmployeeRoleResponse;
 import com.dmsBackend.service.EmployeeRoleService;
 import com.dmsBackend.service.EmployeeService;
@@ -167,6 +166,33 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
         }
     }
 
+    @Override
+    public EmployeeRoleResponse getEmployeeWithActiveRolesById(Integer empId) {
+        Optional<Employee> optionalEmployee = employeeRepository.findById(empId);
+        if (optionalEmployee.isEmpty()) {
+            throw new RuntimeException("Employee with ID " + empId + " not found.");
+        }
+
+        Employee employee = optionalEmployee.get();
+
+        // Fetch roles for the employee from EmployeeRole
+        List<EmployeeRole> employeeRoles = employeeRoleRepository.findByEmpIdAndActive(empId);
+        List<String> roleNamesList = employeeRoles.stream()
+                .map(role -> role.getRoleId().getRole()) // Getting role names
+                .collect(Collectors.toList());
+        return new EmployeeRoleResponse(
+                employee.getId(),
+                employee.getName(),
+                employee.getBranch() != null ? employee.getBranch().getName() : null,
+                employee.getDepartment() != null ? employee.getDepartment().getName() : null,
+                employee.getRole() != null ? employee.getRole().getRole() : null, // Single role if applicable
+                roleNamesList, // List of role names
+                employee.isActive() ? "Active" : "Inactive",
+                employee.getCreatedOn(),
+                employee.getMobile(),
+                employee.getEmail()
+        );
+    }
 
 
 }

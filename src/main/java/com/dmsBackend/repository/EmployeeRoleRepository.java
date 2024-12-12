@@ -23,5 +23,8 @@ public interface EmployeeRoleRepository extends JpaRepository<EmployeeRole, Inte
     @Query("SELECT er FROM EmployeeRole er WHERE er.empId.id = :employeeId")
     List<EmployeeRole> findAllRolesByEmployeeId(Integer employeeId);
 
+    @Query("SELECT er FROM EmployeeRole er WHERE er.empId.id = :empId AND er.isActive = true")
+    List<EmployeeRole>findByEmpIdAndActive(@Param("empId") Integer empId);
+
     List<EmployeeRole> findByEmpId_Id(Integer empId);
 }
