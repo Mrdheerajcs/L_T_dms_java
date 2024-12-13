@@ -160,7 +160,13 @@ public class AuthController {
         String otp = otpService.generateOtp(email);
 
         // Send OTP via email
-        emailService.sendOtp(email, otp,employee);
+        try{
+            emailService.sendOtp(email, otp,employee);
+        }catch(Exception e) {
+            e.printStackTrace();
+            return buildErrorResponse(HttpStatus.UNAUTHORIZED, e.getMessage());
+        }
+
 
         String message = "OTP sent to email for roles: " + roles;
 
@@ -168,6 +174,7 @@ public class AuthController {
 
         // Return a response to the frontend with a success message
         return ResponseEntity.ok(new AuthResponse(null, message, roles, employee.getName(), employee.getId()));
+
     }
 
     // Centralized error response method

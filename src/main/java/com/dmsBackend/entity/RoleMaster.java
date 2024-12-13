@@ -17,6 +17,8 @@ public class RoleMaster {
     @Column(name = "id", nullable = false)
     private Integer id;
 
+    @Column(name = "roleCode", nullable = false, unique = true)
+    private Integer roleCode;
     @Column(name = "role", nullable = false, unique = true)
     private String role;
 

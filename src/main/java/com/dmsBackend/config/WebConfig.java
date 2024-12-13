@@ -16,6 +16,7 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowedOriginPatterns("*")// Adjust to your frontend's URL
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")  // Allow these HTTP methods
                 .allowedHeaders("*")  // Allow all headers
+                .exposedHeaders("Content-Disposition")
                 .allowCredentials(true);  // Allow credentials such as cookies or authentication headers
     }
 }

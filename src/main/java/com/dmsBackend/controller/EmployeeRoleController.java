@@ -70,4 +70,15 @@ public class EmployeeRoleController {
         }
     }
 
+
+    //get all
+    @GetMapping("/getAll")
+    public List<EmployeeRole> getAll() {
+        try {
+            return employeeRoleService.findAll();
+        } catch (Exception e) {
+            e.printStackTrace();
+            throw new RuntimeException("Failed to get all EmployeeRoles");
+        }
+    }
 }

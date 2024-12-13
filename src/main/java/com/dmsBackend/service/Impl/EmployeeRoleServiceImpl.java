@@ -76,6 +76,12 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
     }
 
+    @Override
+    public List<EmployeeRole> findAll() {
+        return employeeRoleRepository.findAll();
+    }
+
+
 
 //    @Override
 //    public String deactivateEmployeeRole(Integer empId, Integer roleId) {

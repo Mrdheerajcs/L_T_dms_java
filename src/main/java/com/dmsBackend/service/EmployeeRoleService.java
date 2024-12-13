@@ -17,6 +17,8 @@ public interface EmployeeRoleService {
    // public String deactivateEmployeeRole(Integer empId, Integer roleId);
 
 
+    List<EmployeeRole> findAll();
+
     EmployeeRoleResponse getEmployeeWithRolesById(Integer employeeId);
 
    // String activateEmployeeRole(Integer empId, Integer roleId);
