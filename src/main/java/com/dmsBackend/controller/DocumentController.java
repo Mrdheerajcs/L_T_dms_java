@@ -459,7 +459,8 @@ public class DocumentController {
                 searchCriteria.getVersion(),
                 searchCriteria.getCategoryId(),
                 searchCriteria.getBranchId(),
-                searchCriteria.getDepartmentId()
+                searchCriteria.getDepartmentId(),
+                searchCriteria.getYearId()
         );
     }
 

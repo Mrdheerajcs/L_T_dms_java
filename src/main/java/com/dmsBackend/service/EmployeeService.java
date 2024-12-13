@@ -6,11 +6,13 @@ import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.ProfileImage;
 import com.dmsBackend.response.*;
 import jakarta.transaction.Transactional;
+import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Optional;
 
+@Service
 public interface EmployeeService {
     @Transactional
     Employee create(Employee employee);

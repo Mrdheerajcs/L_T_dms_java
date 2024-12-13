@@ -97,15 +97,9 @@ public interface DocumentHeaderService {
     Long countApprovedByBranchId(Integer branch);
     Long countRejectedByBranchId(Integer branch);
 
-    public List<DocumentHeader> searchDocuments(
-            String fileNo,
-            String title,
-            String subject,
-            String version,
-            Integer categoryMaster,
-            Integer branch,
-            Integer department
-    );
+    public List<DocumentHeader> searchDocuments(String fileNo, String title, String subject, String version,
+                                                Integer categoryId, Integer branchId, Integer departmentId,
+                                                Integer yearId);
 
     List<DocumentHeader> getPendingDocumentsByDepartment(Integer departmentId);
 
