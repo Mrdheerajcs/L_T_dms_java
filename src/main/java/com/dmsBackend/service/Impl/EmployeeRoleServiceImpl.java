@@ -7,6 +7,7 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.repository.EmployeeRoleRepository;
 import com.dmsBackend.repository.RoleMasterRepository;
+import com.dmsBackend.response.AllEmployeeRoleResponse;
 import com.dmsBackend.response.EmployeeRoleResponse;
 import com.dmsBackend.service.EmployeeRoleService;
 import com.dmsBackend.service.EmployeeService;
@@ -80,7 +81,6 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
     public List<EmployeeRole> findAll() {
         return employeeRoleRepository.findAll();
     }
-
 
 
 //    @Override
@@ -200,8 +200,38 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
         );
     }
 
+    @Override
+    public List<AllEmployeeRoleResponse> getAllEmployeesWithRoles() {
+        // Fetch all employees
+        List<Employee> employees = employeeRepository.findAll();
 
+        // Transform employees to AllEmployeeRoleResponse
+        return employees.stream()
+                .map(employee -> {
+                    // Fetch all EmployeeRole records for this employee
+                    List<EmployeeRole> employeeRoles = employeeRoleRepository.findAllRolesByEmployeeId(employee.getId());
+
+                    // Create response object
+                    AllEmployeeRoleResponse response = new AllEmployeeRoleResponse(
+                            employee.getId(),
+                            employee.getName(),
+                            employee.getBranch() != null ? employee.getBranch().getName() : null,
+                            employee.getDepartment() != null ? employee.getDepartment().getName() : null,
+                            employee.getRole() != null ? employee.getRole().getRole() : null,
+                            null, // Placeholder for old roleNames list
+                            employee.isActive() ? "Active" : "Inactive",
+                            employee.getCreatedOn(),
+                            employee.getMobile(),
+                            employee.getEmail()
+                    );
+
+                    // Set the EmployeeRole records
+                    response.setEmployeeRoles(employeeRoles);
+
+                    return response;
+                })
+                .collect(Collectors.toList());
+    }
 }
-
 
 

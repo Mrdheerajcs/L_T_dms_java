@@ -1,6 +1,7 @@
 package com.dmsBackend.controller;
 
 import com.dmsBackend.entity.EmployeeRole;
+import com.dmsBackend.response.AllEmployeeRoleResponse;
 import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.EmployeeResponse;
 import com.dmsBackend.response.EmployeeRoleResponse;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -55,6 +57,18 @@ public class EmployeeRoleController {
         } catch (Exception e) {
             e.printStackTrace();  // Log the error
             throw new RuntimeException("Failed to fetch employee details.");
+        }
+    }
+
+    @GetMapping("/employees")
+    public ResponseEntity<List<AllEmployeeRoleResponse>> getAllEmployeesWithRoles() {
+        try {
+            List<AllEmployeeRoleResponse> employeeRoles = employeeRoleService.getAllEmployeesWithRoles();
+            return ResponseEntity.ok(employeeRoles);
+        } catch (Exception e) {
+            // Log the error (use a proper logging framework in real application)
+            e.printStackTrace();
+            throw new RuntimeException("Failed to get all EmployeeRoles");
         }
     }
 

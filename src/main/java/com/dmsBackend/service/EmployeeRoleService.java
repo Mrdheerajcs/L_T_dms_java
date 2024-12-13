@@ -3,6 +3,7 @@ package com.dmsBackend.service;
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.EmployeeRole;
 import com.dmsBackend.entity.RoleMaster;
+import com.dmsBackend.response.AllEmployeeRoleResponse;
 import com.dmsBackend.response.EmployeeResponse;
 import com.dmsBackend.response.EmployeeRoleResponse;
 import org.springframework.stereotype.Service;
@@ -26,4 +27,6 @@ public interface EmployeeRoleService {
     String changeRoleStatus(Integer empId, Integer roleId, boolean isActive);
 
     EmployeeRoleResponse getEmployeeWithActiveRolesById(Integer empId);
+
+    public List<AllEmployeeRoleResponse> getAllEmployeesWithRoles() ;
 }
