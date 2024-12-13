@@ -3,6 +3,9 @@ package com.dmsBackend.controller;
 import com.dmsBackend.entity.*;
 
 import java.io.File;
+
+import com.dmsBackend.repository.BranchMasterRepository;
+import com.dmsBackend.repository.DepartmentMasterRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.FileNotFoundException;
@@ -76,6 +79,13 @@ public class DocumentController {
 
     @Autowired
     private CategoryMasterRepository categoryMasterRepository;
+
+    @Autowired
+    private BranchMasterRepository branchMasterRepository;
+
+    @Autowired
+    private DepartmentMasterRepository departmentMasterRepository;
+
     @Autowired
     private BranchMasterService branchMasterService;
 
@@ -453,56 +463,78 @@ public class DocumentController {
         );
     }
 
+//    @PostMapping("/export")
+//    public void exportDocuments(@RequestBody DocFilterRequest request, HttpServletResponse response) throws IOException {
+//        try {
+//            documentHeaderService.exportDocuments(request, response);
+//        } catch (Exception e) {
+//            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Error exporting documents");
+//        }
+//    }
 
-    @PostMapping("/export")
-    public void exportDocuments(@RequestBody DocFilterRequest request, HttpServletResponse response) throws IOException {
-        // Fetch the filtered documents based on the request
-        List<DocumentResponse> filteredDocuments = documentHeaderService.getFilteredDocuments(
-                request.getCategoryId(),
-                request.getApprovalStatus(),
-                request.getStartDate(),
-                request.getEndDate(),
-                request.getBranchId(),
-                request.getDepartmentId()
-        );
+//    @GetMapping("/generate")
+//    public ResponseEntity<?> generateFile(@RequestParam String docType) {
+//        try {
+//            Map<String, Object> response = documentHeaderService.generateFile(docType);
+//            return ResponseEntity.ok(response);
+//        } catch (IllegalArgumentException e) {
+//            return ResponseEntity.badRequest().body(e.getMessage());
+//        } catch (IOException e) {
+//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("File generation failed");
+//        }
+//    }
 
-        // Assuming you have methods in `DocumentResponse` to get the category and branch name
-        String categoryName = filteredDocuments.isEmpty() ? "Sample Category" : filteredDocuments.get(0).getCategoryName();
-        String branch = filteredDocuments.isEmpty() ? "Sample Branch" : filteredDocuments.get(0).getBranchName();
-        String department = filteredDocuments.isEmpty() ? "Sample department" : filteredDocuments.get(0).getDepartmentName();
-        String status = filteredDocuments.isEmpty()? "status" : filteredDocuments.get(0).getApprovalStatus().toString();
 
-        String fromDate = request.getStartDate().toString();  // Adjust formatting as needed
-        String toDate = request.getEndDate().toString();  // Adjust formatting as needed
 
-        try (OutputStream outputStream = response.getOutputStream()) {
-            // Handle PDF generation
-            if ("PDF".equalsIgnoreCase(request.getDocType())) {
-                response.setContentType("application/pdf");
-                response.setHeader("Content-Disposition", "attachment; filename=documents.pdf");
-                try {
-                    // Pass status as enum
-                    PDFGenerator.generate(outputStream, filteredDocuments, status, categoryName, department, branch, fromDate, toDate);
-                } catch (Exception e) {
-                    // Handle exception gracefully (log or rethrow)
-                    throw new IOException("Error generating PDF", e);
-                }
-            }
-            // Handle Excel generation
-            else if ("EXCEL".equalsIgnoreCase(request.getDocType())) {
-                response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-                response.setHeader("Content-Disposition", "attachment; filename=documents.xlsx");
-                try {
-                    ExcelGenerator.generate(outputStream, filteredDocuments, categoryName, branch, fromDate, toDate);
-                } catch (Exception e) {
-                    // Handle exception gracefully (log or rethrow)
-                    throw new IOException("Error generating Excel", e);
-                }
-            } else {
-                throw new IllegalArgumentException("Invalid document type specified: " + request.getDocType());
-            }
-        }
-    }
+//    @PostMapping("/export")
+//    public void exportDocuments(@RequestBody DocFilterRequest request, HttpServletResponse response) throws IOException {
+//        // Fetch the filtered documents based on the request
+//        List<DocumentResponse> filteredDocuments = documentHeaderService.getFilteredDocuments(
+//                request.getCategoryId(),
+//                request.getApprovalStatus(),
+//                request.getStartDate(),
+//                request.getEndDate(),
+//                request.getBranchId(),
+//                request.getDepartmentId()
+//        );
+//
+//        // Assuming you have methods in `DocumentResponse` to get the category and branch name
+//        String categoryName = filteredDocuments.isEmpty() ? "Sample Category" : filteredDocuments.get(0).getCategoryName();
+//        String branch = filteredDocuments.isEmpty() ? "Sample Branch" : filteredDocuments.get(0).getBranchName();
+//        String department = filteredDocuments.isEmpty() ? "Sample department" : filteredDocuments.get(0).getDepartmentName();
+//        String status = filteredDocuments.isEmpty()? "status" : filteredDocuments.get(0).getApprovalStatus().toString();
+//
+//        String fromDate = request.getStartDate().toString();  // Adjust formatting as needed
+//        String toDate = request.getEndDate().toString();  // Adjust formatting as needed
+//
+//        try (OutputStream outputStream = response.getOutputStream()) {
+//            // Handle PDF generation
+//            if ("PDF".equalsIgnoreCase(request.getDocType())) {
+//                response.setContentType("application/pdf");
+//                response.setHeader("Content-Disposition", "attachment; filename=documents.pdf");
+//                try {
+//                    // Pass status as enum
+//                    PDFGenerator.generate(outputStream, filteredDocuments, status, categoryName, department, branch, fromDate, toDate);
+//                } catch (Exception e) {
+//                    // Handle exception gracefully (log or rethrow)
+//                    throw new IOException("Error generating PDF", e);
+//                }
+//            }
+//            // Handle Excel generation
+//            else if ("EXCEL".equalsIgnoreCase(request.getDocType())) {
+//                response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+//                response.setHeader("Content-Disposition", "attachment; filename=documents.xlsx");
+//                try {
+//                    ExcelGenerator.generate(outputStream, filteredDocuments, categoryName, branch, fromDate, toDate);
+//                } catch (Exception e) {
+//                    // Handle exception gracefully (log or rethrow)
+//                    throw new IOException("Error generating Excel", e);
+//                }
+//            } else {
+//                throw new IllegalArgumentException("Invalid document type specified: " + request.getDocType());
+//            }
+//        }
+//    }
 
 
 
@@ -534,4 +566,48 @@ public class DocumentController {
         Map<String, Object> response = documentHeaderService.getTotalMonthlySummary();
         return ResponseEntity.ok(response);
     }
+
+
+
+
+    @PostMapping("/export")
+    public ResponseEntity<Void> exportDocuments(@RequestBody DocFilterRequest filterRequest, HttpServletResponse response) throws Exception {
+        // Determine content type and file extension based on request
+        String contentType = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "application/pdf" : "application/vnd.ms-excel";
+        String fileExtension = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "pdf" : "xlsx";
+
+        // Dynamically determine the file name
+        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
+        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
+
+        String fileName;
+        if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {
+            fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
+        } else {
+            String fromDate = filterRequest.getStartDate() != null ? filterRequest.getStartDate().toString() : "Start";
+            String toDate = filterRequest.getEndDate() != null ? filterRequest.getEndDate().toString() : "End";
+            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
+        }
+
+        // Set response headers
+        response.setContentType(contentType);
+        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+        response.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
+
+
+        //        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+
+
+
+
+        // Delegate export logic to the service
+        documentHeaderService.exportDocuments(response.getOutputStream(), filterRequest);
+
+        // Return the file name in a custom header
+        return ResponseEntity.ok()
+                .header("Exported-File-Name", fileName)
+                .build();
+    }
+
 }
