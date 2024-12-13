@@ -611,4 +611,44 @@ public class DocumentController {
                 .build();
     }
 
+    @PostMapping("/export/ById")
+    public ResponseEntity<Void> exportDocumentsById(@RequestBody DocFilterRequest filterRequest, HttpServletResponse response) throws Exception {
+        // Determine content type and file extension based on request
+        String contentType = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "application/pdf" : "application/vnd.ms-excel";
+        String fileExtension = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "pdf" : "xlsx";
+
+        // Dynamically determine the file name
+        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
+        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
+
+        String fileName;
+        if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {
+            fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
+        } else {
+            String fromDate = filterRequest.getStartDate() != null ? filterRequest.getStartDate().toString() : "Start";
+            String toDate = filterRequest.getEndDate() != null ? filterRequest.getEndDate().toString() : "End";
+            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
+        }
+
+        // Set response headers
+        response.setContentType(contentType);
+        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+        response.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
+
+
+        //        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+
+
+
+
+        // Delegate export logic to the service
+        documentHeaderService.exportDocumentsById(response.getOutputStream(), filterRequest);
+
+        // Return the file name in a custom header
+        return ResponseEntity.ok()
+                .header("Exported-File-Name", fileName)
+                .build();
+    }
+
 }

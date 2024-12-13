@@ -8,7 +8,6 @@ import com.dmsBackend.response.*;
 import com.dmsBackend.service.BranchMasterService;
 import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentHeaderService;
-import java.text.SimpleDateFormat;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
@@ -523,6 +522,12 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     }
 
     @Override
+    public List<DocumentResponse> getFilteredDocumentsById(Integer categoryId, DocApprovalStatus approvalStatus,
+                                                           Timestamp startDate, Timestamp endDate,
+                                                           Integer branchId, Integer departmentId, Integer employeeId) {
+        return documentHeaderRepository.findFilteredDocumentsById(categoryId, approvalStatus, startDate, endDate, branchId, departmentId, employeeId);
+    }
+    @Override
     public long countDocumentHeadersByDepartmentId(Integer departmentId) {
         return documentHeaderRepository.countByEmployee_Department_Id(departmentId);
     }
@@ -704,6 +709,52 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 filterRequest.getDepartmentId()
         );
     }
+
+    private List<DocumentResponse> getFilteredDocumentsById(DocFilterRequest filterRequest) {
+        return documentHeaderRepository.findFilteredDocumentsById(
+                filterRequest.getCategoryId(),
+                filterRequest.getApprovalStatus(),
+                filterRequest.getStartDate(),
+                filterRequest.getEndDate(),
+                filterRequest.getBranchId(),
+                filterRequest.getDepartmentId(),
+                filterRequest.getEmployeeId()
+        );
+    }
+
+    @Override
+    public void exportDocumentsById(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception {
+        // Filter documents based on the request
+        List<DocumentResponse> filteredDocuments = getFilteredDocumentsById(filterRequest);
+
+        // Fetch dynamic names for the file
+        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
+        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
+
+        // Prepare the dynamic file name
+        String fileName;
+        if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {
+            fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
+            pdfGenerator.generate(outputStream, filteredDocuments, filterRequest, fileName);
+        } else if ("EXCEL".equalsIgnoreCase(filterRequest.getDocType())) {
+            String fromDate = filterRequest.getStartDate() != null
+                    ? filterRequest.getStartDate().toLocalDateTime().toLocalDate().format(formatter)
+                    : "Start";
+
+            String toDate = filterRequest.getEndDate() != null
+                    ? filterRequest.getEndDate().toLocalDateTime().toLocalDate().format(formatter)
+                    : "End";
+            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
+            excelGenerator.generateExcel(outputStream, filteredDocuments, filterRequest, fileName);
+        } else {
+            throw new IllegalArgumentException("Unsupported document type: " + filterRequest.getDocType());
+        }
+
+        // You can log or return the filename for debugging or further use
+        System.out.println("Generated file: " + fileName);
+    }
+
 
 
 }

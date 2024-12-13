@@ -159,6 +159,32 @@ List<DocumentResponse> findFilteredDocuments(
 );
 
 
+    @Query("""
+   SELECT new com.dmsBackend.response.DocumentResponse(
+       dh.title, dh.fileNo, dh.subject, dh.version,
+       dh.categoryMaster.name, e.branch.name, e.department.name,
+       dh.createdOn, dh.approvalStatus, SIZE(dh.documentDetails))
+   FROM DocumentHeader dh
+   JOIN dh.employee e
+   WHERE dh.categoryMaster.id = :categoryId
+     AND dh.approvalStatus = :approvalStatus
+     AND (dh.createdOn BETWEEN :startDate AND :endDate)
+     AND e.branch.id = :branchId
+     AND e.department.id = :departmentId
+     AND e.id = :employeeId
+   """)
+    List<DocumentResponse> findFilteredDocumentsById(
+            @Param("categoryId") Integer categoryId,
+            @Param("approvalStatus") DocApprovalStatus approvalStatus,
+            @Param("startDate") Timestamp startDate,
+            @Param("endDate") Timestamp endDate,
+            @Param("branchId") Integer branchId,
+            @Param("departmentId") Integer departmentId,
+            @Param("employeeId") Integer employeeId // Fixed the missing comma here
+    );
+
+
+
 
     long countByEmployee_Department_Id(Integer departmentId);
 

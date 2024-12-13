@@ -31,6 +31,9 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
     // Find all employees who have a non-null role
     List<Employee> findAllByRoleIsNotNull();
 
+    List<Employee> findAllByRoleIsNotNullAndBranch(BranchMaster branchId);
+
+    List<Employee> findAllByRoleIsNotNullAndDepartment(DepartmentMaster department);
     // Count employees with no role assigned
     long countByRoleIsNull();
 

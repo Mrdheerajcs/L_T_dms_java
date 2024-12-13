@@ -110,6 +110,10 @@ public interface DocumentHeaderService {
 
 //    void exportDocuments(DocFilterRequest request, HttpServletResponse response) throws IOException;
 
+    List<DocumentResponse> getFilteredDocumentsById(Integer categoryId, DocApprovalStatus approvalStatus,
+                                                    Timestamp startDate, Timestamp endDate,
+                                                    Integer branchId, Integer departmentId, Integer employeeId);
+
     long countDocumentHeadersByDepartmentId(Integer departmentId);
 
     long countPendingDocumentsByDepartmentId(Integer departmentId);
@@ -136,4 +140,6 @@ public interface DocumentHeaderService {
 //    void exportToExcel(OutputStream outputStream, List<DocumentResponse> documents) throws Exception;
 
     void exportDocuments(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception;
+
+    void exportDocumentsById(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception;
 }

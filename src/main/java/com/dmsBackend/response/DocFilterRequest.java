@@ -13,5 +13,6 @@ public class DocFilterRequest {
     private Timestamp endDate;
     private Integer branchId;
     private Integer departmentId;
+    private Integer employeeId;
     private String docType;
 }

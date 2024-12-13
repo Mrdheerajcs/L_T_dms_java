@@ -36,6 +36,9 @@ public interface EmployeeService {
     List<Employee> findEmployeesByRole(String roleName);
     List<Employee> getEmployeesByRoleIsNull();
     List<Employee> getAllWithoutNullRole();
+
+    List<Employee> findAllByRoleIsNotNullAndBranch(BranchMaster branchId);
+    List<Employee> findAllByRoleIsNotNullAndDepartment(DepartmentMaster departmentId);
     long countEmployeesByRoleNull();
     long countEmployeesByRoleNotNull();
     long countEmployeesByRole(String roleName);

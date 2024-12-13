@@ -5,10 +5,7 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.response.*;
-import com.dmsBackend.service.BranchMasterService;
-import com.dmsBackend.service.EmployeeRoleService;
-import com.dmsBackend.service.EmployeeService;
-import com.dmsBackend.service.RoleMasterService;
+import com.dmsBackend.service.*;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
@@ -21,6 +18,7 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.parameters.P;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -54,6 +52,11 @@ public class EmployeeController {
     //private final RoleMasterService roleMasterService;
     @Autowired
     private RoleMasterService roleMasterService;
+
+    @Autowired
+    private DepartmentMasterService departmentMasterService;
+
+
 
     public EmployeeController(
             EmployeeService employeeService,
@@ -264,6 +267,30 @@ public class EmployeeController {
     @GetMapping("/role-not-null")
     public ResponseEntity<List<Employee>> getAllWithoutNullRole() {
         List<Employee> employees = employeeService.getAllWithoutNullRole();
+        return ResponseEntity.ok(employees);
+    }
+
+//    @GetMapping("/role-not-null/dep/{depId}")
+//    public ResponseEntity<List<Employee>> findAllByRoleIsNotNullAndDepartment(@PathVariable Long depId) {
+//        try {
+//            // Fetch the DepartmentMaster by ID using the department service
+//            DepartmentMaster department = departmentService.findById(depId);
+//
+//            // Fetch employees where the role is not null and they belong to the specified department
+//            List<Employee> employees = employeeService.findAllByRoleIsNotNullAndDepartment(department);
+//
+//            // Return the list of employees
+//            return ResponseEntity.ok(employees);
+//        } catch (Exception e) {
+//            // Handle exceptions and return an appropriate error response
+//            e.printStackTrace();
+//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
+//        }
+//    }
+
+    @GetMapping("/role-not-null/branch/{branchId}")
+    public ResponseEntity<List<Employee>> findAllByRoleIsNotNullAndBranch(@PathVariable BranchMaster branchId) {
+        List<Employee> employees = employeeService.findAllByRoleIsNotNullAndBranch(branchId);
         return ResponseEntity.ok(employees);
     }
 

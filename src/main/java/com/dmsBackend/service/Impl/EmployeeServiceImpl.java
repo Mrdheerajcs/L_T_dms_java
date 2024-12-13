@@ -267,6 +267,16 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
+    public List<Employee> findAllByRoleIsNotNullAndDepartment(DepartmentMaster department) {
+        return employeeRepository.findAllByRoleIsNotNullAndDepartment(department);
+    }
+
+    @Override
+    public List<Employee> findAllByRoleIsNotNullAndBranch(BranchMaster branchId) {
+        return employeeRepository.findAllByRoleIsNotNullAndBranch(branchId);
+    }
+
+    @Override
     public long countEmployeesByRoleNull() {
         return employeeRepository.countByRoleIsNull();
     }
