@@ -108,6 +108,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
      * @param categoryMaster The category ID to search for.
      * @param branch         The branch ID to search for.
      * @param department     The department ID to search for.
+     * @param yearMaster     The year ID to search for.
      * @return A list of DocumentHeader entities matching the criteria.
      */
     @Query("SELECT d FROM DocumentHeader d " +
@@ -117,7 +118,8 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
             "AND (:version IS NULL OR LOWER(d.version) LIKE LOWER(CONCAT('%', :version, '%'))) " +
             "AND (:categoryMaster IS NULL OR d.categoryMaster.id = :categoryMaster) " +
             "AND (:branch IS NULL OR d.employee.branch.id = :branch) " +
-            "AND (:department IS NULL OR d.employee.department.id = :department)")
+            "AND (:department IS NULL OR d.employee.department.id = :department) " +
+            "AND (:yearMaster IS NULL OR d.yearMaster.id = :yearMaster)")
     List<DocumentHeader> searchDocuments(
             @Param("fileNo") String fileNo,
             @Param("title") String title,
@@ -125,8 +127,12 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
             @Param("version") String version,
             @Param("categoryMaster") Integer categoryMaster,
             @Param("branch") Integer branch,
-            @Param("department") Integer department
+            @Param("department") Integer department,
+            @Param("yearMaster") Integer yearMaster
     );
+
+
+
 
     @Query("SELECT dh FROM DocumentHeader dh WHERE dh.employee.department.id = :departmentId AND dh.approvalStatus = 'PENDING'")
     List<DocumentHeader> findPendingByDepartment(@Param("departmentId") Integer departmentId);

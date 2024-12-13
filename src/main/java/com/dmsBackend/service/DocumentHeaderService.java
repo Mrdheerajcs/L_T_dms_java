@@ -100,7 +100,8 @@ public interface DocumentHeaderService {
             String version,
             Integer categoryMaster,
             Integer branch,
-            Integer department
+            Integer department,
+            Integer yearMaster
     );
 
     List<DocumentHeader> getPendingDocumentsByDepartment(Integer departmentId);

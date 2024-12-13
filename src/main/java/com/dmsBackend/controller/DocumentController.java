@@ -442,6 +442,7 @@ public class DocumentController {
 
     @PostMapping("/search")
     public List<DocumentHeader> searchDocuments(@RequestBody SearchCriteria searchCriteria) {
+        System.out.println("Year ID: " + searchCriteria.getYearId()); // Debug log
         return documentHeaderService.searchDocuments(
                 searchCriteria.getFileNo(),
                 searchCriteria.getTitle(),
@@ -449,10 +450,10 @@ public class DocumentController {
                 searchCriteria.getVersion(),
                 searchCriteria.getCategoryId(),
                 searchCriteria.getBranchId(),
-                searchCriteria.getDepartmentId()
+                searchCriteria.getDepartmentId(),
+                searchCriteria.getYearId()
         );
     }
-
 
     @PostMapping("/export")
     public void exportDocuments(@RequestBody DocFilterRequest request, HttpServletResponse response) throws IOException {

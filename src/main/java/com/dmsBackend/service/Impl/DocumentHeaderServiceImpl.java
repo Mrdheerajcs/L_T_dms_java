@@ -521,16 +521,10 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     }
 
     @Override
-    public List<DocumentHeader> searchDocuments(String fileNo, String title, String subject, String version, Integer categoryMaster, Integer branch, Integer department) {
-        return documentHeaderRepository.searchDocuments(
-                fileNo,
-                title,
-                subject,
-                version,
-                categoryMaster,
-                branch,
-                department
-        );
+    public List<DocumentHeader> searchDocuments(String fileNo, String title, String subject, String version,
+                                                Integer categoryId, Integer branchId, Integer departmentId,
+                                                Integer yearId) {
+        return documentHeaderRepository.searchDocuments(fileNo, title, subject, version, categoryId, branchId, departmentId, yearId);
     }
 
 
