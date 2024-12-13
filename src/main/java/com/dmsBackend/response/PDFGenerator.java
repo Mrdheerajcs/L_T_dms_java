@@ -13,158 +13,96 @@ import com.itextpdf.layout.element.Table;
 import com.itextpdf.layout.element.Text;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
+import org.springframework.stereotype.Component;
 
-import java.awt.*;
 import java.io.OutputStream;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.util.List;
 
+@Component
 public class PDFGenerator {
-    public static void generate(OutputStream outputStream, List<DocumentResponse> documents, String status, String categoryName, String department, String branch, String formattedFromDate, String formattedToDate) throws Exception {
+
+    public void generate(OutputStream outputStream, List<DocumentResponse> documents, DocFilterRequest filterRequest, String fileName) throws Exception {
         PdfWriter writer = new PdfWriter(outputStream);
         PdfDocument pdfDocument = new PdfDocument(writer);
         Document document = new Document(pdfDocument, PageSize.A4.rotate());
 
-        // Title Section
-        String title = categoryName + " Documents";
+        // Extract metadata from filterRequest
+        String status = filterRequest.getApprovalStatus() != null ? filterRequest.getApprovalStatus().toString() : "All";
+        String categoryName = filterRequest.getCategoryId() != null ? "Category " + filterRequest.getCategoryId() : "All Categories";
+        String branch = filterRequest.getBranchId() != null ? "Branch " + filterRequest.getBranchId() : "All Branches";
+        String department = filterRequest.getDepartmentId() != null ? "Department " + filterRequest.getDepartmentId() : "All Departments";
+        String fromDate = filterRequest.getStartDate() != null ? filterRequest.getStartDate().toString() : "N/A";
+        String toDate = filterRequest.getEndDate() != null ? filterRequest.getEndDate().toString() : "N/A";
+
+        // Add content to the PDF
+        addTitle(document, categoryName);
+        addMetadata(document, status, categoryName, department, branch, fromDate, toDate);
+        addTable(document, documents);
+
+
+        // Close the document
+        document.close();
+    }
+
+    private static void addTitle(Document document, String categoryName) throws Exception {
         PdfFont boldFont = PdfFontFactory.createFont(StandardFonts.TIMES_BOLD);
-        Paragraph titleParagraph = new Paragraph(title)
+        Paragraph title = new Paragraph(categoryName + " Documents")
                 .setFont(boldFont)
                 .setFontSize(16)
                 .setTextAlignment(TextAlignment.CENTER);
-        document.add(titleParagraph);
+        document.add(title);
         document.add(new Paragraph("\n"));
+    }
 
-        // Filter Parameters Table (if needed)
-        float[] columnWidths = {3, 3, 3}; // Adjust the widths as needed
-        Table table = new Table(UnitValue.createPercentArray(columnWidths)); // Specify column widths as percentages
-        table.setWidth(UnitValue.createPercentValue(100)); // Set table width to 100% of the page width
-
-        // Define Font
+    private static void addMetadata(Document document, String status, String categoryName, String department, String branch, String fromDate, String toDate) throws Exception {
+        float[] columnWidths = {3, 3, 3};
+        Table table = new Table(UnitValue.createPercentArray(columnWidths)).setWidth(UnitValue.createPercentValue(100));
         PdfFont cellFont = PdfFontFactory.createFont(StandardFonts.HELVETICA);
-        String formattedsFromDate = formatDate(formattedFromDate, "yyyy-MM-dd", "dd/MM/yyyy");
-        String formattedsToDate = formatDate(formattedToDate, "yyyy-MM-dd", "dd/MM/yyyy");
 
-// Row 1
+        table.addCell(createCell("Branch: ", branch, cellFont));
+        table.addCell(createCell("Department: ", department, cellFont));
+        table.addCell(createCell("Status: ", status, cellFont));
+        table.addCell(createCell("Category: ", categoryName, cellFont));
+        table.addCell(createCell("From Date: ", fromDate, cellFont));
+        table.addCell(createCell("To Date: ", toDate, cellFont));
 
-        table.addCell(createMetadataCell("Branch: ", branch, cellFont));
-        table.addCell(createMetadataCell("Department: ", department, cellFont));
-        table.addCell(createMetadataCell("Status: ", status, cellFont));
-
-        // Row 2: From Date, To Date
-        table.addCell(createMetadataCell("Category: ", categoryName, cellFont));
-        table.addCell(createMetadataCell("From Date: ", formattedsFromDate, cellFont));
-        table.addCell(createMetadataCell("To Date: ", formattedsToDate, cellFont));
-
-
-
-
-// Add the table to the document
         document.add(table);
-
         document.add(new Paragraph("\n"));
+    }
 
-        // Main Document Table
-        float[] documentColumnWidths = {3f, 5f, 10f, 10f, 5f, 10f, 10f, 10f, 5f, 10f, 12f};
-        Table documentTable = new Table(UnitValue.createPercentArray(documentColumnWidths));
-        documentTable.setWidth(UnitValue.createPercentValue(100)); // Set table width to 100% of the page width
+    private static void addTable(Document document, List<DocumentResponse> documents) {
+        float[] columnWidths = {3f, 5f, 10f, 10f, 5f, 10f, 10f, 10f, 5f, 10f, 12f};
+        Table table = new Table(UnitValue.createPercentArray(columnWidths)).setWidth(UnitValue.createPercentValue(100));
 
-        // Add Header Cells
-        documentTable.addCell(createHeaderCell("S.N."));
-        documentTable.addCell(createHeaderCell("File No"));
-        documentTable.addCell(createHeaderCell("Title"));
-        documentTable.addCell(createHeaderCell("Subject"));
-        documentTable.addCell(createHeaderCell("Version"));
-        documentTable.addCell(createHeaderCell("Category"));
-        documentTable.addCell(createHeaderCell("Branch"));
-        documentTable.addCell(createHeaderCell("Department"));
-        documentTable.addCell(createHeaderCell("Count of Attach File"));
-        documentTable.addCell(createHeaderCell("Uploaded Date"));
-        documentTable.addCell(createHeaderCell("Approval Status"));
+        // Add headers
+        String[] headers = {"S.N.", "File No", "Title", "Subject", "Version", "Category", "Branch", "Department", "Count of Attach File", "Uploaded Date", "Approval Status"};
+        for (String header : headers) {
+            table.addCell(new Cell().add(new Paragraph(header).setBold()).setTextAlignment(TextAlignment.CENTER));
+        }
 
-        // Add Data Rows
-        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        // Add data rows
         for (int i = 0; i < documents.size(); i++) {
             DocumentResponse doc = documents.get(i);
-            documentTable.addCell(createDataCell(String.valueOf(i + 1)));
-            documentTable.addCell(createDataCell(doc.getFileNo()));
-            documentTable.addCell(createDataCell(doc.getTitle()));
-            documentTable.addCell(createDataCell(doc.getSubject()));
-            documentTable.addCell(createDataCell(doc.getVersion()));
-            documentTable.addCell(createDataCell(doc.getCategoryName()));
-            documentTable.addCell(createDataCell(doc.getBranchName()));
-            documentTable.addCell(createDataCell(doc.getDepartmentName()));
-            documentTable.addCell(createDataCell(String.valueOf(doc.getDocumentDetailsLength())));
-            documentTable.addCell(createDataCell(dateFormat.format(doc.getCreatedOn())));
-            documentTable.addCell(createDataCell(doc.getApprovalStatus()));
+            table.addCell(new Cell().add(new Paragraph(String.valueOf(i + 1))));
+            table.addCell(new Cell().add(new Paragraph(doc.getFileNo())));
+            table.addCell(new Cell().add(new Paragraph(doc.getTitle())));
+            table.addCell(new Cell().add(new Paragraph(doc.getSubject())));
+            table.addCell(new Cell().add(new Paragraph(doc.getVersion())));
+            table.addCell(new Cell().add(new Paragraph(doc.getCategoryName())));
+            table.addCell(new Cell().add(new Paragraph(doc.getBranchName())));
+            table.addCell(new Cell().add(new Paragraph(doc.getDepartmentName())));
+            table.addCell(new Cell().add(new Paragraph(String.valueOf(doc.getDocumentDetailsLength()))));
+            table.addCell(new Cell().add(new Paragraph(doc.getCreatedOn().toString())));
+            table.addCell(new Cell().add(new Paragraph(doc.getApprovalStatus())));
         }
 
-        // Add the table to the document
-        document.add(documentTable);
-
-        document.close();
-
-        // Set the download file name with categoryName_Document format
-        String fileName = String.format(
-                "%s_%s_Document_%s_To_%s.pdf",
-                categoryName,
-                formattedFromDate,
-                formattedToDate
-        );
-
-
+        document.add(table);
     }
 
-
-
-    private static Cell createCell(Paragraph content, PdfFont font, boolean isHeader) {
-        Cell cell = new Cell();
-        cell.add(content.setFont(font).setFontSize(11));
-        cell.setPadding(12);
-        cell.setTextAlignment(TextAlignment.CENTER);
-
-        if (isHeader) {
-            cell.setBold();
-        }
-        return cell;
-    }
-
-    private static Cell createMetadataCell(String label, String value, PdfFont font) {
-        Paragraph paragraph = new Paragraph()
+    private static Cell createCell(String label, String value, PdfFont font) {
+        return new Cell().add(new Paragraph()
                 .add(new Text(label).setFont(font).setBold())
-                .add(new Text(value).setFont(font));
-        return createCell(paragraph, font, false);
+                .add(new Text(value).setFont(font))
+        ).setPadding(5);
     }
-
-    // Method to create header cells
-    private static Cell createHeaderCell(String content) {
-        Cell cell = new Cell();
-        cell.add(new Paragraph(content).setFontSize(11).setBold());
-        cell.setTextAlignment(TextAlignment.CENTER);
-        cell.setPadding(8); // Add padding for better readability
-        return cell;
-    }
-
-    // Method to create data cells
-    private static Cell createDataCell(String content) {
-        Cell cell = new Cell();
-        cell.add(new Paragraph(content).setFontSize(10));
-        cell.setTextAlignment(TextAlignment.LEFT); // Align data to the left
-        cell.setPadding(6); // Add padding for better readability
-        return cell;
-    }
-
-    public static String formatDate(String date, String inputFormat, String outputFormat) {
-        try {
-            SimpleDateFormat inputFormatter = new SimpleDateFormat(inputFormat);
-            SimpleDateFormat outputFormatter = new SimpleDateFormat(outputFormat);
-            return outputFormatter.format(inputFormatter.parse(date));
-        } catch (ParseException e) {
-            e.printStackTrace();
-            return ""; // Return empty string on error
-        }
-    }
-
-
 }

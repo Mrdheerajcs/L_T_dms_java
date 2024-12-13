@@ -139,7 +139,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
 
 //for download report
-    @Query("""
+@Query("""
        SELECT new com.dmsBackend.response.DocumentResponse(
            dh.title, dh.fileNo, dh.subject, dh.version,
            dh.categoryMaster.name, e.branch.name, e.department.name,
@@ -152,14 +152,15 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
          AND e.branch.id = :branchId
          AND e.department.id = :departmentId
        """)
-    List<DocumentResponse> findFilteredDocuments(
-            @Param("categoryId") Integer categoryId,
-            @Param("approvalStatus") DocApprovalStatus approvalStatus,
-            @Param("startDate") Timestamp startDate,
-            @Param("endDate") Timestamp endDate,
-            @Param("branchId") Integer branchId,
-            @Param("departmentId") Integer departmentId
-    );
+List<DocumentResponse> findFilteredDocuments(
+        @Param("categoryId") Integer categoryId,
+        @Param("approvalStatus") DocApprovalStatus approvalStatus,
+        @Param("startDate") Timestamp startDate,
+        @Param("endDate") Timestamp endDate,
+        @Param("branchId") Integer branchId,
+        @Param("departmentId") Integer departmentId
+);
+
 
 
     long countByEmployee_Department_Id(Integer departmentId);

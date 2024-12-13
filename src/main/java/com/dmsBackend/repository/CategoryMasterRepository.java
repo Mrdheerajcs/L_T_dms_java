@@ -2,10 +2,15 @@ package com.dmsBackend.repository;
 
 import com.dmsBackend.entity.CategoryMaster;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface CategoryMasterRepository extends JpaRepository<CategoryMaster,Integer> {
     List<CategoryMaster> findByActive(boolean active);
     List<CategoryMaster> findAllById(Integer id);
+    @Query("SELECT c.name FROM CategoryMaster c WHERE c.id = :id")
+    Optional<String> findNameById(@Param("id") Integer id);
 }

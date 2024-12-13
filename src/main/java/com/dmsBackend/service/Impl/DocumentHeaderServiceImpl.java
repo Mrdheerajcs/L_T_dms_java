@@ -4,12 +4,11 @@ import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceConflictException;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.*;
-import com.dmsBackend.response.ApiResponse;
-import com.dmsBackend.response.DocumentResponse;
-import com.dmsBackend.response.MessageResponse;
+import com.dmsBackend.response.*;
 import com.dmsBackend.service.BranchMasterService;
 import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentHeaderService;
+import java.text.SimpleDateFormat;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
@@ -17,9 +16,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.io.OutputStream;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -31,6 +32,12 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     private final DocumentHeaderRepository documentHeaderRepository;
     private final CategoryMasterRepository categoryMasterRepository;
 
+    @Autowired
+    private PDFGenerator pdfGenerator;
+
+    @Autowired
+    private ExcelsGenerator excelGenerator;
+
     private final YearMasterRepository yearMasterRepository;
     private final EmployeeRepository employeeRepository;
     @Autowired
@@ -39,14 +46,21 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     @Autowired
     private DocumentDetailsService documentDetailsService;
     private final DocumentDetailsRepository documentDetailsRepository;
+    private final DepartmentMasterRepository departmentMasterRepository;
+    private final BranchMasterRepository branchMasterRepository;
 
+    DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     @Autowired
     public DocumentHeaderServiceImpl(DocumentHeaderRepository documentHeaderRepository,
+                                     DepartmentMasterRepository departmentMasterRepository,
+                                     BranchMasterRepository branchMasterRepository,
                                      CategoryMasterRepository categoryMasterRepository,
                                      YearMasterRepository yearMasterRepository,
                                      EmployeeRepository employeeRepository,
                                      DocumentDetailsRepository documentDetailsRepository) {
         this.documentHeaderRepository = documentHeaderRepository;
+        this.departmentMasterRepository = departmentMasterRepository;
+        this.branchMasterRepository =branchMasterRepository;
         this.categoryMasterRepository = categoryMasterRepository;
         this.yearMasterRepository = yearMasterRepository;
         this.employeeRepository = employeeRepository;
@@ -439,41 +453,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         return groupedResult;
     }
 
-//    @Override
-//    public Map<String, Object> getApprovalSummaryByEmployeeId(Integer employeeId) {
-//        List<Object[]> rejectedCounts = documentHeaderRepository.countByEmployeeAndApprovalStatusGroupedByMonth(employeeId, DocApprovalStatus.REJECTED);
-//        List<Object[]> approvedCounts = documentHeaderRepository.countByEmployeeAndApprovalStatusGroupedByMonth(employeeId, DocApprovalStatus.APPROVED);
-//
-//        // Initialize month names
-//        String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
-//
-//        // Initialize document counts for each month (12 months)
-//        int[] rejectedDocuments = new int[12];
-//        int[] approvedDocuments = new int[12];
-//
-//        // Fill rejected document counts based on query results
-//        for (Object[] row : rejectedCounts) {
-//            Integer month = (Integer) row[0];
-//            Long count = (Long) row[1];
-//            rejectedDocuments[month - 1] = count.intValue();  // month - 1 to convert to 0-based index
-//        }
-//
-//        // Fill approved document counts based on query results
-//        for (Object[] row : approvedCounts) {
-//            Integer month = (Integer) row[0];
-//            Long count = (Long) row[1];
-//            approvedDocuments[month - 1] = count.intValue();  // month - 1 to convert to 0-based index
-//        }
-//
-//        // Construct the response map
-//        Map<String, Object> response = new HashMap<>();
-//        response.put("months", months);
-//        response.put("rejectedDocuments", rejectedDocuments);
-//        response.put("approvedDocuments", approvedDocuments);
-//
-//        return response;
-//    }
-
     @Override
     public List<DocumentHeader> getPendingDocumentsByBranch(Integer branchId) {
         return documentHeaderRepository.findPendingByBranch(branchId);
@@ -680,5 +659,52 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
         return response;
     }
+
+    @Override
+    public void exportDocuments(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception {
+        // Filter documents based on the request
+        List<DocumentResponse> filteredDocuments = getFilteredDocuments(filterRequest);
+
+        // Fetch dynamic names for the file
+        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
+        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
+
+        // Prepare the dynamic file name
+        String fileName;
+        if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {
+            fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
+            pdfGenerator.generate(outputStream, filteredDocuments, filterRequest, fileName);
+        } else if ("EXCEL".equalsIgnoreCase(filterRequest.getDocType())) {
+            String fromDate = filterRequest.getStartDate() != null
+                    ? filterRequest.getStartDate().toLocalDateTime().toLocalDate().format(formatter)
+                    : "Start";
+
+            String toDate = filterRequest.getEndDate() != null
+                    ? filterRequest.getEndDate().toLocalDateTime().toLocalDate().format(formatter)
+                    : "End";
+            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
+            excelGenerator.generateExcel(outputStream, filteredDocuments, filterRequest, fileName);
+        } else {
+            throw new IllegalArgumentException("Unsupported document type: " + filterRequest.getDocType());
+        }
+
+        // You can log or return the filename for debugging or further use
+        System.out.println("Generated file: " + fileName);
+    }
+
+
+    private List<DocumentResponse> getFilteredDocuments(DocFilterRequest filterRequest) {
+        return documentHeaderRepository.findFilteredDocuments(
+                filterRequest.getCategoryId(),
+                filterRequest.getApprovalStatus(),
+                filterRequest.getStartDate(),
+                filterRequest.getEndDate(),
+                filterRequest.getBranchId(),
+                filterRequest.getDepartmentId()
+        );
+    }
+
+
 }
 
