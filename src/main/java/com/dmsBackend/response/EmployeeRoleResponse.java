@@ -5,7 +5,6 @@ import lombok.Setter;
 
 import java.sql.Timestamp;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Getter
 @Setter
@@ -20,7 +19,9 @@ public class EmployeeRoleResponse {
     private Timestamp createdOn;
     private Timestamp updatedOn;
     private Integer createdBy;
+    private String createdByName; // Added createdByName
     private Integer updatedBy;
+    private String updatedByName; // Added updatedByName
     private String mobile;
     private String email;
 
@@ -36,7 +37,9 @@ public class EmployeeRoleResponse {
             Timestamp createdOn,
             Timestamp updatedOn,
             Integer createdBy,
+            String createdByName, // New parameter
             Integer updatedBy,
+            String updatedByName, // New parameter
             String mobile,
             String email
     ) {
@@ -50,10 +53,10 @@ public class EmployeeRoleResponse {
         this.createdOn = createdOn;
         this.updatedOn = updatedOn;
         this.createdBy = createdBy;
+        this.createdByName = createdByName; // Set createdByName
         this.updatedBy = updatedBy;
+        this.updatedByName = updatedByName; // Set updatedByName
         this.mobile = mobile;
         this.email = email;
     }
-
-
 }

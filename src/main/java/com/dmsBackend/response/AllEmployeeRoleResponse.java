@@ -27,7 +27,9 @@ public class AllEmployeeRoleResponse {
         private String roleName; // Added role name
         private boolean isActive;
         private Integer updatedById;
+        private String updatedByName; // Added updatedByName
         private Integer createdById;
+        private String createdByName; // Added createdByName
         private Timestamp createdOn;
         private Timestamp updatedOn;
 
@@ -40,7 +42,9 @@ public class AllEmployeeRoleResponse {
             this.roleName = employeeRole.getRoleId() != null ? employeeRole.getRoleId().getRole() : null;
             this.isActive = employeeRole.isActive();
             this.updatedById = employeeRole.getUpdatedBy() != null ? employeeRole.getUpdatedBy().getId() : null;
+            this.updatedByName = employeeRole.getUpdatedBy() != null ? employeeRole.getUpdatedBy().getName() : null; // Set updatedByName
             this.createdById = employeeRole.getCreatedBy() != null ? employeeRole.getCreatedBy().getId() : null;
+            this.createdByName = employeeRole.getCreatedBy() != null ? employeeRole.getCreatedBy().getName() : null; // Set createdByName
             this.createdOn = employeeRole.getCreatedOn();
             this.updatedOn = employeeRole.getUpdatedOn();
         }
@@ -51,7 +55,9 @@ public class AllEmployeeRoleResponse {
     private Timestamp createdOn;
     private Timestamp updatedOn;
     private Integer createdBy;
+    private String createdByName; // Added createdByName
     private Integer updatedBy;
+    private String updatedByName; // Added updatedByName
     private String mobile;
     private String email;
 
@@ -70,7 +76,9 @@ public class AllEmployeeRoleResponse {
             Timestamp createdOn,
             Timestamp updatedOn,
             Integer createdBy,
+            String createdByName, // New parameter
             Integer updatedBy,
+            String updatedByName, // New parameter
             String mobile,
             String email
     ) {
@@ -84,7 +92,9 @@ public class AllEmployeeRoleResponse {
         this.createdOn = createdOn;
         this.updatedOn = updatedOn;
         this.createdBy = createdBy;
+        this.createdByName = createdByName; // Set createdByName
         this.updatedBy = updatedBy;
+        this.updatedByName = updatedByName; // Set updatedByName
         this.mobile = mobile;
         this.email = email;
     }

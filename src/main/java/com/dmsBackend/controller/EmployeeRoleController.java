@@ -1,16 +1,18 @@
 package com.dmsBackend.controller;
 
+import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.EmployeeRole;
-import com.dmsBackend.response.AllEmployeeRoleResponse;
+import com.dmsBackend.response.*;
 import com.dmsBackend.response.ApiResponse;
-import com.dmsBackend.response.EmployeeResponse;
-import com.dmsBackend.response.EmployeeRoleResponse;
 import com.dmsBackend.service.EmployeeRoleService;
+import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.User;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -23,19 +25,26 @@ public class EmployeeRoleController {
     @Autowired
     private EmployeeRoleService employeeRoleService;
 
-    @PostMapping("/changeRoleStatus")
+    @Autowired
+    private EmployeeService employeeService;
+
+    @PutMapping("/changeRoleStatus")
     public ResponseEntity<ApiResponse<String>> changeRoleStatus(
-            @RequestParam Integer empId,
-            @RequestParam Integer roleId,
-            @RequestParam Integer status) {
+            @RequestBody ChangeRoleStatusRequest request) { // Accept the DTO
 
         String responseMessage;
 
-        // Convert status to boolean
-        boolean isActive = (status == 1);
+        // Get current authenticated user
+        User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
 
-        // Call the service to update the status
-        responseMessage = employeeRoleService.changeRoleStatus(empId, roleId, isActive);
+        // Call the service to update the status using the DTO and current employee
+        responseMessage = employeeRoleService.changeRoleStatus(
+                request.getEmpId(),
+                request.getRoleId(),
+                request.isStatus(),
+                currentEmployee
+        );
 
         // Return the appropriate response based on the outcome
         if ("Role status updated successfully.".equals(responseMessage)) {
@@ -45,8 +54,6 @@ public class EmployeeRoleController {
                     .body(ResponseUtils.createNotFoundResponse(responseMessage, HttpStatus.NOT_FOUND.value()));
         }
     }
-
-
 
 
 

@@ -12,10 +12,13 @@ import com.dmsBackend.response.EmployeeRoleResponse;
 import com.dmsBackend.service.EmployeeRoleService;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.RoleMasterService;
+import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -83,21 +86,34 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
     }
 
 
-//    @Override
-//    public String deactivateEmployeeRole(Integer empId, Integer roleId) {
-//        // Find the employee role by employee ID and role ID
-//        EmployeeRole employeeRole = employeeRoleRepository.findByEmpIdAndRoleId( empId,roleId);
-//
-//        if (employeeRole == null) {
-//            return "Employee role not found.";
-//        }
-//
-//        // Deactivate the role
-//        employeeRole.setActive(false); // Assuming 'isActive' is a boolean field
-//        employeeRoleRepository.save(employeeRole); // Save the changes
-//
-//        return "Role deactivated successfully.";
-//    }
+    @Transactional
+    public String changeRoleStatus(Integer empId, Integer roleId, boolean isActive, Employee updatedByEmployee) {
+        try {
+            // Find the EmployeeRole entity
+            Optional<EmployeeRole> employeeRoleOpt = employeeRoleRepository.findByEmpId_IdAndRoleId_Id(empId, roleId);
+
+            if (employeeRoleOpt.isEmpty()) {
+                return "Role not found for the employee.";
+            }
+
+            // Get the EmployeeRole object
+            EmployeeRole employeeRole = employeeRoleOpt.get();
+
+            // Update the status
+            employeeRole.setActive(isActive);
+            employeeRole.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+            employeeRole.setUpdatedBy(updatedByEmployee);
+
+            // Save the updated entity
+            employeeRoleRepository.save(employeeRole);
+
+            return "Role status updated successfully.";
+
+        } catch (Exception e) {
+            //logger.error("Unexpected error in changeRoleStatus", e);
+            return "Failed to update role status due to an unexpected error";
+        }
+    }
 
     public EmployeeRoleResponse getEmployeeWithRolesById(Integer employeeId) {
         // Fetch the employee by ID
@@ -124,52 +140,12 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                 employee.getCreatedOn(),
                 employee.getUpdatedOn(),
                 employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
+                employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null, // Added createdByName
                 employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
+                employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null, // Added updatedByName
                 employee.getMobile(),
                 employee.getEmail()
         );
-    }
-
-//    @Override
-//    public String activateEmployeeRole(Integer empId, Integer roleId) {
-//        // Find the employee role by employee ID and role ID
-//        EmployeeRole employeeRole = employeeRoleRepository.findByEmpIdAndRoleId(empId, roleId);
-//
-//        if (employeeRole == null) {
-//            return "Employee role not found.";
-//        }
-//
-//        // Check if the role is already active
-//        if (employeeRole.isActive()) {
-//            return "Role is already active.";
-//        }
-//
-//        // Activate the role
-//        employeeRole.setActive(true); // Assuming 'isActive' is a boolean field
-//        employeeRoleRepository.save(employeeRole); // Save the changes
-//
-//        return "Role activated successfully.";
-//    }
-
-    public String changeRoleStatus(Integer empId, Integer roleId, boolean isActive) {
-        // Find the EmployeeRole entity based on empId and roleId
-        Optional<EmployeeRole> employeeRoleOpt = employeeRoleRepository.findByEmpId_IdAndRoleId_Id(empId, roleId);
-
-        if (employeeRoleOpt.isPresent()) {
-            // Get the EmployeeRole object from Optional
-            EmployeeRole employeeRole = employeeRoleOpt.get();
-
-            // Update the isActive status
-            employeeRole.setActive(isActive);
-            employeeRole.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
-
-            // Save the updated entity
-            employeeRoleRepository.save(employeeRole);
-
-            return "Role status updated successfully.";
-        } else {
-            return "Role not found for the employee.";
-        }
     }
 
     @Override
@@ -194,7 +170,9 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                 employee.getCreatedOn(),
                 employee.getUpdatedOn(),
                 employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
+                employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null, // Added createdByName
                 employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
+                employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null, // Added updatedByName
                 employee.getMobile(),
                 employee.getEmail()
         );
@@ -223,7 +201,9 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                             employee.getCreatedOn(),
                             employee.getUpdatedOn(),
                             employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
+                            employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null, // Added createdByName
                             employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
+                            employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null, // Added updatedByName
                             employee.getMobile(),
                             employee.getEmail()
                     );
@@ -258,7 +238,9 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                             employee.getCreatedOn(),
                             employee.getUpdatedOn(),
                             employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
+                            employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null, // Added createdByName
                             employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
+                            employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null, // Added updatedByName
                             employee.getMobile(),
                             employee.getEmail()
                     );
