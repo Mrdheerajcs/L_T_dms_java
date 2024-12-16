@@ -24,6 +24,7 @@ public class AllEmployeeRoleResponse {
         private Integer id;
         private Integer empId;
         private Integer roleId;
+        private String roleName; // Added role name
         private boolean isActive;
         private Integer updatedById;
         private Integer createdById;
@@ -35,6 +36,8 @@ public class AllEmployeeRoleResponse {
             this.id = employeeRole.getId();
             this.empId = employeeRole.getEmpId() != null ? employeeRole.getEmpId().getId() : null;
             this.roleId = employeeRole.getRoleId() != null ? employeeRole.getRoleId().getId() : null;
+            // Added role name extraction
+            this.roleName = employeeRole.getRoleId() != null ? employeeRole.getRoleId().getRole() : null;
             this.isActive = employeeRole.isActive();
             this.updatedById = employeeRole.getUpdatedBy() != null ? employeeRole.getUpdatedBy().getId() : null;
             this.createdById = employeeRole.getCreatedBy() != null ? employeeRole.getCreatedBy().getId() : null;
@@ -46,22 +49,28 @@ public class AllEmployeeRoleResponse {
     private List<EmployeeRoleDTO> employeeRoles;
     private String status;
     private Timestamp createdOn;
+    private Timestamp updatedOn;
+    private Integer createdBy;
+    private Integer updatedBy;
     private String mobile;
     private String email;
 
     // Default constructor
     public AllEmployeeRoleResponse() {}
 
-    // Existing constructor
+    // Constructor with parameters
     public AllEmployeeRoleResponse(
             Integer employeeId,
             String name,
             String branchName,
             String departmentName,
             String roleName,
-            List<String> roleNames,
+            List<EmployeeRoleDTO> employeeRoles,
             String status,
             Timestamp createdOn,
+            Timestamp updatedOn,
+            Integer createdBy,
+            Integer updatedBy,
             String mobile,
             String email
     ) {
@@ -70,8 +79,12 @@ public class AllEmployeeRoleResponse {
         this.branchName = branchName;
         this.departmentName = departmentName;
         this.roleName = roleName;
+        this.employeeRoles = employeeRoles;
         this.status = status;
         this.createdOn = createdOn;
+        this.updatedOn = updatedOn;
+        this.createdBy = createdBy;
+        this.updatedBy = updatedBy;
         this.mobile = mobile;
         this.email = email;
     }

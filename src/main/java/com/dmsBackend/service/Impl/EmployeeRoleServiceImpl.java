@@ -99,32 +99,32 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 //        return "Role deactivated successfully.";
 //    }
 
-    @Override
     public EmployeeRoleResponse getEmployeeWithRolesById(Integer employeeId) {
         // Fetch the employee by ID
-        Optional<Employee> optionalEmployee = employeeRepository.findById(employeeId);
-        if (optionalEmployee.isEmpty()) {
-            throw new RuntimeException("Employee with ID " + employeeId + " not found.");
-        }
+        Employee employee = employeeRepository.findById(employeeId)
+                .orElseThrow(() -> new RuntimeException("Employee with ID " + employeeId + " not found."));
 
-        Employee employee = optionalEmployee.get();
-
-        // Fetch roles for the employee from EmployeeRole
+        // Fetch roles for the employee from EmployeeRole repository
         List<EmployeeRole> employeeRoles = employeeRoleRepository.findAllRolesByEmployeeId(employeeId);
+
+        // Extract role names from EmployeeRole
         List<String> roleNamesList = employeeRoles.stream()
-                .map(role -> role.getRoleId().getRole()) // Getting role names
+                .map(role -> role.getRoleId() != null ? role.getRoleId().getRole() : "Unknown Role")
                 .collect(Collectors.toList());
 
-        // Map to EmployeeRoleResponse
+        // Construct and return EmployeeRoleResponse
         return new EmployeeRoleResponse(
                 employee.getId(),
                 employee.getName(),
                 employee.getBranch() != null ? employee.getBranch().getName() : null,
                 employee.getDepartment() != null ? employee.getDepartment().getName() : null,
-                employee.getRole() != null ? employee.getRole().getRole() : null, // Single role if applicable
+                employee.getRole() != null ? employee.getRole().getRole() : null, // Primary role
                 roleNamesList, // List of role names
                 employee.isActive() ? "Active" : "Inactive",
                 employee.getCreatedOn(),
+                employee.getUpdatedOn(),
+                employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
+                employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
                 employee.getMobile(),
                 employee.getEmail()
         );
@@ -174,18 +174,15 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
     @Override
     public EmployeeRoleResponse getEmployeeWithActiveRolesById(Integer empId) {
-        Optional<Employee> optionalEmployee = employeeRepository.findById(empId);
-        if (optionalEmployee.isEmpty()) {
-            throw new RuntimeException("Employee with ID " + empId + " not found.");
-        }
+        Employee employee = employeeRepository.findById(empId)
+                .orElseThrow(() -> new RuntimeException("Employee with ID " + empId + " not found."));
 
-        Employee employee = optionalEmployee.get();
-
-        // Fetch roles for the employee from EmployeeRole
+        // Fetch active roles for the employee from EmployeeRole
         List<EmployeeRole> employeeRoles = employeeRoleRepository.findByEmpIdAndActive(empId);
         List<String> roleNamesList = employeeRoles.stream()
                 .map(role -> role.getRoleId().getRole()) // Getting role names
                 .collect(Collectors.toList());
+
         return new EmployeeRoleResponse(
                 employee.getId(),
                 employee.getName(),
@@ -195,6 +192,9 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                 roleNamesList, // List of role names
                 employee.isActive() ? "Active" : "Inactive",
                 employee.getCreatedOn(),
+                employee.getUpdatedOn(),
+                employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
+                employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
                 employee.getMobile(),
                 employee.getEmail()
         );
@@ -218,9 +218,12 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                             employee.getBranch() != null ? employee.getBranch().getName() : null,
                             employee.getDepartment() != null ? employee.getDepartment().getName() : null,
                             employee.getRole() != null ? employee.getRole().getRole() : null,
-                            null, // Placeholder for old roleNames list
+                            null, // Placeholder for employeeRoles, will be set later
                             employee.isActive() ? "Active" : "Inactive",
                             employee.getCreatedOn(),
+                            employee.getUpdatedOn(),
+                            employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
+                            employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
                             employee.getMobile(),
                             employee.getEmail()
                     );
