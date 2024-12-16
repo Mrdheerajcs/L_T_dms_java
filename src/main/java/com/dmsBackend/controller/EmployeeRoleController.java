@@ -95,4 +95,18 @@ public class EmployeeRoleController {
             throw new RuntimeException("Failed to get all EmployeeRoles");
         }
     }
+
+    @GetMapping("/branch/{branchId}")
+    public ResponseEntity<List<AllEmployeeRoleResponse>> getEmployeesByBranchId(@PathVariable Long branchId) {
+        try {
+            List<AllEmployeeRoleResponse> branchEmployees =
+                    employeeRoleService.getEmployeesByBranchId(branchId);
+            return ResponseEntity.ok(branchEmployees);
+        } catch (Exception e) {
+            // Log the error (use a proper logging framework in real application)
+            e.printStackTrace();
+            throw new RuntimeException("Failed to get Employees for Branch ID: " + branchId);
+        }
+    }
+
 }

@@ -1,6 +1,7 @@
 package com.dmsBackend.repository;
 
 import com.dmsBackend.entity.*;
+import com.dmsBackend.response.AllEmployeeRoleResponse;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -76,4 +77,6 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
     @Query("SELECT e FROM Employee e WHERE e.role = :role")
     Optional<Employee> findSingleByRole(@Param("role") RoleMaster role);
 
+
+    List<Employee> findByBranch_Id(Long branchId);
 }

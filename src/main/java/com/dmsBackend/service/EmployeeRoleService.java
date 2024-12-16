@@ -29,4 +29,9 @@ public interface EmployeeRoleService {
     EmployeeRoleResponse getEmployeeWithActiveRolesById(Integer empId);
 
     public List<AllEmployeeRoleResponse> getAllEmployeesWithRoles() ;
+
+
+    //List<AllEmployeeRoleResponse> getEmployeesByBranch(String branchName);
+
+    List<AllEmployeeRoleResponse> getEmployeesByBranchId(Long branchId);
 }

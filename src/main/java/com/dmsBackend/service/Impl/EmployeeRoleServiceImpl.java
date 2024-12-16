@@ -235,6 +235,50 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                 })
                 .collect(Collectors.toList());
     }
+
+    @Override
+    public List<AllEmployeeRoleResponse> getEmployeesByBranchId(Long branchId) {
+        // Fetch employees by branch ID directly from repository
+        List<Employee> employees = employeeRepository.findByBranch_Id(branchId);
+
+        return employees.stream()
+                .map(employee -> {
+                    // Fetch all EmployeeRole records for this employee
+                    List<EmployeeRole> employeeRoles = employeeRoleRepository.findAllRolesByEmployeeId(employee.getId());
+
+                    // Create response object
+                    AllEmployeeRoleResponse response = new AllEmployeeRoleResponse(
+                            employee.getId().intValue(), // Convert Long to Integer if needed
+                            employee.getName(),
+                            employee.getBranch() != null ? employee.getBranch().getName() : null,
+                            employee.getDepartment() != null ? employee.getDepartment().getName() : null,
+                            employee.getRole() != null ? employee.getRole().getRole() : null,
+                            null, // We'll set employee roles after constructing the response object
+                            employee.isActive() ? "Active" : "Inactive",
+                            employee.getCreatedOn(),
+                            employee.getUpdatedOn(),
+                            employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
+                            employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
+                            employee.getMobile(),
+                            employee.getEmail()
+                    );
+
+                    // Set the employee roles after the response object has been created
+                    response.setEmployeeRoles(employeeRoles);
+
+                    return response;
+                })
+                .collect(Collectors.toList());
+    }
+
+
+
+
 }
+
+
+
+
+
 
 
