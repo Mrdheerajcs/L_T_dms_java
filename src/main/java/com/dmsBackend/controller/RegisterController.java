@@ -6,7 +6,9 @@ import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.RoleMasterService;
 import jakarta.transaction.Transactional;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mail.MailException;
@@ -15,10 +17,13 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import com.dmsBackend.response.MessageResponse;
 
 import java.sql.Timestamp;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/register")
@@ -117,59 +122,59 @@ public class RegisterController {
 
     @PostMapping("/create")
     @Transactional
-    public ResponseEntity<?> createEmployee(@RequestBody Employee employee) {
+    public ResponseEntity<?> createEmployee(@Valid @RequestBody Employee employee, BindingResult result) {
         try {
-            // Check if the email already exists
-            Employee existingEmployee = employeeService.findByEmail(employee.getEmail());
-            if (existingEmployee != null) {
-                // Return a message if the email already exists
-                MessageResponse message = new MessageResponse();
-                message.setMsg("Error: Email address is already Registered.please use different one. ");
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(message);
+            // Validate input fields
+            if (result.hasErrors()) {
+                List<String> errors = result.getFieldErrors().stream()
+                        .map(err -> err.getField() + ": " + err.getDefaultMessage())
+                        .collect(Collectors.toList());
+                return ResponseEntity.badRequest().body("Validation errors: " + errors);
             }
 
             // Generate and encode password
             String generatedPassword = generatePassword(employee.getName(), employee.getMobile());
             employee.setPassword(generatedPassword);
-            employee.setActive(false);  // Set default active status to false
 
             // Get the current logged-in admin user
-            User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            if (!(principal instanceof User)) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body("Unauthorized: No logged-in user found.");
+            }
+
+            User currentUser = (User) principal;
             Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
 
             if (currentEmployee == null) {
-                MessageResponse errorMessage = new MessageResponse();
-                errorMessage.setMsg("Unauthorized: Current user not found or invalid authentication.");
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(errorMessage);
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body("Unauthorized: Current user is not authorized to create employees.");
             }
 
-            // Set creator and timestamps (Optional: Adjust according to your system)
-            employee.setCreatedBy(currentEmployee);  // Assuming `currentEmployee` is the logged-in admin who is creating
-            employee.setCreatedOn(new Timestamp(System.currentTimeMillis()));
-            employee.setUpdatedBy(currentEmployee);
-            employee.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+            // Set creator and timestamps
+            employee.setCreatedBy(currentEmployee);
 
-            // Save employee without role (assuming role is set separately)
+            employee.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+
+            // Save employee
             Employee savedEmployee = employeeService.create(employee);
 
             // Send email with the generated password
             sendPasswordEmail(employee.getEmail(), generatedPassword);
 
-            // Return a success message response
-            MessageResponse successMessage = new MessageResponse();
-            successMessage.setMsg("Employee created successfully with ID: " + savedEmployee.getId());
-            return ResponseEntity.ok(successMessage);
-
-        } catch (IllegalArgumentException e) {
-            // Handle specific errors like invalid data
-            MessageResponse errorMessage = new MessageResponse();
-            errorMessage.setMsg("Error: Invalid employee data - " + e.getMessage());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorMessage);
+            return ResponseEntity.ok("Employee created successfully with ID: " + savedEmployee.getId());
+        } catch (DataIntegrityViolationException e) {
+            // Handle duplicate email exception
+            if (e.getMessage().contains("unique_email")) { // Adjust based on your DB exception message
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body("Error: Email '" + employee.getEmail() + "' is already in use.");
+            }
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body("Error: Duplicate entry detected. Please check the input data.");
         } catch (Exception e) {
-            // General catch block for unexpected errors
-            MessageResponse errorMessage = new MessageResponse();
-            errorMessage.setMsg("Error saving employee: " + e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorMessage);
+            // Handle generic exceptions
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("An unexpected error occurred: " + e.getMessage());
         }
     }
 
