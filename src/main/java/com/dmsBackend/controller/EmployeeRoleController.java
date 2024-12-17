@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/EmpRole")
+@RequestMapping("/EmpRole")
 public class EmployeeRoleController {
 
     @Autowired
