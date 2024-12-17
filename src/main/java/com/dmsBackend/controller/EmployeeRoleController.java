@@ -104,7 +104,7 @@ public class EmployeeRoleController {
     }
 
     @GetMapping("/branch/{branchId}")
-    public ResponseEntity<List<AllEmployeeRoleResponse>> getEmployeesByBranchId(@PathVariable Long branchId) {
+    public ResponseEntity<List<AllEmployeeRoleResponse>> getEmployeesByBranchId(@PathVariable Integer branchId) {
         try {
             List<AllEmployeeRoleResponse> branchEmployees =
                     employeeRoleService.getEmployeesByBranchId(branchId);

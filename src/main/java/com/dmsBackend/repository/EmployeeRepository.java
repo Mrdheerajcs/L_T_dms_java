@@ -78,5 +78,6 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
     Optional<Employee> findSingleByRole(@Param("role") RoleMaster role);
 
 
-    List<Employee> findByBranch_Id(Long branchId);
+    List<Employee> findByBranch_IdAndRoleNotNull(Integer branchId);
+
 }

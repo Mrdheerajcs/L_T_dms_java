@@ -32,5 +32,5 @@ public interface EmployeeRoleService {
 
     //List<AllEmployeeRoleResponse> getEmployeesByBranch(String branchName);
 
-    List<AllEmployeeRoleResponse> getEmployeesByBranchId(Long branchId);
+    List<AllEmployeeRoleResponse> getEmployeesByBranchId(Integer branchId);
 }

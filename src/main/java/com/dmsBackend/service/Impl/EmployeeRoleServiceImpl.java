@@ -181,7 +181,7 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
     @Override
     public List<AllEmployeeRoleResponse> getAllEmployeesWithRoles() {
         // Fetch all employees
-        List<Employee> employees = employeeRepository.findAll();
+        List<Employee> employees = employeeRepository.findAllByRoleIsNotNull();
 
         // Transform employees to AllEmployeeRoleResponse
         return employees.stream()
@@ -217,9 +217,9 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
     }
 
     @Override
-    public List<AllEmployeeRoleResponse> getEmployeesByBranchId(Long branchId) {
+    public List<AllEmployeeRoleResponse> getEmployeesByBranchId(Integer branchId) {
         // Fetch employees by branch ID directly from repository
-        List<Employee> employees = employeeRepository.findByBranch_Id(branchId);
+        List<Employee> employees = employeeRepository.findByBranch_IdAndRoleNotNull(branchId);
 
         return employees.stream()
                 .map(employee -> {
