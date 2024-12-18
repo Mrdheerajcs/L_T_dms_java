@@ -2,6 +2,7 @@ package com.dmsBackend.controller;
 
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.EmployeeRole;
+import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.response.*;
 import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.service.EmployeeRoleService;
@@ -19,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 @RestController
-@RequestMapping("/EmpRole")
+@RequestMapping("/api/EmpRole")
 public class EmployeeRoleController {
 
     @Autowired
@@ -104,16 +105,39 @@ public class EmployeeRoleController {
     }
 
     @GetMapping("/branch/{branchId}")
-    public ResponseEntity<List<AllEmployeeRoleResponse>> getEmployeesByBranchId(@PathVariable Integer branchId) {
+    public ResponseEntity<ApiResponse<List<AllEmployeeRoleResponse>>> getEmployeesByBranchId(@PathVariable Integer branchId) {
         try {
-            List<AllEmployeeRoleResponse> branchEmployees =
-                    employeeRoleService.getEmployeesByBranchId(branchId);
-            return ResponseEntity.ok(branchEmployees);
+            // Fetch the list of employees for the given branch ID
+            List<AllEmployeeRoleResponse> branchEmployees = employeeRoleService.getEmployeesByBranchId(branchId);
+
+            // Wrap the result in an ApiResponse
+            ApiResponse<List<AllEmployeeRoleResponse>> response = new ApiResponse<>();
+            response.setResponse(branchEmployees); // Use 'response' field to set data
+            response.setStatus(HttpStatus.OK.value());
+            response.setMessage("Employees retrieved successfully");
+
+            // Return the response with HTTP 200 OK
+            return ResponseEntity.ok(response);
+        } catch (ResourceNotFoundException e) {
+            // Handle the case where branch is not found
+            ApiResponse<List<AllEmployeeRoleResponse>> errorResponse = new ApiResponse<>();
+            errorResponse.setResponse(null);
+            errorResponse.setStatus(HttpStatus.NOT_FOUND.value());
+            errorResponse.setMessage("Branch with ID " + branchId + " not found");
+
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponse);
         } catch (Exception e) {
-            // Log the error (use a proper logging framework in real application)
+            // Log and handle any unexpected exceptions
             e.printStackTrace();
-            throw new RuntimeException("Failed to get Employees for Branch ID: " + branchId);
+            ApiResponse<List<AllEmployeeRoleResponse>> errorResponse = new ApiResponse<>();
+            errorResponse.setResponse(null);
+            errorResponse.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            errorResponse.setMessage("Failed to retrieve employees for Branch ID: " + branchId);
+
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
         }
     }
+
+
 
 }
