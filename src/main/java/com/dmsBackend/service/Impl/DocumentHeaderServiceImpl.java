@@ -16,6 +16,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -48,6 +51,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     private final DepartmentMasterRepository departmentMasterRepository;
     private final BranchMasterRepository branchMasterRepository;
 
+    @Autowired
+    private QRCodeGenerator qrCodeGenerator;
+
     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     @Autowired
     public DocumentHeaderServiceImpl(DocumentHeaderRepository documentHeaderRepository,
@@ -70,13 +76,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     // =============================================== Document Post, Put & Delete Operations =================================================== //
 
     //Save Document
-    @Override
     public DocumentHeader saveDocumentHeader(DocumentHeader documentHeader) {
+        // Check for existing document
         Optional<DocumentHeader> existingDocument = documentHeaderRepository.findByFileNo(documentHeader.getFileNo());
         if (existingDocument.isPresent()) {
             throw new ResourceConflictException("Document with fileNo " + documentHeader.getFileNo() + " already exists");
         }
 
+        // Validate and set CategoryMaster
         if (documentHeader.getCategoryMaster() != null && documentHeader.getCategoryMaster().getId() != null) {
             CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
@@ -85,14 +92,16 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             throw new IllegalArgumentException("CategoryMaster ID must not be null");
         }
 
+        // Validate and set YearMaster
         if (documentHeader.getYearMaster() != null && documentHeader.getYearMaster().getId() != null) {
             YearMaster yearMaster = yearMasterRepository.findById(documentHeader.getYearMaster().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + documentHeader.getYearMaster().getId()));
             documentHeader.setYearMaster(yearMaster);
         } else {
-            throw new IllegalArgumentException("CategoryMaster ID must not be null");
+            throw new IllegalArgumentException("YearMaster ID must not be null");
         }
 
+        // Set default values
         Timestamp now = new Timestamp(System.currentTimeMillis());
         documentHeader.setCreatedOn(now);
         documentHeader.setUpdatedOn(now);
@@ -102,7 +111,35 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         documentHeader.setApprovalStatusOn(null);
         documentHeader.setEmployeeBy(null);
 
-        return documentHeaderRepository.save(documentHeader);
+        // Save DocumentHeader temporarily to get the ID
+        DocumentHeader savedDocumentHeader = documentHeaderRepository.save(documentHeader);
+
+        try {
+            // Generate and set QR code path
+            String qrCodePath = qrCodeGenerator.generateQRCodeForDocument(savedDocumentHeader);
+            savedDocumentHeader.setQrPath(qrCodePath);
+        } catch (RuntimeException e) {
+            System.err.println("QR Code generation failed: " + e.getMessage());
+            savedDocumentHeader.setQrPath(null);
+        }
+
+        // Save the updated DocumentHeader with QR path
+        return documentHeaderRepository.save(savedDocumentHeader);
+    }
+
+
+    @Override
+    public Optional<DocumentHeader> getDocumentByQrPath(String qrPath) {
+        return documentHeaderRepository.findByQrPath(qrPath);
+    }
+
+    @Override
+    public byte[] downloadQrCode(String qrPath) throws Exception {
+        Path path = Paths.get(qrPath);
+        if (!Files.exists(path)) {
+            throw new Exception("QR Code file not found at path: " + qrPath);
+        }
+        return Files.readAllBytes(path);
     }
 
     //Update Document

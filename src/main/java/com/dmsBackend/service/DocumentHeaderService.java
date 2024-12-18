@@ -13,6 +13,7 @@ import java.io.OutputStream;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 public interface DocumentHeaderService {
 
@@ -27,6 +28,10 @@ public interface DocumentHeaderService {
     void deleteByIdDocumentHeader(Integer id);
 
     DocumentHeader updateApprovalStatus(Integer id, DocApprovalStatus status, String rejectionReason, Integer employeeId);
+
+    Optional<DocumentHeader> getDocumentByQrPath(String qrPath);
+
+    byte[] downloadQrCode(String qrPath) throws Exception;
 
     ApiResponse<MessageResponse> updateDocumentHeader(DocumentHeader documentHeader, List<String> filePaths);
 

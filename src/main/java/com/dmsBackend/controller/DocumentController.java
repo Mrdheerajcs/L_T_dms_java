@@ -40,10 +40,7 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -64,6 +61,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 //@CrossOrigin(origins = "https://happytyagi.github.io/DmsFrontend/")
+@CrossOrigin(origins = "http://localhost:3000")
 @RestController
 @RequestMapping("/api/documents")
 public class DocumentController {
@@ -95,13 +93,17 @@ public class DocumentController {
     @Value("${document.storage.path}")
     private String documentStoragePath;
 
+    @Value("${qr.codes.storage.path}")
+    private String qrCodesStoragePath;
+
+
     private static final Logger logger = LoggerFactory.getLogger(DocumentController.class);
 
     // ================== DocumentHeader Operations ================== //
 
     @PostMapping("/save")
     public ResponseEntity<?> saveDocumentWithFiles(
-            @RequestBody DocumentSaveRequest documentSaveRequest) { // Expect the full payload as a single object
+            @RequestBody DocumentSaveRequest documentSaveRequest) {
         try {
             // Extract DocumentHeader and file paths from the request
             DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
@@ -650,5 +652,68 @@ public class DocumentController {
                 .header("Exported-File-Name", fileName)
                 .build();
     }
+
+    //============================QR Codes=======================================
+    // View QR Code details
+
+
+//    @GetMapping("/documents/download/qr/{documentId}")
+//    public ResponseEntity<byte[]> downloadQRCode(@PathVariable Integer documentId) throws IOException {
+//        // Fetch DocumentHeader to get qrPath
+//        DocumentHeader documentHeader = documentHeaderRepository.findById(documentId)
+//                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentId));
+//
+//        String qrPath = documentHeader.getQrPath();
+//        if (qrPath == null || qrPath.isEmpty()) {
+//            throw new ResourceNotFoundException("QR Code not found for document with id " + documentId);
+//        }
+//
+//        // Construct the full path for the QR code
+//        File qrCodeFile = new File(qrCodesStoragePath + "/" + qrPath);
+//
+//        if (!qrCodeFile.exists()) {
+//            throw new ResourceNotFoundException("QR Code file not found at path: " + qrCodeFile.getAbsolutePath());
+//        }
+//
+//        // Read the file as bytes
+//        byte[] qrCodeBytes = Files.readAllBytes(qrCodeFile.toPath());
+//
+//        // Return the file as response
+//        return ResponseEntity.ok()
+//                .contentType(MediaType.IMAGE_PNG)  // Set the content type for image
+//                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + qrCodeFile.getName())
+//                .body(qrCodeBytes);
+//    }
+
+
+    @GetMapping("/documents/download/qr/{documentId}")
+    public ResponseEntity<byte[]> downloadQRCode(@PathVariable Integer documentId) throws IOException {
+        // Fetch the DocumentHeader from the database to get qrPath
+        DocumentHeader documentHeader = documentHeaderRepository.findById(documentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentId));
+
+        String qrPath = documentHeader.getQrPath();  // Get the relative path of the QR code image
+        if (qrPath == null || qrPath.isEmpty()) {
+            throw new ResourceNotFoundException("QR Code not found for document with id " + documentId);
+        }
+
+        // Directly use the qrPath to locate the file (qrPath already contains the full path in your case)
+        Path qrCodeFilePath = Paths.get(qrPath);  // Using the stored qrPath as the full file path
+
+        // Check if the QR code file exists
+        if (!Files.exists(qrCodeFilePath)) {
+            throw new ResourceNotFoundException("QR Code file not found at path: " + qrCodeFilePath.toString());
+        }
+
+        // Read the file as bytes
+        byte[] qrCodeBytes = Files.readAllBytes(qrCodeFilePath);
+
+        // Return the file as a response, setting it as a downloadable PNG image
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)  // Set content type to PNG image
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + qrCodeFilePath.getFileName())  // Set filename in the response header
+                .body(qrCodeBytes);
+    }
+
 
 }

@@ -80,4 +80,6 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
 
     List<Employee> findByBranch_IdAndRoleNotNull(Integer branchId);
 
+    Optional<Employee>findById(Integer empId);
+
 }

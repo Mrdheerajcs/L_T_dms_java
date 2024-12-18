@@ -70,4 +70,7 @@ public class DocumentHeader {
 
     @Column(name = "rejection_reason")
     private String rejectionReason;
+
+    @Column(name = "qr_path")
+    private String qrPath;
 }
