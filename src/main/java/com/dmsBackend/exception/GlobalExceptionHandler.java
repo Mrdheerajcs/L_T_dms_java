@@ -2,9 +2,11 @@ package com.dmsBackend.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
@@ -13,24 +15,51 @@ public class GlobalExceptionHandler {
 
     private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ErrorResponse> handleAccessDeniedException(AccessDeniedException ex) {
-        ErrorResponse errorResponse = new ErrorResponse("Access Denied", ex.getMessage());
-        logger.error("Access Denied: {}", ex.getMessage(), ex); // Log the exception
-        return new ResponseEntity<>(errorResponse, HttpStatus.FORBIDDEN);
-    }
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<String> handleDataIntegrityViolationException(DataIntegrityViolationException ex) {
+        logger.error("Data Integrity Violation", ex);
 
-    @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleResourceNotFoundException(ResourceNotFoundException ex) {
-        ErrorResponse errorResponse = new ErrorResponse(ex.getResourceName() + " not found", ex.getMessage());
-        logger.error("Resource Not Found: {}", ex.getMessage(), ex); // Log the exception
-        return new ResponseEntity<>(errorResponse, HttpStatus.NOT_FOUND);
+        String message = ex.getMostSpecificCause().getMessage();
+        logger.error("Root cause message: {}", message);
+
+        // Check for unique_email constraint violation
+        if (message.contains("UK_fopic1oh5oln2khj8eat6ino0") ||
+                message.contains("Duplicate entry") && message.contains("email")) {
+            return ResponseEntity
+                    .status(HttpStatus.CONFLICT) // Using 409 instead of 500
+                    .body("This email address is already registered. Please use a different email.");
+        }
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body("Duplicate entry detected. Please check your input.");
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleGlobalException(Exception ex) {
-        ErrorResponse errorResponse = new ErrorResponse("Internal Server Error", ex.getMessage());
-        logger.error("Internal Server Error: {}", ex.getMessage(), ex); // Log the exception and stack trace
-        return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
+    public ResponseEntity<String> handleAllExceptions(Exception ex) {
+        logger.error("Unexpected error", ex);
+
+        if (ex instanceof UnexpectedRollbackException) {
+            // Get the root cause
+            Throwable rootCause = ex;
+            while (rootCause.getCause() != null) {
+                rootCause = rootCause.getCause();
+            }
+
+            // Check if root cause is a data integrity violation
+            if (rootCause instanceof DataIntegrityViolationException) {
+                String message = rootCause.getMessage();
+                if (message.contains("UK_fopic1oh5oln2khj8eat6ino0") ||
+                        message.contains("Duplicate entry") && message.contains("email")) {
+                    return ResponseEntity
+                            .status(HttpStatus.CONFLICT)
+                            .body("This email address is already registered. Please use a different email.");
+                }
+            }
+        }
+
+        return ResponseEntity
+                .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body("This email address is already registered. Please use a different email.");
     }
 }

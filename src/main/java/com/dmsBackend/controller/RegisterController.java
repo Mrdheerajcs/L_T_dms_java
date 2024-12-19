@@ -120,6 +120,64 @@ public class RegisterController {
 
 
 
+//    @PostMapping("/create")
+//    @Transactional
+//    public ResponseEntity<?> createEmployee(@Valid @RequestBody Employee employee, BindingResult result) {
+//        try {
+//            // Validate input fields
+//            if (result.hasErrors()) {
+//                List<String> errors = result.getFieldErrors().stream()
+//                        .map(err -> err.getField() + ": " + err.getDefaultMessage())
+//                        .collect(Collectors.toList());
+//                return ResponseEntity.badRequest().body("Validation errors: " + errors);
+//            }
+//
+//            // Generate and encode password
+//            String generatedPassword = generatePassword(employee.getName(), employee.getMobile());
+//            employee.setPassword(generatedPassword);
+//
+//            // Get the current logged-in admin user
+//            Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+//            if (!(principal instanceof User)) {
+//                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+//                        .body("Unauthorized: No logged-in user found.");
+//            }
+//
+//            User currentUser = (User) principal;
+//            Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
+//
+//            if (currentEmployee == null) {
+//                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+//                        .body("Unauthorized: Current user is not authorized to create employees.");
+//            }
+//
+//            // Set creator and timestamps
+//            employee.setCreatedBy(currentEmployee);
+//
+//            employee.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+//
+//            // Save employee
+//            Employee savedEmployee = employeeService.create(employee);
+//
+//            // Send email with the generated password
+//            sendPasswordEmail(employee.getEmail(), generatedPassword);
+//
+//            return ResponseEntity.ok("Employee created successfully with ID: " + savedEmployee.getId());
+//        } catch (DataIntegrityViolationException e) {
+//            // Handle duplicate email exception
+//            if (e.getMessage().contains("unique_email")) { // Adjust based on your DB exception message
+//                return ResponseEntity.status(HttpStatus.CONFLICT)
+//                        .body("Error: Email '" + employee.getEmail() + "' is already in use.");
+//            }
+//            return ResponseEntity.status(HttpStatus.CONFLICT)
+//                    .body("Error: Duplicate entry detected. Please check the input data.");
+//        } catch (Exception e) {
+//            // Handle generic exceptions
+//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+//                    .body("An unexpected error occurred: " + e.getMessage());
+//        }
+//    }
+
     @PostMapping("/create")
     @Transactional
     public ResponseEntity<?> createEmployee(@Valid @RequestBody Employee employee, BindingResult result) {
@@ -129,7 +187,7 @@ public class RegisterController {
                 List<String> errors = result.getFieldErrors().stream()
                         .map(err -> err.getField() + ": " + err.getDefaultMessage())
                         .collect(Collectors.toList());
-                return ResponseEntity.badRequest().body("Validation errors: " + errors);
+                return ResponseEntity.badRequest().body(errors);
             }
 
             // Generate and encode password
@@ -140,7 +198,7 @@ public class RegisterController {
             Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
             if (!(principal instanceof User)) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                        .body("Unauthorized: No logged-in user found.");
+                        .body("You are not authorized to perform this action. Please log in.");
             }
 
             User currentUser = (User) principal;
@@ -148,12 +206,11 @@ public class RegisterController {
 
             if (currentEmployee == null) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body("Unauthorized: Current user is not authorized to create employees.");
+                        .body("You do not have permission to create employees.");
             }
 
             // Set creator and timestamps
             employee.setCreatedBy(currentEmployee);
-
             employee.setCreatedOn(new Timestamp(System.currentTimeMillis()));
 
             // Save employee
@@ -162,22 +219,28 @@ public class RegisterController {
             // Send email with the generated password
             sendPasswordEmail(employee.getEmail(), generatedPassword);
 
-            return ResponseEntity.ok("Employee created successfully with ID: " + savedEmployee.getId());
+            return ResponseEntity.ok("Employee created successfully.");
         } catch (DataIntegrityViolationException e) {
-            // Handle duplicate email exception
-            if (e.getMessage().contains("unique_email")) { // Adjust based on your DB exception message
+            // Handle specific constraint violations with clear messages
+            if (e.getMessage().contains("unique_email")) {
                 return ResponseEntity.status(HttpStatus.CONFLICT)
-                        .body("Error: Email '" + employee.getEmail() + "' is already in use.");
+                        .body("This email address is already registered. Please use a different email.");
+            }
+            if (e.getMessage().contains("unique_mobile")) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body("This mobile number is already in use. Please use a different mobile number.");
             }
             return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body("Error: Duplicate entry detected. Please check the input data.");
+                    .body("An entry with these details already exists. Please check and try again.");
         } catch (Exception e) {
-            // Handle generic exceptions
+            // Log the actual error for backend debugging
+            //logger.error("Employee creation error", e);
+
+            // Return a generic user-friendly message
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("An unexpected error occurred: " + e.getMessage());
+                    .body("We encountered an issue while processing your request. Please try again later.");
         }
     }
-
 
     private String generatePassword(String username, String mobile) {
         String usernamePrefix = username.length() >= 4 ? username.substring(0, 4).toUpperCase() : username.toUpperCase();
