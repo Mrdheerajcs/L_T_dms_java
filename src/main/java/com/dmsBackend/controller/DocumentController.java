@@ -93,9 +93,6 @@ public class DocumentController {
     @Value("${document.storage.path}")
     private String documentStoragePath;
 
-    @Value("${qr.codes.storage.path}")
-    private String qrCodesStoragePath;
-
 
     private static final Logger logger = LoggerFactory.getLogger(DocumentController.class);
 
