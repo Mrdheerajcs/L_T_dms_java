@@ -26,17 +26,18 @@ public class QRCodeGenerator {
     @Autowired
     private EmployeeRepository employeeRepository;
 
-    @Value("${qr.codes.storage.path}")
-    private String qrCodesStoragePath;
+    @Value("${document.storage.path}")
+    private String documentStoragePath;
 
     // Generate QR code and return the relative file path
     public String generateQRCode(Integer documentId, String title, String qrContent) throws WriterException, IOException {
-        // Ensure directory separator consistency using forward slash "/"
-        Path qrCodeDir = Paths.get(qrCodesStoragePath.replace("\\", "/"));
+        // Ensure the "QRCodesStorage" directory exists inside the "documentStoragePath"
+        Path qrCodeDir = Paths.get(documentStoragePath, "QRCodesStorage");
         if (!Files.exists(qrCodeDir)) {
             Files.createDirectories(qrCodeDir);
         }
 
+        // Sanitize title to avoid issues in file names
         String sanitizedTitle = title != null ? title.replaceAll("\\s+", "_") : "Untitled";
         String fileName = "Document_" + documentId + "_" + sanitizedTitle + "_" + System.currentTimeMillis() + ".png";
         Path qrCodePath = qrCodeDir.resolve(fileName);
@@ -47,10 +48,11 @@ public class QRCodeGenerator {
         // Set margin to a lower value (e.g., 1)
         BitMatrix bitMatrix = qrCodeWriter.encode(qrContent, BarcodeFormat.QR_CODE, 300, 300, Map.of(EncodeHintType.MARGIN, 1));
 
+        // Write the QR code to the file
         MatrixToImageWriter.writeToPath(bitMatrix, "PNG", qrCodePath);
 
-        // Return the relative path (not the full path) to save in the database
-        return qrCodePath.toString().replace(qrCodesStoragePath.replace("\\", "/") + "/", "");
+        // Return the full path to save in the database
+        return qrCodePath.toAbsolutePath().toString();
     }
 
     public String generateQRCodeForDocument(DocumentHeader documentHeader) {

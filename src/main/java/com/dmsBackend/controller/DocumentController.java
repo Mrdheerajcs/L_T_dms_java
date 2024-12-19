@@ -663,35 +663,6 @@ public class DocumentController {
     // View QR Code details
 
 
-//    @GetMapping("/documents/download/qr/{documentId}")
-//    public ResponseEntity<byte[]> downloadQRCode(@PathVariable Integer documentId) throws IOException {
-//        // Fetch DocumentHeader to get qrPath
-//        DocumentHeader documentHeader = documentHeaderRepository.findById(documentId)
-//                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentId));
-//
-//        String qrPath = documentHeader.getQrPath();
-//        if (qrPath == null || qrPath.isEmpty()) {
-//            throw new ResourceNotFoundException("QR Code not found for document with id " + documentId);
-//        }
-//
-//        // Construct the full path for the QR code
-//        File qrCodeFile = new File(qrCodesStoragePath + "/" + qrPath);
-//
-//        if (!qrCodeFile.exists()) {
-//            throw new ResourceNotFoundException("QR Code file not found at path: " + qrCodeFile.getAbsolutePath());
-//        }
-//
-//        // Read the file as bytes
-//        byte[] qrCodeBytes = Files.readAllBytes(qrCodeFile.toPath());
-//
-//        // Return the file as response
-//        return ResponseEntity.ok()
-//                .contentType(MediaType.IMAGE_PNG)  // Set the content type for image
-//                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + qrCodeFile.getName())
-//                .body(qrCodeBytes);
-//    }
-
-
     @GetMapping("/documents/download/qr/{documentId}")
     public ResponseEntity<byte[]> downloadQRCode(@PathVariable Integer documentId) throws IOException {
         // Fetch the DocumentHeader from the database to get qrPath

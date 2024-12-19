@@ -52,8 +52,9 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Autowired
     private EmployeeRoleRepository employeeRoleRepository;
-    @Value("${ProfileStoragePath}")
-    private String ProfileStoragePath;
+
+    @Value("${document.storage.path}")
+    private String documentStoragePath;
 
 
     @Override
@@ -581,12 +582,13 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Transactional
     public void saveProfileImage(Employee employee, MultipartFile file) {
         try {
-            // Ensure the upload directory exists
-            Files.createDirectories(Paths.get(ProfileStoragePath));
+            // Ensure the "ProfileStorage" directory exists inside the "documentStoragePath"
+            Path profileStoragePath = Paths.get(documentStoragePath, "ProfileStorage");
+            Files.createDirectories(profileStoragePath);
 
             // Construct the file name and full path
             String fileName = System.currentTimeMillis() + "_" + file.getOriginalFilename();
-            Path filePath = Paths.get(ProfileStoragePath, fileName);
+            Path filePath = profileStoragePath.resolve(fileName);
 
             // Save the file to the directory
             Files.write(filePath, file.getBytes());
@@ -610,6 +612,7 @@ public class EmployeeServiceImpl implements EmployeeService {
             throw new RuntimeException("Error saving profile image", e);
         }
     }
+
     @Override
     @Transactional
     public Employee updateProfile(Employee employee, Integer loggedInEmployeeId) {

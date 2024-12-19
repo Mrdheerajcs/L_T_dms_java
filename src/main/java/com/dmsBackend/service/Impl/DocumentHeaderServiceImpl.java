@@ -127,21 +127,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         return documentHeaderRepository.save(savedDocumentHeader);
     }
 
-
-    @Override
-    public Optional<DocumentHeader> getDocumentByQrPath(String qrPath) {
-        return documentHeaderRepository.findByQrPath(qrPath);
-    }
-
-    @Override
-    public byte[] downloadQrCode(String qrPath) throws Exception {
-        Path path = Paths.get(qrPath);
-        if (!Files.exists(path)) {
-            throw new Exception("QR Code file not found at path: " + qrPath);
-        }
-        return Files.readAllBytes(path);
-    }
-
     //Update Document
 //    @Override
 //    public DocumentHeader updateDocumentHeader(Integer id, DocumentHeader updatedDocument) {
