@@ -70,6 +70,9 @@ public class DocumentController {
     private DocumentHeaderService documentHeaderService;
 
     @Autowired
+    private QRCodeGenerator qrCodeGenerator;
+
+    @Autowired
     private DocumentDetailsService documentDetailsService;
 
     @Autowired
@@ -164,11 +167,16 @@ public class DocumentController {
     }
 
     // Find a document by ID
-    @GetMapping("/{id}")
+    @GetMapping("findBy/{id}")
     public ResponseEntity<DocumentHeader> getDocumentHeaderById(@PathVariable Integer id) {
-        DocumentHeader documentHeader = documentHeaderService.findDocumentHeaderById(id);
-        return new ResponseEntity<>(documentHeader, HttpStatus.OK);
+        try {
+            DocumentHeader documentHeader = documentHeaderService.findDocumentHeaderById(id);
+            return ResponseEntity.ok(documentHeader); // Return 200 OK with document data
+        } catch (ResourceNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null); // Return 404 if not found
+        }
     }
+
 
     // Find all documents
     @GetMapping
@@ -469,82 +477,6 @@ public class DocumentController {
         );
     }
 
-//    @PostMapping("/export")
-//    public void exportDocuments(@RequestBody DocFilterRequest request, HttpServletResponse response) throws IOException {
-//        try {
-//            documentHeaderService.exportDocuments(request, response);
-//        } catch (Exception e) {
-//            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Error exporting documents");
-//        }
-//    }
-
-//    @GetMapping("/generate")
-//    public ResponseEntity<?> generateFile(@RequestParam String docType) {
-//        try {
-//            Map<String, Object> response = documentHeaderService.generateFile(docType);
-//            return ResponseEntity.ok(response);
-//        } catch (IllegalArgumentException e) {
-//            return ResponseEntity.badRequest().body(e.getMessage());
-//        } catch (IOException e) {
-//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("File generation failed");
-//        }
-//    }
-
-
-
-//    @PostMapping("/export")
-//    public void exportDocuments(@RequestBody DocFilterRequest request, HttpServletResponse response) throws IOException {
-//        // Fetch the filtered documents based on the request
-//        List<DocumentResponse> filteredDocuments = documentHeaderService.getFilteredDocuments(
-//                request.getCategoryId(),
-//                request.getApprovalStatus(),
-//                request.getStartDate(),
-//                request.getEndDate(),
-//                request.getBranchId(),
-//                request.getDepartmentId()
-//        );
-//
-//        // Assuming you have methods in `DocumentResponse` to get the category and branch name
-//        String categoryName = filteredDocuments.isEmpty() ? "Sample Category" : filteredDocuments.get(0).getCategoryName();
-//        String branch = filteredDocuments.isEmpty() ? "Sample Branch" : filteredDocuments.get(0).getBranchName();
-//        String department = filteredDocuments.isEmpty() ? "Sample department" : filteredDocuments.get(0).getDepartmentName();
-//        String status = filteredDocuments.isEmpty()? "status" : filteredDocuments.get(0).getApprovalStatus().toString();
-//
-//        String fromDate = request.getStartDate().toString();  // Adjust formatting as needed
-//        String toDate = request.getEndDate().toString();  // Adjust formatting as needed
-//
-//        try (OutputStream outputStream = response.getOutputStream()) {
-//            // Handle PDF generation
-//            if ("PDF".equalsIgnoreCase(request.getDocType())) {
-//                response.setContentType("application/pdf");
-//                response.setHeader("Content-Disposition", "attachment; filename=documents.pdf");
-//                try {
-//                    // Pass status as enum
-//                    PDFGenerator.generate(outputStream, filteredDocuments, status, categoryName, department, branch, fromDate, toDate);
-//                } catch (Exception e) {
-//                    // Handle exception gracefully (log or rethrow)
-//                    throw new IOException("Error generating PDF", e);
-//                }
-//            }
-//            // Handle Excel generation
-//            else if ("EXCEL".equalsIgnoreCase(request.getDocType())) {
-//                response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-//                response.setHeader("Content-Disposition", "attachment; filename=documents.xlsx");
-//                try {
-//                    ExcelGenerator.generate(outputStream, filteredDocuments, categoryName, branch, fromDate, toDate);
-//                } catch (Exception e) {
-//                    // Handle exception gracefully (log or rethrow)
-//                    throw new IOException("Error generating Excel", e);
-//                }
-//            } else {
-//                throw new IllegalArgumentException("Invalid document type specified: " + request.getDocType());
-//            }
-//        }
-//    }
-
-
-
-
     //for user
     @GetMapping("/document/summary/by/{employeeId}")
     public ResponseEntity<Map<String, Object>> getDocumentSummaryByEmployee(@PathVariable Integer employeeId) {
@@ -689,5 +621,45 @@ public class DocumentController {
                 .body(qrCodeBytes);
     }
 
+
+    //read
+    @PostMapping("/read")
+    public ResponseEntity<Map<String, String>> readQRCode(@RequestParam("file") MultipartFile file) {
+        Path tempFile = null;
+
+        try {
+            // Validate the uploaded file
+            if (file.isEmpty()) {
+                throw new IllegalArgumentException("Uploaded file is empty.");
+            }
+
+            // Save the uploaded file temporarily
+            tempFile = Files.createTempFile("uploaded-qr", ".png");
+            Files.write(tempFile, file.getBytes());
+
+            // Read the QR code content
+            String qrContent = qrCodeGenerator.readQRCode(tempFile.toString());
+
+            // Prepare the response
+            Map<String, String> response = new HashMap<>();
+            response.put("qrContent", qrContent);
+
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
+        } finally {
+            // Clean up the temporary file
+            if (tempFile != null) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException e) {
+                    // Log the error instead of throwing it
+                    e.printStackTrace();
+                }
+            }
+        }
+    }
 
 }
