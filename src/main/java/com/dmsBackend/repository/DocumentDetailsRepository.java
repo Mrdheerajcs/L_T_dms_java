@@ -9,12 +9,13 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails, Integer> {
 
     List<DocumentDetails> findByDocumentHeader(DocumentHeader documentHeader);
-    List<DocumentDetails> findByDocumentHeaderId(Long documentHeaderId);
+    List<DocumentDetails> findByDocumentHeaderId(Integer documentHeaderId);
 
     void deleteByDocumentHeader(DocumentHeader documentHeader);
 
@@ -22,4 +23,6 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     @Modifying
     @Query("DELETE FROM DocumentDetails d WHERE d.documentHeader = :headerId")
     void deleteByHeaderId(@Param("headerId") Integer headerId);
+
+    Optional<DocumentDetails> findByDocNameAndDocumentHeader(String docName, DocumentHeader documentHeader);
 }

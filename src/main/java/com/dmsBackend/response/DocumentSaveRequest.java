@@ -6,7 +6,7 @@ import java.util.List;
 
 public class DocumentSaveRequest {
     private DocumentHeader documentHeader;
-    private List<String> filePaths;
+    private List<FilePathVersion> filePaths;
 
     // Getters and setters
     public DocumentHeader getDocumentHeader() {
@@ -17,11 +17,32 @@ public class DocumentSaveRequest {
         this.documentHeader = documentHeader;
     }
 
-    public List<String> getFilePaths() {
+    public List<FilePathVersion> getFilePaths() {
         return filePaths;
     }
 
-    public void setFilePaths(List<String> filePaths) {
+    public void setFilePaths(List<FilePathVersion> filePaths) {
         this.filePaths = filePaths;
+    }
+
+    public static class FilePathVersion {
+        private String path;
+        private String version;
+
+        public String getPath() {
+            return path;
+        }
+
+        public void setPath(String path) {
+            this.path = path;
+        }
+
+        public String getVersion() {
+            return version;
+        }
+
+        public void setVersion(String version) {
+            this.version = version;
+        }
     }
 }

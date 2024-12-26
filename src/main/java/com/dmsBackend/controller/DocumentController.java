@@ -6,6 +6,7 @@ import java.io.File;
 
 import com.dmsBackend.repository.BranchMasterRepository;
 import com.dmsBackend.repository.DepartmentMasterRepository;
+import com.dmsBackend.utils.ResponseUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.FileNotFoundException;
@@ -102,60 +103,25 @@ public class DocumentController {
     // ================== DocumentHeader Operations ================== //
 
 
-
-
-
-
-
     @PostMapping("/save")
-    public ResponseEntity<?> saveDocumentWithFiles(
-            @RequestBody DocumentSaveRequest documentSaveRequest) {
-        try {
-            // Extract DocumentHeader and file paths from the request
-            DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
-            List<String> filePaths = documentSaveRequest.getFilePaths();
-
-            // Save DocumentHeader
-            DocumentHeader savedDocumentHeader = documentHeaderService.saveDocumentHeader(documentHeader);
-
-            // Save file details associated with the saved document header
-            documentDetailsService.saveFileDetails(savedDocumentHeader, filePaths);
-
-            return ResponseEntity.ok("Document and files saved successfully");
-
-        } catch (ResourceConflictException e) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
-        } catch (ResourceNotFoundException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error saving document and files");
-        }
+    public ResponseEntity<ApiResponse<Map<String, Object>>> saveDocumentWithFiles(@RequestBody DocumentSaveRequest documentSaveRequest) {
+        ApiResponse<Map<String, Object>> response = documentHeaderService.saveDocumentWithFiles(documentSaveRequest);
+        return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
+    @PutMapping("/update")
+    public ResponseEntity<ApiResponse<MessageResponse>> updateDocumentWithFiles(
+            @RequestBody DocumentSaveRequest documentSaveRequest,
+            @RequestParam(required = false) String version) {
 
+        DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
+        List<DocumentSaveRequest.FilePathVersion> filePaths = documentSaveRequest.getFilePaths();
 
-    @PostMapping("/update")
-    @Transactional
-    public ResponseEntity<ApiResponse<MessageResponse>> updateDocument(@RequestBody DocumentSaveRequest documentSaveRequest) {
-        // Extract DocumentHeader and file paths from the request
-        DocumentHeader requestDocumentHeader = documentSaveRequest.getDocumentHeader();
-        List<String> filePaths = documentSaveRequest.getFilePaths();
+        ApiResponse<MessageResponse> response = documentHeaderService.updateDocumentWithFiles(documentHeader, filePaths, version);
 
-        // Fetch the existing DocumentHeader from the database
-        DocumentHeader existingDocumentHeader = documentHeaderRepository.findById(requestDocumentHeader.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + requestDocumentHeader.getId()));
-
-        // Update file details
-
-
-        // Update other details of DocumentHeader
-        ApiResponse<MessageResponse> updatedDocumentHeader = documentHeaderService.updateDocumentHeader(requestDocumentHeader, filePaths);
-
-        // Return the updated response with status OK
-        return new ResponseEntity<>(updatedDocumentHeader, HttpStatus.OK);
+        return new ResponseEntity<>(response, HttpStatus.OK);
     }
+
 
 
     //get all enum
@@ -292,8 +258,8 @@ public class DocumentController {
 
 
     @GetMapping("/byDocumentHeader/{id}")
-    public ResponseEntity<List<DocumentDetails>> getDocumentsByHeader(@PathVariable Long id) {
-        List<DocumentDetails> documents = documentDetailsService.findDocumentsByHeaderId(id);
+    public ResponseEntity<List<DocumentDetailsResponse>> getDocumentsByHeader(@PathVariable Integer id) {
+        List<DocumentDetailsResponse> documents = documentDetailsService.findDocumentsByHeaderId(id);
         return ResponseEntity.ok(documents);
     }
 
@@ -340,11 +306,8 @@ public class DocumentController {
             @PathVariable String fileName) {
 
         try {
-            // Decode category and fileName to handle special characters
             category = URLDecoder.decode(category, StandardCharsets.UTF_8.name());
             fileName = URLDecoder.decode(fileName, StandardCharsets.UTF_8.name());
-
-            // Construct the full file path
             String filePath = String.format("%s/%s/%s/%s/%s/%s/%s",
                     documentStoragePath,
                     branch,
@@ -357,7 +320,6 @@ public class DocumentController {
 
             System.out.println("Requested File Path: " + filePath);
 
-            // Check if the file exists and is readable
             if (!Files.exists(path)) {
                 System.err.println("File does not exist: " + filePath);
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
@@ -366,23 +328,17 @@ public class DocumentController {
                 System.err.println("File is not readable: " + filePath);
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(null);
             }
-
-            // Create a Resource for the file
             Resource resource = new UrlResource(path.toUri());
             if (!resource.exists() || !resource.isReadable()) {
                 System.err.println("Resource is not accessible: " + path.toUri());
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
             }
-
-            // Detect MIME type
             String mimeType = Files.probeContentType(path);
             if (mimeType == null) {
                 mimeType = "application/octet-stream";
             }
 
             System.out.println("MIME Type: " + mimeType);
-
-            // Return the file as a response
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(mimeType))
                     .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
@@ -400,34 +356,24 @@ public class DocumentController {
         }
     }
 
-
-
-    // You can add more endpoints for retrieving DocumentDetails if needed
-
     @GetMapping("/pendingByBranch/{branchId}/{departmentId}")
     public ResponseEntity<List<DocumentHeader>> getPendingDocumentsByBranch(
             @PathVariable Integer branchId,
-            @PathVariable(required = false) Integer departmentId,  // Allow departmentId to be optional
+            @PathVariable(required = false) Integer departmentId,
             @AuthenticationPrincipal UserDetails userDetails) {
-        List<DocumentHeader> pendingDocuments = new ArrayList<>(); // Default to empty list
+        List<DocumentHeader> pendingDocuments = new ArrayList<>();
 
-        // Check if the user has the 'admin' role
         if (userDetails.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("ADMIN"))) {
-            // Admin can view all pending documents for all branches
             pendingDocuments = documentHeaderService.getAllPendingDocuments();
         } else if (userDetails.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("BRANCH ADMIN"))) {
-            // Branch admins can view all pending documents for their branch
             pendingDocuments = documentHeaderService.getPendingDocumentsByBranch(branchId);
         } else if (userDetails.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("DEPARTMENT ADMIN"))) {
-            // Department admins can only view pending documents for their department within their branch
             if (departmentId != null) {
                 pendingDocuments = documentHeaderService.getPendingDocumentsByDepartment(departmentId);
             } else {
-                // Handle case where departmentId is null, depending on your use case
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Collections.emptyList());
             }
         } else {
-            // Other users are unauthorized to view pending documents
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Collections.emptyList());
         }
 
@@ -457,7 +403,6 @@ public class DocumentController {
 
     @GetMapping("/approvedByBranch/{employeeId}")
     public ResponseEntity<List<DocumentHeader>> getApprovedDocumentsByBranchAdmin(@PathVariable Integer employeeId) {
-        // Call the service method to fetch the approved documents for this employee
         List<DocumentHeader> approvedDocuments = documentHeaderService.findApprovedDocumentsByBranchAdmin(employeeId);
         return ResponseEntity.ok(approvedDocuments);
     }
@@ -510,11 +455,9 @@ public class DocumentController {
 
     @PostMapping("/export")
     public ResponseEntity<Void> exportDocuments(@RequestBody DocFilterRequest filterRequest, HttpServletResponse response) throws Exception {
-        // Determine content type and file extension based on request
         String contentType = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "application/pdf" : "application/vnd.ms-excel";
         String fileExtension = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "pdf" : "xlsx";
 
-        // Dynamically determine the file name
         String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
         String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
         String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
@@ -528,21 +471,10 @@ public class DocumentController {
             fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
         }
 
-        // Set response headers
         response.setContentType(contentType);
         response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
         response.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
-
-
-        //        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
-
-
-
-
-        // Delegate export logic to the service
         documentHeaderService.exportDocuments(response.getOutputStream(), filterRequest);
-
-        // Return the file name in a custom header
         return ResponseEntity.ok()
                 .header("Exported-File-Name", fileName)
                 .build();
@@ -554,7 +486,6 @@ public class DocumentController {
         String contentType = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "application/pdf" : "application/vnd.ms-excel";
         String fileExtension = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "pdf" : "xlsx";
 
-        // Dynamically determine the file name
         String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
         String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
         String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
@@ -568,21 +499,12 @@ public class DocumentController {
             fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
         }
 
-        // Set response headers
         response.setContentType(contentType);
         response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
         response.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
 
-
-        //        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
-
-
-
-
-        // Delegate export logic to the service
         documentHeaderService.exportDocumentsById(response.getOutputStream(), filterRequest);
 
-        // Return the file name in a custom header
         return ResponseEntity.ok()
                 .header("Exported-File-Name", fileName)
                 .build();
@@ -594,30 +516,26 @@ public class DocumentController {
 
     @GetMapping("/documents/download/qr/{documentId}")
     public ResponseEntity<byte[]> downloadQRCode(@PathVariable Integer documentId) throws IOException {
-        // Fetch the DocumentHeader from the database to get qrPath
+
         DocumentHeader documentHeader = documentHeaderRepository.findById(documentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentId));
 
-        String qrPath = documentHeader.getQrPath();  // Get the relative path of the QR code image
+        String qrPath = documentHeader.getQrPath();
         if (qrPath == null || qrPath.isEmpty()) {
             throw new ResourceNotFoundException("QR Code not found for document with id " + documentId);
         }
 
-        // Directly use the qrPath to locate the file (qrPath already contains the full path in your case)
-        Path qrCodeFilePath = Paths.get(qrPath);  // Using the stored qrPath as the full file path
+        Path qrCodeFilePath = Paths.get(documentStoragePath, qrPath);
 
-        // Check if the QR code file exists
         if (!Files.exists(qrCodeFilePath)) {
             throw new ResourceNotFoundException("QR Code file not found at path: " + qrCodeFilePath.toString());
         }
 
-        // Read the file as bytes
         byte[] qrCodeBytes = Files.readAllBytes(qrCodeFilePath);
 
-        // Return the file as a response, setting it as a downloadable PNG image
         return ResponseEntity.ok()
-                .contentType(MediaType.IMAGE_PNG)  // Set content type to PNG image
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + qrCodeFilePath.getFileName())  // Set filename in the response header
+                .contentType(MediaType.IMAGE_PNG)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + qrCodeFilePath.getFileName()) // Set filename in the response header
                 .body(qrCodeBytes);
     }
 
@@ -628,19 +546,15 @@ public class DocumentController {
         Path tempFile = null;
 
         try {
-            // Validate the uploaded file
             if (file.isEmpty()) {
                 throw new IllegalArgumentException("Uploaded file is empty.");
             }
 
-            // Save the uploaded file temporarily
             tempFile = Files.createTempFile("uploaded-qr", ".png");
             Files.write(tempFile, file.getBytes());
 
-            // Read the QR code content
             String qrContent = qrCodeGenerator.readQRCode(tempFile.toString());
 
-            // Prepare the response
             Map<String, String> response = new HashMap<>();
             response.put("qrContent", qrContent);
 
@@ -650,12 +564,10 @@ public class DocumentController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
         } finally {
-            // Clean up the temporary file
             if (tempFile != null) {
                 try {
                     Files.deleteIfExists(tempFile);
                 } catch (IOException e) {
-                    // Log the error instead of throwing it
                     e.printStackTrace();
                 }
             }

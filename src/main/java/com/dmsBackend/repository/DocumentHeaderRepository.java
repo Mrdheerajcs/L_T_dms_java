@@ -8,6 +8,7 @@ import com.dmsBackend.response.DocumentResponse;
 import io.micrometer.common.lang.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
+@EnableJpaRepositories
 public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, Integer> {
 
     // Find document by file number
@@ -110,11 +112,11 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
      * @param department     The department ID to search for.
      * @return A list of DocumentHeader entities matching the criteria.
      */
-    @Query("SELECT d FROM DocumentHeader d " +
+    @Query("SELECT d FROM DocumentHeader d JOIN d.documentDetails dd " +
             "WHERE (:fileNo IS NULL OR LOWER(d.fileNo) LIKE LOWER(CONCAT('%', :fileNo, '%'))) " +
             "AND (:title IS NULL OR LOWER(d.title) LIKE LOWER(CONCAT('%', :title, '%'))) " +
             "AND (:subject IS NULL OR LOWER(d.subject) LIKE LOWER(CONCAT('%', :subject, '%'))) " +
-            "AND (:version IS NULL OR LOWER(d.version) LIKE LOWER(CONCAT('%', :version, '%'))) " +
+            "AND (:version IS NULL OR LOWER(dd.version) LIKE LOWER(CONCAT('%', :version, '%'))) " +
             "AND (:categoryMaster IS NULL OR d.categoryMaster.id = :categoryMaster) " +
             "AND (:branch IS NULL OR d.employee.branch.id = :branch) " +
             "AND (:department IS NULL OR d.employee.department.id = :department) " +
@@ -138,14 +140,15 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 //for download report
 @Query("""
        SELECT new com.dmsBackend.response.DocumentResponse(
-           dh.title, dh.fileNo, dh.subject, dh.version,
+           dh.title, dh.fileNo, dh.subject, dd.version,
            dh.categoryMaster.name, e.branch.name, e.department.name,
            dh.createdOn, dh.approvalStatus, SIZE(dh.documentDetails))
        FROM DocumentHeader dh
+       JOIN dh.documentDetails dd
        JOIN dh.employee e
        WHERE dh.categoryMaster.id = :categoryId
          AND dh.approvalStatus = :approvalStatus
-         AND (dh.createdOn BETWEEN :startDate AND :endDate)
+         AND dh.createdOn BETWEEN :startDate AND :endDate
          AND e.branch.id = :branchId
          AND e.department.id = :departmentId
        """)
@@ -159,12 +162,14 @@ List<DocumentResponse> findFilteredDocuments(
 );
 
 
+
     @Query("""
    SELECT new com.dmsBackend.response.DocumentResponse(
-       dh.title, dh.fileNo, dh.subject, dh.version,
+       dh.title, dh.fileNo, dh.subject, dd.version,
        dh.categoryMaster.name, e.branch.name, e.department.name,
        dh.createdOn, dh.approvalStatus, SIZE(dh.documentDetails))
    FROM DocumentHeader dh
+   JOIN dh.documentDetails dd
    JOIN dh.employee e
    WHERE dh.categoryMaster.id = :categoryId
      AND dh.approvalStatus = :approvalStatus

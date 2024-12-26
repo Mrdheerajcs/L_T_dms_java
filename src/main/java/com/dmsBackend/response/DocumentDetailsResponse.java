@@ -1,0 +1,24 @@
+package com.dmsBackend.response;
+
+import jakarta.persistence.Column;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.sql.Timestamp;
+
+@Getter
+@Setter
+public class DocumentDetailsResponse {
+
+    private Integer id;
+
+    private String docName;
+
+    private String path;
+
+    private String version;
+
+    private Timestamp createdOn;
+
+    private Timestamp updatedOn;
+}

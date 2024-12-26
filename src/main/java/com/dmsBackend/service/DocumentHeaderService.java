@@ -2,11 +2,9 @@ package com.dmsBackend.service;
 
 import com.dmsBackend.entity.DocumentHeader;
 import com.dmsBackend.entity.DocApprovalStatus;
-import com.dmsBackend.response.ApiResponse;
-import com.dmsBackend.response.DocFilterRequest;
-import com.dmsBackend.response.DocumentResponse;
-import com.dmsBackend.response.MessageResponse;
+import com.dmsBackend.response.*;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.transaction.Transactional;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -29,7 +27,15 @@ public interface DocumentHeaderService {
 
     DocumentHeader updateApprovalStatus(Integer id, DocApprovalStatus status, String rejectionReason, Integer employeeId);
 
-    ApiResponse<MessageResponse> updateDocumentHeader(DocumentHeader documentHeader, List<String> filePaths);
+    ApiResponse<Map<String, Object>> saveDocumentWithFiles(DocumentSaveRequest documentSaveRequest);
+
+    //update documents
+
+    @Transactional
+    ApiResponse<MessageResponse> updateDocumentWithFiles(
+            DocumentHeader documentHeader,
+            List<DocumentSaveRequest.FilePathVersion> filePaths,
+            String version);
 
     DocumentHeader updateActiveStatus(Integer id, boolean isActive);
 
@@ -127,18 +133,6 @@ public interface DocumentHeaderService {
     Map<String, Object> getMonthlyApprovalSummary(String queryType, Integer departmentOrBranchId);
 
     Map<String, Object> getTotalMonthlySummary();
-
-//    void exportToPDF(
-//            OutputStream outputStream,
-//            List<DocumentResponse> documents,
-//            String status,
-//            String categoryName,
-//            String department,
-//            String branch,
-//            String fromDate,
-//            String toDate) throws Exception;
-
-//    void exportToExcel(OutputStream outputStream, List<DocumentResponse> documents) throws Exception;
 
     void exportDocuments(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception;
 

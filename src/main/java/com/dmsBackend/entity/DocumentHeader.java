@@ -29,9 +29,6 @@ public class DocumentHeader {
     @Column(nullable = false)
     private String subject;
 
-    @Column(nullable = false)
-    private String version;
-
     @ManyToOne
     @JoinColumn(name = "category_id", referencedColumnName = "id")
     private CategoryMaster categoryMaster;

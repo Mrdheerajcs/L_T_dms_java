@@ -4,6 +4,8 @@ import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.CategoryMasterRepository;
 import com.dmsBackend.repository.DocumentDetailsRepository;
 import com.dmsBackend.repository.DocumentHeaderRepository;
+import com.dmsBackend.response.DocumentDetailsResponse;
+import com.dmsBackend.response.DocumentSaveRequest;
 import com.dmsBackend.service.DocumentDetailsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,9 +18,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.*;
 import java.sql.Timestamp;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import java.time.Instant;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class DocumentDetailsServiceImpl implements DocumentDetailsService {
@@ -50,7 +52,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         year = year.replace(" ", "_");
         version = version.replace(" ", "_");
 
-        String baseDir = String.format("%s/%s/%s/%s/%s/%s", documentStoragePath, branch, department, year, category, version);
+        String relativeDir = String.format("%s/%s/%s/%s/%s", branch, department, year, category, version);
+        String baseDir = documentStoragePath + "/" + relativeDir;
 
         File directory = new File(baseDir);
         if (!directory.exists() && !directory.mkdirs()) {
@@ -84,7 +87,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
                     // Save the file
                     file.transferTo(serverFile);
-                    filePaths.add(filePath);
+
+                    // Add relative path to the list
+                    filePaths.add(relativeDir + "/" + sanitizedFileName);
                 } catch (IOException e) {
                     logger.error("Failed to upload file: {}", file.getOriginalFilename(), e);
                     throw new RuntimeException("Failed to upload file: " + file.getOriginalFilename(), e);
@@ -96,103 +101,197 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     }
 
     @Override
-    public void saveFileDetails(DocumentHeader documentHeader, List<String> filePaths) {
-        for (String filePath : filePaths) {
+    public void saveFileDetails(DocumentHeader documentHeader, List<DocumentSaveRequest.FilePathVersion> filePaths) {
+        for (DocumentSaveRequest.FilePathVersion filePathVersion : filePaths) {
             DocumentDetails documentDetails = new DocumentDetails();
 
-            // Extract the document name using forward slash
-            String documentName = filePath.substring(filePath.lastIndexOf('/') + 1);
-            documentDetails.setDocName(documentName); // Set the extracted document name
-            documentDetails.setPath(filePath); // Set the file path
-            documentDetails.setDocumentHeader(documentHeader); // Associate the document header
+            // Extract file name and set details
+            String documentName = filePathVersion.getPath().substring(filePathVersion.getPath().lastIndexOf('/') + 1);
+            documentDetails.setDocName(documentName);
+            documentDetails.setPath(filePathVersion.getPath()); // Save the relative path
+            documentDetails.setVersion(filePathVersion.getVersion());
+            documentDetails.setDocumentHeader(documentHeader);
 
-            // Set timestamps for created and updated on
+            // Set timestamps
             Timestamp currentTimestamp = new Timestamp(System.currentTimeMillis());
             documentDetails.setCreatedOn(currentTimestamp);
             documentDetails.setUpdatedOn(currentTimestamp);
 
-            // Save each file's details into the database
             documentDetailsRepository.save(documentDetails);
         }
     }
-
-
     @Transactional
     @Override
-    public List<DocumentDetails> updateFileDetails( CategoryMaster cat, YearMaster year, DocumentHeader documentHeader, List<String> filePaths) {
-        // First, delete the existing file details for the document header
-        List<DocumentDetails> oldDocList=documentDetailsRepository.findByDocumentHeaderId(Long.valueOf(documentHeader.getId()));
-        List<DocumentDetails> newDocList=documentDetailsRepository.findByDocumentHeaderId(Long.valueOf(documentHeader.getId()));
-        documentDetailsRepository.deleteByDocumentHeader(documentHeader);
+    public List<DocumentDetails> updateFileDetails(
+            CategoryMaster categoryMaster,
+            YearMaster yearMaster,
+            DocumentHeader documentHeader,
+            List<DocumentSaveRequest.FilePathVersion> filePaths,
+            String version,
+            boolean updatePaths) {
 
-        String branch = documentHeader.getEmployee().getBranch().getName();
-        String department = documentHeader.getEmployee().getDepartment().getName();
-
-        System.out.println("branch "+branch+"  dep "+department);
-        // Then, save the new file details
-        if (filePaths != null && !filePaths.isEmpty()) {
-            for (String filePath : filePaths) {
-                String fileName=filePath.substring(filePath.lastIndexOf('/') + 1);
-                DocumentDetails documentDetails = new DocumentDetails();
-                Path source = Paths.get(filePath); // Source file path
-
-
-
-//                String year = String.valueOf(LocalDate.now().getYear());
-//                String month = String.format("%02d", LocalDate.now().getMonthValue());
-                // Construct base directory using injected property
-//                String baseDir = String.format("%s/%s/%s/%s/%s/%s/%s", documentStoragePath, branch, department, year.getName(), cat.getName(), documentHeader.getVersion());
-
-                String baseDir = documentStoragePath + "/" + branch + "/" + department + "/" + year.getName() + "/" + cat.getName() + "/" + documentHeader.getVersion();
-                System.out.println("Constructed baseDir: " + baseDir);
-
-
-                Path target = Paths.get(baseDir+"/"+fileName); // Destination file path
-                try {
-                    Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-                    System.out.println("File moved successfully.");
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-                // Extract the document name from the file path
-
-                documentDetails.setDocName(fileName); // Set the extracted document name
-                documentDetails.setPath(baseDir+"/"+fileName); // Set the file path
-                documentDetails.setDocumentHeader(documentHeader); // Associate the document header
-
-                // Set timestamps for created and updated on
-                Timestamp currentTimestamp = new Timestamp(System.currentTimeMillis());
-                documentDetails.setCreatedOn(currentTimestamp);
-                documentDetails.setUpdatedOn(currentTimestamp);
-                newDocList.add(documentDetails);
-                // Save each file's details into the database
-                documentDetailsRepository.save(documentDetails);
-            }
+        if (filePaths == null || filePaths.isEmpty()) {
+            throw new IllegalArgumentException("File paths must not be empty.");
         }
-        if(cat.getId()!=documentHeader.getCategoryMaster().getId()){
-            for(DocumentDetails file:oldDocList){
-                Path filePath = Paths.get(file.getPath()); // Replace with your file path
-                try {
-                    File oldfile = new File(file.getPath()); // Replace with your file path
 
-                    if (oldfile.exists()) {
-                        Files.delete(filePath); // Deletes the file
-                    }
-                } catch (NoSuchFileException e) {
-                    System.out.println("File not found: " + filePath);
-                } catch (DirectoryNotEmptyException e) {
-                    System.out.println("Directory is not empty: " + filePath);
+        List<DocumentDetails> oldFiles = documentDetailsRepository.findByDocumentHeaderId(documentHeader.getId());
+        Map<String, DocumentSaveRequest.FilePathVersion> newFilesMap = filePaths.stream()
+                .collect(Collectors.toMap(f -> Paths.get(f.getPath()).getFileName().toString(), f -> f));
+
+        List<DocumentDetails> updatedFiles = new ArrayList<>();
+
+        // Replace spaces with underscores in branch and department names
+        String branch = documentHeader.getEmployee().getBranch().getName().replaceAll("\\s+", "_");
+        String department = documentHeader.getEmployee().getDepartment().getName().replaceAll("\\s+", "_");
+
+        // Check if category or year has changed
+        String newRelativeBaseDir = String.format("%s/%s/%s/%s",
+                branch,
+                department,
+                yearMaster.getName(),
+                categoryMaster.getName().replaceAll("\\s+", "_"));
+        boolean hasCategoryOrYearChanged = oldFiles.stream()
+                .anyMatch(file -> !file.getPath().contains(String.format("%s/%s", yearMaster.getName(), categoryMaster.getName().replaceAll("\\s+", "_"))));
+
+        if (hasCategoryOrYearChanged) {
+            // Move all files to the new directory
+            for (DocumentDetails oldFile : oldFiles) {
+                String fileName = Paths.get(oldFile.getPath()).getFileName().toString();
+                String newRelativePath = generateNewPath(branch, department, yearMaster, categoryMaster, oldFile.getVersion(), fileName);
+
+                Path oldPath = Paths.get(documentStoragePath, oldFile.getPath());
+                Path newPath = Paths.get(documentStoragePath, newRelativePath);
+
+                try {
+                    Files.createDirectories(newPath.getParent());
+                    Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
+                    System.out.println("Moved file from " + oldPath + " to " + newPath);
                 } catch (IOException e) {
-                    System.out.println("An error occurred while deleting the file: " + e.getMessage());
+                    throw new RuntimeException("Failed to move file from " + oldPath + " to " + newPath, e);
                 }
+
+                oldFile.setPath(newRelativePath);
+                oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+                documentDetailsRepository.save(oldFile);
             }
         }
 
-        return newDocList;
+
+        for (DocumentDetails oldFile : oldFiles) {
+            String fileName = Paths.get(oldFile.getPath()).getFileName().toString();
+            if (!newFilesMap.containsKey(fileName)) {
+                documentDetailsRepository.delete(oldFile);
+            } else {
+                DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(fileName);
+
+                if (newFile.getVersion() == null || newFile.getVersion().isEmpty()) {
+                    throw new IllegalArgumentException("Version cannot be null or empty for file: " + fileName);
+                }
+
+                boolean versionChanged = !oldFile.getVersion().equals(newFile.getVersion());
+                if (versionChanged && !hasCategoryOrYearChanged) {
+                    String newRelativeDir = String.format("%s/%s/%s/%s/%s",
+                            branch,
+                            department,
+                            yearMaster.getName(),
+                            categoryMaster.getName().replaceAll("\\s+", "_"),
+                            newFile.getVersion());
+                    Path oldPath = Paths.get(documentStoragePath, oldFile.getPath());
+                    Path newPath = Paths.get(documentStoragePath, newRelativeDir, fileName);
+
+                    try {
+                        Files.createDirectories(newPath.getParent());
+                        Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
+                        System.out.println("Moved file from " + oldPath + " to " + newPath);
+                    } catch (IOException e) {
+                        throw new RuntimeException("Failed to move file from " + oldPath + " to " + newPath, e);
+                    }
+
+                    oldFile.setPath(newRelativeDir + "/" + fileName);
+                    oldFile.setVersion(newFile.getVersion());
+                    oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+                }
+
+                documentDetailsRepository.save(oldFile);
+                updatedFiles.add(oldFile);
+            }
+        }
+
+        for (DocumentSaveRequest.FilePathVersion newFile : filePaths) {
+            String fileName = Paths.get(newFile.getPath()).getFileName().toString();
+            if (updatedFiles.stream().anyMatch(f -> f.getDocName().equals(fileName))) continue;
+
+            if (newFile.getVersion() == null || newFile.getVersion().isEmpty()) {
+                throw new IllegalArgumentException("Version cannot be null or empty for file: " + fileName);
+            }
+
+            String newRelativeDir = String.format("%s/%s/%s/%s/%s",
+                    branch,
+                    department,
+                    yearMaster.getName(),
+                    categoryMaster.getName().replaceAll("\\s+", "_"),
+                    newFile.getVersion());
+            Path source = Paths.get(newFile.getPath());
+            Path target = Paths.get(documentStoragePath, newRelativeDir, fileName);
+
+            try {
+                Files.createDirectories(target.getParent());
+                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                throw new RuntimeException("Failed to move file from " + source + " to " + target, e);
+            }
+
+            DocumentDetails documentDetails = new DocumentDetails();
+            documentDetails.setDocName(fileName);
+            documentDetails.setPath(newRelativeDir + "/" + fileName);
+            documentDetails.setVersion(newFile.getVersion());
+            documentDetails.setDocumentHeader(documentHeader);
+            documentDetails.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+
+            documentDetailsRepository.save(documentDetails);
+            updatedFiles.add(documentDetails);
+        }
+
+        return updatedFiles;
     }
+
+    private String generateNewPath(String branch, String department, YearMaster yearMaster, CategoryMaster categoryMaster, String version, String fileName) {
+        // Debugging parameter values
+        System.out.println("Generating new path with parameters:");
+        System.out.println("Branch: " + branch);
+        System.out.println("Department: " + department);
+        System.out.println("Year: " + yearMaster.getName());
+        System.out.println("Category: " + categoryMaster.getName());
+        System.out.println("Version: " + version);
+        System.out.println("File Name: " + fileName);
+
+        // Build the path
+        return String.format("%s/%s/%s/%s/%s/%s",
+                branch,
+                department,
+                yearMaster.getName(),
+                categoryMaster.getName().replaceAll("\\s+", "_"),
+                version,
+                fileName);
+    }
+
+
 
     @Override
-    public List<DocumentDetails> findDocumentsByHeaderId(Long headerId) {
-        return documentDetailsRepository.findByDocumentHeaderId(headerId);
+    public List<DocumentDetailsResponse> findDocumentsByHeaderId(Integer headerId) {
+        List<DocumentDetails> documentDetails = documentDetailsRepository.findByDocumentHeaderId(headerId);
+        return documentDetails.stream()
+                .map(details -> {
+                    DocumentDetailsResponse response = new DocumentDetailsResponse();
+                    response.setId(details.getId());
+                    response.setDocName(details.getDocName());
+                    response.setPath(details.getPath());
+                    response.setVersion(details.getVersion());
+                    response.setCreatedOn(details.getCreatedOn());
+                    response.setUpdatedOn(details.getUpdatedOn());
+                    return response;
+                })
+                .collect(Collectors.toList());
     }
+
 }

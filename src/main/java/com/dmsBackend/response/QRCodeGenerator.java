@@ -36,49 +36,42 @@ public class QRCodeGenerator {
     @Value("${server.host.name}")
     private String redirectPath;
 
-    // Generate QR code and return the relative file path
     public String generateQRCode(Integer documentId, String title, String qrContent) throws WriterException, IOException {
-        // Ensure the "QRCodesStorage" directory exists inside the "documentStoragePath"
+        // Create the directory for storing QR codes if it doesn't exist
         Path qrCodeDir = Paths.get(documentStoragePath, "QRCodesStorage");
         if (!Files.exists(qrCodeDir)) {
             Files.createDirectories(qrCodeDir);
         }
 
-        // Sanitize title to avoid issues in file names
+        // Generate a sanitized file name
         String sanitizedTitle = title != null ? title.replaceAll("\\s+", "_") : "Untitled";
         String fileName = "Document_" + documentId + "_" + sanitizedTitle + "_" + System.currentTimeMillis() + ".png";
+
+        // Resolve the full QR code file path
         Path qrCodePath = qrCodeDir.resolve(fileName);
 
-        // QR code writer with reduced margin (padding)
+        // Generate the QR code
         QRCodeWriter qrCodeWriter = new QRCodeWriter();
-
-        // Set margin to a lower value (e.g., 1)
         BitMatrix bitMatrix = qrCodeWriter.encode(qrContent, BarcodeFormat.QR_CODE, 300, 300, Map.of(EncodeHintType.MARGIN, 1));
-
-        // Write the QR code to the file
         MatrixToImageWriter.writeToPath(bitMatrix, "PNG", qrCodePath);
 
-        // Return the full path to save in the database
-        return qrCodePath.toAbsolutePath().toString();
+        // Return the relative path (remove documentStoragePath prefix)
+        return Paths.get(documentStoragePath).relativize(qrCodePath).toString();
     }
 
     public String generateQRCodeForDocument(DocumentHeader documentHeader) {
         try {
-            // Retrieve employee details
             Integer empId = (documentHeader.getEmployee() != null) ? documentHeader.getEmployee().getId() : null;
             Employee employee = empId != null ? employeeRepository.findById(empId).orElse(null) : null;
 
-            // Extract branch and department id
             Integer branchId = (employee != null && employee.getBranch() != null) ? employee.getBranch().getId() : null;
             Integer departmentId = (employee != null && employee.getDepartment() != null) ? employee.getDepartment().getId() : null;
 
-            // Construct the redirect URL with additional parameters
             String redirectUrl = redirectPath + "/dms-ui#/searchByScan?id=" + documentHeader.getId()
                     + "&e=" + (empId != null ? empId : "")
                     + "&d=" + (departmentId != null ? departmentId : "")
                     + "&b=" + (branchId != null ? branchId : "");
 
-            // Generate QR code using the constructed redirect URL
             return generateQRCode(documentHeader.getId(), documentHeader.getTitle(), redirectUrl);
         } catch (WriterException | IOException e) {
             throw new RuntimeException("Failed to generate QR Code", e);
@@ -88,19 +81,16 @@ public class QRCodeGenerator {
 
     public String readQRCode(String qrCodeFilePath) {
         try {
-            // Read the image file into a BufferedImage
             BufferedImage bufferedImage = ImageIO.read(new File(qrCodeFilePath));
 
             if (bufferedImage == null) {
                 throw new IOException("Failed to read the image. Ensure the file is a valid image.");
             }
 
-            // Decode the QR code using ZXing library
             LuminanceSource source = new BufferedImageLuminanceSource(bufferedImage);
             BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(source));
             Result result = new MultiFormatReader().decode(bitmap);
 
-            // Return the QR code content
             return result.getText();
         } catch (IOException e) {
             throw new RuntimeException("Failed to read the QR code image file.", e);
@@ -119,18 +109,3 @@ public class QRCodeGenerator {
     }
 }
 
-
-
-//    StringBuilder qrContent = new StringBuilder();
-//            qrContent.append("Branch: ").append(branchName).append("\n");
-//                    qrContent.append("Department: ").append(departmentName).append("\n");
-//                    qrContent.append("Category: ").append(documentHeader.getCategoryMaster() != null
-//                    ? documentHeader.getCategoryMaster().getName() : "N/A").append("\n");
-//                    qrContent.append("Year: ").append(documentHeader.getYearMaster() != null
-//                    ? documentHeader.getYearMaster().getName() : "N/A").append("\n");
-//                    qrContent.append("File No: ").append(documentHeader.getFileNo()).append("\n");
-//                    qrContent.append("Title: ").append(documentHeader.getTitle()).append("\n");
-//                    qrContent.append("Subject: ").append(documentHeader.getSubject()).append("\n");
-//                    qrContent.append("Version: ").append(documentHeader.getVersion()).append("\n");
-//                    qrContent.append("Redirect URL: ").append(redirectUrl);
-//            return generateQRCode(documentHeader.getId(), documentHeader.getTitle(), qrContent.toString());

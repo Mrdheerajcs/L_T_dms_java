@@ -19,10 +19,13 @@ public class DocumentDetails {
     private Integer id;
 
     @Column(nullable = false)
-    private String DocName;
+    private String docName;
 
     @Column(nullable = false)
-    private String path;  // Path where file is saved
+    private String path;
+
+    @Column(name = "version")
+    private String version;
 
     @Column(name = "created_on", nullable = false, updatable = false)
     private Timestamp createdOn;

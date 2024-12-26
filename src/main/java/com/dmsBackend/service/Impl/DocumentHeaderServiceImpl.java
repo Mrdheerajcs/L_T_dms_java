@@ -16,9 +16,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.io.OutputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -26,6 +23,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.*;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 @Transactional
@@ -45,8 +44,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     @Autowired
     private BranchMasterService branchMasterService;
 
-    @Autowired
-    private DocumentDetailsService documentDetailsService;
+
+    private final DocumentDetailsService documentDetailsService;
     private final DocumentDetailsRepository documentDetailsRepository;
     private final DepartmentMasterRepository departmentMasterRepository;
     private final BranchMasterRepository branchMasterRepository;
@@ -59,6 +58,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     public DocumentHeaderServiceImpl(DocumentHeaderRepository documentHeaderRepository,
                                      DepartmentMasterRepository departmentMasterRepository,
                                      BranchMasterRepository branchMasterRepository,
+                                     DocumentDetailsService documentDetailsService,
                                      CategoryMasterRepository categoryMasterRepository,
                                      YearMasterRepository yearMasterRepository,
                                      EmployeeRepository employeeRepository,
@@ -69,13 +69,17 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         this.categoryMasterRepository = categoryMasterRepository;
         this.yearMasterRepository = yearMasterRepository;
         this.employeeRepository = employeeRepository;
+        this.documentDetailsService =documentDetailsService;
         this.documentDetailsRepository = documentDetailsRepository;
     }
+
+    private static final Logger logger = LoggerFactory.getLogger(DocumentHeaderServiceImpl.class);
 
 
     // =============================================== Document Post, Put & Delete Operations =================================================== //
 
     //Save Document
+    @Override
     public DocumentHeader saveDocumentHeader(DocumentHeader documentHeader) {
         // Check for existing document
         Optional<DocumentHeader> existingDocument = documentHeaderRepository.findByFileNo(documentHeader.getFileNo());
@@ -83,7 +87,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             throw new ResourceConflictException("Document with fileNo " + documentHeader.getFileNo() + " already exists");
         }
 
-        // Validate and set CategoryMaster
+        // Validate and set relationships
         if (documentHeader.getCategoryMaster() != null && documentHeader.getCategoryMaster().getId() != null) {
             CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
@@ -92,7 +96,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             throw new IllegalArgumentException("CategoryMaster ID must not be null");
         }
 
-        // Validate and set YearMaster
         if (documentHeader.getYearMaster() != null && documentHeader.getYearMaster().getId() != null) {
             YearMaster yearMaster = yearMasterRepository.findById(documentHeader.getYearMaster().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + documentHeader.getYearMaster().getId()));
@@ -107,115 +110,172 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         documentHeader.setUpdatedOn(now);
         documentHeader.setActive(true);
         documentHeader.setApprovalStatus(DocApprovalStatus.PENDING);
-        documentHeader.setRejectionReason(null);
-        documentHeader.setApprovalStatusOn(null);
-        documentHeader.setEmployeeBy(null);
 
-        // Save DocumentHeader temporarily to get the ID
+        // Save temporarily to generate ID
         DocumentHeader savedDocumentHeader = documentHeaderRepository.save(documentHeader);
 
+        // Generate QR code path
         try {
-            // Generate and set QR code path
             String qrCodePath = qrCodeGenerator.generateQRCodeForDocument(savedDocumentHeader);
             savedDocumentHeader.setQrPath(qrCodePath);
         } catch (RuntimeException e) {
-            System.err.println("QR Code generation failed: " + e.getMessage());
             savedDocumentHeader.setQrPath(null);
         }
 
-        // Save the updated DocumentHeader with QR path
         return documentHeaderRepository.save(savedDocumentHeader);
     }
 
-    //Update Document
+    @Override
+    public ApiResponse<Map<String, Object>> saveDocumentWithFiles(DocumentSaveRequest documentSaveRequest) {
+        ApiResponse<Map<String, Object>> apiResponse = new ApiResponse<>();
+        try {
+            DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
+            List<DocumentSaveRequest.FilePathVersion> filePaths = documentSaveRequest.getFilePaths();
+
+            DocumentHeader savedDocumentHeader = saveDocumentHeader(documentHeader);
+
+            documentDetailsService.saveFileDetails(savedDocumentHeader, filePaths);
+
+            List<DocumentDetailsResponse> documentDetailsList =
+                    documentDetailsService.findDocumentsByHeaderId(savedDocumentHeader.getId());
+
+            Map<String, Object> responseData = new HashMap<>();
+            responseData.put("documentHeader", savedDocumentHeader);
+            responseData.put("documentDetails", documentDetailsList);
+
+            apiResponse.setStatus(HttpStatus.OK.value());
+            apiResponse.setMessage("Document and files saved successfully");
+            apiResponse.setResponse(responseData);
+        } catch (ResourceConflictException e) {
+            apiResponse.setStatus(HttpStatus.CONFLICT.value());
+            apiResponse.setMessage(e.getMessage());
+        } catch (ResourceNotFoundException e) {
+            apiResponse.setStatus(HttpStatus.NOT_FOUND.value());
+            apiResponse.setMessage(e.getMessage());
+        } catch (IllegalArgumentException e) {
+            apiResponse.setStatus(HttpStatus.BAD_REQUEST.value());
+            apiResponse.setMessage(e.getMessage());
+        } catch (Exception e) {
+            apiResponse.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
+            apiResponse.setMessage("Error saving document and files");
+        }
+        return apiResponse;
+    }
+
+//    @Transactional
 //    @Override
-//    public DocumentHeader updateDocumentHeader(Integer id, DocumentHeader updatedDocument) {
-//        DocumentHeader existingDocument = documentHeaderRepository.findById(id)
-//                .orElseThrow(() -> new ResourceNotFoundException("DocumentHeader not found with id " + id));
+//    public ApiResponse<MessageResponse> updateDocumentWithFiles(
+//            DocumentHeader documentHeader,
+//            List<DocumentSaveRequest.FilePathVersion> filePaths,
+//            String version) {
 //
-//        existingDocument.setFileNo(updatedDocument.getFileNo());
-//        existingDocument.setTitle(updatedDocument.getTitle());
-//        existingDocument.setSubject(updatedDocument.getSubject());
-//        existingDocument.setVersion(updatedDocument.getVersion());
-//        existingDocument.setCategoryMaster(updatedDocument.getCategoryMaster());
-//        existingDocument.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+//        MessageResponse msg = new MessageResponse();
 //
-//        return documentHeaderRepository.save(existingDocument);
+//        DocumentHeader existingDocument = documentHeaderRepository.findById(documentHeader.getId())
+//                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentHeader.getId()));
+//
+//        boolean categoryChanged = !existingDocument.getCategoryMaster().getId().equals(documentHeader.getCategoryMaster().getId());
+//        boolean yearChanged = !existingDocument.getYearMaster().getId().equals(documentHeader.getYearMaster().getId());
+//        boolean versionChanged = existingDocument.getDocumentDetails().stream()
+//                .anyMatch(doc -> !doc.getVersion().equals(version));
+//
+//        existingDocument.setUpdatedOn(Timestamp.from(Instant.now()));
+//
+//        if (categoryChanged) {
+//            CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
+//                    .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
+//            existingDocument.setCategoryMaster(categoryMaster);
+//        }
+//
+//        if (yearChanged) {
+//            YearMaster yearMaster = yearMasterRepository.findById(documentHeader.getYearMaster().getId())
+//                    .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + documentHeader.getYearMaster().getId()));
+//            existingDocument.setYearMaster(yearMaster);
+//        }
+//
+//        existingDocument.setFileNo(documentHeader.getFileNo());
+//        existingDocument.setTitle(documentHeader.getTitle());
+//        existingDocument.setSubject(documentHeader.getSubject());
+//
+//        if (categoryChanged || yearChanged || versionChanged) {
+//            List<DocumentDetails> updatedFiles = documentDetailsService.updateFileDetails(
+//                    existingDocument.getCategoryMaster(),
+//                    existingDocument.getYearMaster(),
+//                    existingDocument,
+//                    filePaths,
+//                    version
+//            );
+//            existingDocument.setDocumentDetails(updatedFiles);
+//        }
+//
+//        existingDocument.setApprovalStatus(DocApprovalStatus.PENDING);
+//
+//        try {
+//            documentHeaderRepository.save(existingDocument);
+//            msg.setMsg("Update Document Successful");
+//            return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
+//        } catch (Exception ex) {
+//            msg.setMsg("Update Document Unsuccessful");
+//            return ResponseUtils.createFailureResponse(msg, new TypeReference<>() {}, ex.getMessage(), HttpStatus.CONFLICT.value());
+//        }
 //    }
 
 
-    @Override
+
     @Transactional
-    public ApiResponse<MessageResponse> updateDocumentHeader(DocumentHeader documentHeader, List<String> filePaths) {
+    @Override
+    public ApiResponse<MessageResponse> updateDocumentWithFiles(
+            DocumentHeader documentHeader,
+            List<DocumentSaveRequest.FilePathVersion> filePaths,
+            String version) {
+
         MessageResponse msg = new MessageResponse();
 
-
-        // Check if the document exists
         DocumentHeader existingDocument = documentHeaderRepository.findById(documentHeader.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentHeader.getId()));
 
-        // Update `updatedOn` timestamp
+        boolean categoryChanged = !existingDocument.getCategoryMaster().getId().equals(documentHeader.getCategoryMaster().getId());
+        boolean yearChanged = !existingDocument.getYearMaster().getId().equals(documentHeader.getYearMaster().getId());
+
+        if (categoryChanged) {
+            CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
+            existingDocument.setCategoryMaster(categoryMaster);
+        }
+
+        if (yearChanged) {
+            YearMaster yearMaster = yearMasterRepository.findById(documentHeader.getYearMaster().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + documentHeader.getYearMaster().getId()));
+            existingDocument.setYearMaster(yearMaster);
+        }
+
         existingDocument.setUpdatedOn(Timestamp.from(Instant.now()));
-
-        // Validate and set CategoryMaster
-        if (documentHeader.getCategoryMaster() == null || documentHeader.getCategoryMaster().getId() == null) {
-            throw new IllegalArgumentException("CategoryMaster ID must not be null");
-        }
-
-        // Fetch and set CategoryMaster
-        CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
-                .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
-
-        existingDocument.setCategoryMaster(categoryMaster);
-
-//year
-        if (documentHeader.getYearMaster() == null || documentHeader.getYearMaster().getId() == null) {
-            throw new IllegalArgumentException("CategoryMaster ID must not be null");
-        }
-
-        // Fetch and set CategoryMaster
-        YearMaster yearMaster = yearMasterRepository.findById(documentHeader.getYearMaster().getId())
-                .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getYearMaster().getId()));
-
-        existingDocument.setYearMaster(yearMaster);
-
-        // Update other fields
         existingDocument.setFileNo(documentHeader.getFileNo());
         existingDocument.setTitle(documentHeader.getTitle());
         existingDocument.setSubject(documentHeader.getSubject());
-        existingDocument.setVersion(documentHeader.getVersion());
-        List<DocumentDetails> files=documentDetailsService.updateFileDetails(categoryMaster, yearMaster,  existingDocument, filePaths);
-      existingDocument.setDocumentDetails(files);
-      existingDocument.setApprovalStatus(DocApprovalStatus.PENDING);
-//        documentDetailsRepository.deleteByDocumentHeader(existingDocument);
-//        // Handle file paths
-//        if (filePaths != null) {
-//            List<DocumentDetails> files=new ArrayList<>();
-//            for(String path:filePaths){
-//                DocumentDetails file=new DocumentDetails();
-//                file.setPath(path);
-//                file.setDocName(path.substring(path.lastIndexOf("/")+1));
-//                file.setUpdatedOn(Timestamp.from(Instant.now()));
-//                file.setDocumentHeader(existingDocument);
-//                file.setCreatedOn(Timestamp.from(Instant.now()));
-//                documentDetailsRepository.save(file);
-//                files.add(file);
-//            }
-//
-//        }
 
-        // Save updated document and handle possible exceptions
+        // Update file details with the new paths if the category or year has changed
+        List<DocumentDetails> updatedFiles = documentDetailsService.updateFileDetails(
+                existingDocument.getCategoryMaster(),
+                existingDocument.getYearMaster(),
+                existingDocument,
+                filePaths,
+                version,
+                categoryChanged || yearChanged);
+
+        existingDocument.setDocumentDetails(updatedFiles);
+        existingDocument.setApprovalStatus(DocApprovalStatus.PENDING);
+
         try {
             documentHeaderRepository.save(existingDocument);
+            msg.setMsg("Document updated successfully");
+            return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
         } catch (Exception ex) {
-            msg.setMsg("Update Document Unsuccessful");
+            msg.setMsg("Document update failed");
             return ResponseUtils.createFailureResponse(msg, new TypeReference<>() {}, ex.getMessage(), HttpStatus.CONFLICT.value());
         }
-
-        // Successfully updated the document
-        msg.setMsg("Update Document Successful");
-        return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
     }
+
 
     //Update Document Active Status (Soft Delete)
     @Override
