@@ -16,15 +16,6 @@ public interface DocumentDetailsService {
 
     void saveFileDetails(DocumentHeader documentHeader, List<DocumentSaveRequest.FilePathVersion> filePaths);
 
-
-//    @Transactional
-//    List<DocumentDetails> updateFileDetails(
-//            CategoryMaster categoryMaster,
-//            YearMaster yearMaster,
-//            DocumentHeader documentHeader,
-//            List<DocumentSaveRequest.FilePathVersion> filePaths,
-//            String version);
-
     @Transactional
     List<DocumentDetails> updateFileDetails(
             CategoryMaster categoryMaster,
