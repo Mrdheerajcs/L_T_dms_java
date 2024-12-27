@@ -27,7 +27,7 @@ public class ExcelsGenerator {
 
         // Header Row
         Row headerRow = sheet.createRow(0);
-        String[] headers = {"S.N.", "File No", "Title", "Subject", "Version", "Category", "Branch", "Department", "Count of Attach File", "Uploaded Date", "Approval Status"};
+        String[] headers = {"S.N.", "File No", "Title", "Subject", "Category", "Branch", "Department", "Count of Attach File", "Uploaded Date", "Approval Status"};
         for (int i = 0; i < headers.length; i++) {
             Cell cell = headerRow.createCell(i);
             cell.setCellValue(headers[i]);
@@ -48,7 +48,6 @@ public class ExcelsGenerator {
             row.createCell(1).setCellValue(doc.getFileNo());
             row.createCell(2).setCellValue(doc.getTitle());
             row.createCell(3).setCellValue(doc.getSubject());
-            row.createCell(4).setCellValue(doc.getVersion());
             row.createCell(5).setCellValue(doc.getCategoryName());
             row.createCell(6).setCellValue(doc.getBranchName());
             row.createCell(7).setCellValue(doc.getDepartmentName());

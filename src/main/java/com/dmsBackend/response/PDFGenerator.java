@@ -1,5 +1,11 @@
 package com.dmsBackend.response;
 
+import com.dmsBackend.entity.BranchMaster;
+import com.dmsBackend.entity.CategoryMaster;
+import com.dmsBackend.entity.DepartmentMaster;
+import com.dmsBackend.repository.*;
+import com.dmsBackend.service.BranchMasterService;
+import com.dmsBackend.service.DocumentDetailsService;
 import com.itextpdf.io.font.constants.StandardFonts;
 import com.itextpdf.kernel.font.PdfFont;
 import com.itextpdf.kernel.font.PdfFontFactory;
@@ -13,35 +19,72 @@ import com.itextpdf.layout.element.Table;
 import com.itextpdf.layout.element.Text;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.OutputStream;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @Component
 public class PDFGenerator {
 
+    private final YearMasterRepository yearMasterRepository;
+    private final EmployeeRepository employeeRepository;
+    private final DocumentDetailsRepository documentDetailsRepository;
+    private final DepartmentMasterRepository departmentMasterRepository;
+    private final BranchMasterRepository branchMasterRepository;
+    private final CategoryMasterRepository categoryMasterRepository;
+
+    @Autowired
+    public PDFGenerator(DocumentHeaderRepository documentHeaderRepository,
+                                     DepartmentMasterRepository departmentMasterRepository,
+                                     BranchMasterRepository branchMasterRepository,
+                                     DocumentDetailsService documentDetailsService,
+                                     CategoryMasterRepository categoryMasterRepository,
+                                     YearMasterRepository yearMasterRepository,
+                                     EmployeeRepository employeeRepository,
+                                     DocumentDetailsRepository documentDetailsRepository) {
+        this.departmentMasterRepository = departmentMasterRepository;
+        this.branchMasterRepository =branchMasterRepository;
+        this.categoryMasterRepository = categoryMasterRepository;
+        this.yearMasterRepository = yearMasterRepository;
+        this.employeeRepository = employeeRepository;
+        this.documentDetailsRepository = documentDetailsRepository;
+    }
+
+
     public void generate(OutputStream outputStream, List<DocumentResponse> documents, DocFilterRequest filterRequest, String fileName) throws Exception {
-        PdfWriter writer = new PdfWriter(outputStream);
-        PdfDocument pdfDocument = new PdfDocument(writer);
-        Document document = new Document(pdfDocument, PageSize.A4.rotate());
+        try (PdfWriter writer = new PdfWriter(outputStream);
+             PdfDocument pdfDocument = new PdfDocument(writer);
+             Document document = new Document(pdfDocument, PageSize.A4.rotate())) {
 
-        // Extract metadata from filterRequest
-        String status = filterRequest.getApprovalStatus() != null ? filterRequest.getApprovalStatus().toString() : "All";
-        String categoryName = filterRequest.getCategoryId() != null ? "Category " + filterRequest.getCategoryId() : "All Categories";
-        String branch = filterRequest.getBranchId() != null ? "Branch " + filterRequest.getBranchId() : "All Branches";
-        String department = filterRequest.getDepartmentId() != null ? "Department " + filterRequest.getDepartmentId() : "All Departments";
-        String fromDate = filterRequest.getStartDate() != null ? filterRequest.getStartDate().toString() : "N/A";
-        String toDate = filterRequest.getEndDate() != null ? filterRequest.getEndDate().toString() : "N/A";
+            String status = filterRequest.getApprovalStatus() != null ? filterRequest.getApprovalStatus().toString() : "All";
+            String categoryName = "All Categories";
+            if (filterRequest.getCategoryId() != null) {
+                categoryName = categoryMasterRepository.findById(filterRequest.getCategoryId())
+                        .map(CategoryMaster::getName)
+                        .orElse("Unknown Category");
+            }
+            String branch = "Branch";
+            if (filterRequest.getCategoryId() != null) {
+                branch = branchMasterRepository.findById(filterRequest.getBranchId())
+                        .map(BranchMaster::getName)
+                        .orElse("Unknown Branch");
+            }
+            String department = "Department";
+            if (filterRequest.getCategoryId() != null) {
+                department = departmentMasterRepository.findById(filterRequest.getDepartmentId())
+                        .map(DepartmentMaster::getName)
+                        .orElse("Unknown Department");
+            }
+            String fromDate = filterRequest.getStartDate() != null ? filterRequest.getStartDate().toString() : "N/A";
+            String toDate = filterRequest.getEndDate() != null ? filterRequest.getEndDate().toString() : "N/A";
 
-        // Add content to the PDF
-        addTitle(document, categoryName);
-        addMetadata(document, status, categoryName, department, branch, fromDate, toDate);
-        addTable(document, documents);
-
-
-        // Close the document
-        document.close();
+            addTitle(document, categoryName);
+            addMetadata(document, status, categoryName, department, branch, fromDate, toDate);
+            addTable(document, documents);
+        }
     }
 
     private static void addTitle(Document document, String categoryName) throws Exception {
@@ -71,11 +114,11 @@ public class PDFGenerator {
     }
 
     private static void addTable(Document document, List<DocumentResponse> documents) {
-        float[] columnWidths = {3f, 5f, 10f, 10f, 5f, 10f, 10f, 10f, 5f, 10f, 12f};
+        float[] columnWidths = {3f, 5f, 10f, 10f, 10f, 10f, 10f, 5f, 10f, 12f};
         Table table = new Table(UnitValue.createPercentArray(columnWidths)).setWidth(UnitValue.createPercentValue(100));
 
         // Add headers
-        String[] headers = {"S.N.", "File No", "Title", "Subject", "Version", "Category", "Branch", "Department", "Count of Attach File", "Uploaded Date", "Approval Status"};
+        String[] headers = {"S.N.", "File No", "Title", "Subject", "Category", "Branch", "Department", "Count of Attach File", "Uploaded Date", "Approval Status"};
         for (String header : headers) {
             table.addCell(new Cell().add(new Paragraph(header).setBold()).setTextAlignment(TextAlignment.CENTER));
         }
@@ -87,7 +130,6 @@ public class PDFGenerator {
             table.addCell(new Cell().add(new Paragraph(doc.getFileNo())));
             table.addCell(new Cell().add(new Paragraph(doc.getTitle())));
             table.addCell(new Cell().add(new Paragraph(doc.getSubject())));
-            table.addCell(new Cell().add(new Paragraph(doc.getVersion())));
             table.addCell(new Cell().add(new Paragraph(doc.getCategoryName())));
             table.addCell(new Cell().add(new Paragraph(doc.getBranchName())));
             table.addCell(new Cell().add(new Paragraph(doc.getDepartmentName())));
