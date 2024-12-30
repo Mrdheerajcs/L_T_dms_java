@@ -5,7 +5,6 @@ import com.dmsBackend.entity.DepartmentMaster;
 import com.dmsBackend.entity.DocApprovalStatus;
 import com.dmsBackend.entity.DocumentHeader;
 import com.dmsBackend.response.DocumentResponse;
-import io.micrometer.common.lang.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -13,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -233,6 +233,27 @@ List<DocumentResponse> findFilteredDocuments(
             ORDER BY EXTRACT(MONTH FROM dh.created_on)
             """, nativeQuery = true)
     List<Object[]> countTotalByMonth();
+
+    @Query("SELECT d FROM DocumentHeader d WHERE d.employee.department.id = :departmentId AND d.createdOn BETWEEN :startDate AND :endDate")
+    List<DocumentHeader> findByDepartmentAndDateRange(
+            @Param("departmentId") Integer departmentId,
+            @Param("startDate") Timestamp startDate,
+            @Param("endDate") Timestamp endDate
+    );
+    @Query("SELECT d FROM DocumentHeader d WHERE d.employee.branch.id = :branchId AND d.createdOn BETWEEN :startDate AND :endDate")
+    List<DocumentHeader> findByBranchAndDateRange(
+            @Param("branchId") Integer branchId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
+
+    // Method to find documents by branch (through the employee's branch)
+    @Query("SELECT d FROM DocumentHeader d WHERE d.employee.branch.id = :branchId")
+    List<DocumentHeader> findByBranch(@Param("branchId") Integer branchId);
+
+    // Method to find documents by department (through the employee's department)
+    @Query("SELECT d FROM DocumentHeader d WHERE d.employee.department.id = :departmentId")
+    List<DocumentHeader> findByDepartment(@Param("departmentId") Integer departmentId);
 }
 
 
