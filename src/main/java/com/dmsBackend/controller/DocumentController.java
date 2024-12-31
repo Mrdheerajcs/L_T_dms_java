@@ -145,7 +145,7 @@ public class DocumentController {
 
 
     // Find all documents
-    @GetMapping
+    @GetMapping("/getAll")
     public ResponseEntity<List<DocumentHeader>> getAllDocumentHeaders() {
         List<DocumentHeader> documentHeaders = documentHeaderService.findAllDocumentHeaders();
         return new ResponseEntity<>(documentHeaders, HttpStatus.OK);
