@@ -13,4 +13,6 @@ public interface CategoryMasterRepository extends JpaRepository<CategoryMaster,I
     List<CategoryMaster> findAllById(Integer id);
     @Query("SELECT c.name FROM CategoryMaster c WHERE c.id = :id")
     Optional<String> findNameById(@Param("id") Integer id);
+
+    Optional<CategoryMaster> findByName(String categoryName);
 }

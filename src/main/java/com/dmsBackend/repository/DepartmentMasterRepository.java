@@ -1,5 +1,6 @@
 package com.dmsBackend.repository;
 
+import com.dmsBackend.entity.BranchMaster;
 import com.dmsBackend.entity.DepartmentMaster;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -18,4 +19,6 @@ public interface DepartmentMasterRepository extends JpaRepository<DepartmentMast
 
     @Query("SELECT d.name FROM DepartmentMaster d WHERE d.id = :id")
     Optional<String> findNameById(@Param("id") Integer id);
+
+    Optional<DepartmentMaster> findByNameAndBranch(String deptName, BranchMaster branch);
 }

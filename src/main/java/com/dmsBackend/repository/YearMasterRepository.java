@@ -5,8 +5,11 @@ import com.dmsBackend.entity.YearMaster;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface YearMasterRepository extends JpaRepository<YearMaster,Integer> {
 
     List<YearMaster> findByIsActive(int isActive);
+
+    Optional<YearMaster> findByName(String yearName);
 }

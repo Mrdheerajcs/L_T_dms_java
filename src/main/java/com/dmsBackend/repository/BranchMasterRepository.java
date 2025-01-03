@@ -15,4 +15,6 @@ public interface BranchMasterRepository extends JpaRepository<BranchMaster,Integ
 
     @Query("SELECT b.name FROM BranchMaster b WHERE b.id = :id")
     Optional<String> findNameById(@Param("id") Integer id);
+
+    Optional<BranchMaster> findByNameIgnoreCase(String branchName);
 }
