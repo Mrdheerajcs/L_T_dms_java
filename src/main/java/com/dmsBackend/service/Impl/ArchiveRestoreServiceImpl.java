@@ -27,7 +27,7 @@ import java.util.zip.ZipInputStream;
 @Slf4j
 public class ArchiveRestoreServiceImpl implements ArchiveRestoreService {
 
-    @Value("${document.storage.path2}")
+    @Value("${document.storage.path}")
     private String baseStoragePath;
 
     private final DocumentHeaderRepository documentHeaderRepository;
