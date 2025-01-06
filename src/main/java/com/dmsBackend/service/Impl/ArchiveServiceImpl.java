@@ -6,6 +6,7 @@ import com.dmsBackend.response.ArchiveRequestDTO;
 import com.dmsBackend.service.ArchiveService;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -32,6 +33,11 @@ public class ArchiveServiceImpl implements ArchiveService {
         this.branchRepository = branchRepository;
         this.departmentRepository = departmentRepository;
     }
+
+    @Value("${document.storage.path}")
+    // Add this to your application.properties/yaml
+    private String baseStoragePath;
+
 
     @Override
     public void streamArchive(ArchiveRequestDTO filterDTO, HttpServletResponse response) throws IOException {
@@ -176,67 +182,96 @@ public class ArchiveServiceImpl implements ArchiveService {
         return "Unknown Branch";
     }
 
+
+
     private void streamDocumentsWithinBranch(ZipOutputStream zipOut, List<DocumentHeader> documents, String branchName) throws IOException {
         for (DocumentHeader doc : documents) {
             for (DocumentDetails detail : doc.getDocumentDetails()) {
-                Path filePath = Paths.get(detail.getPath());
-                if (Files.exists(filePath)) {
-                    try {
-                        String deptName = doc.getEmployee() != null && doc.getEmployee().getDepartment() != null
-                                ? doc.getEmployee().getDepartment().getName()
-                                : "Unknown_Department";
-                        String yearName = doc.getYearMaster() != null
-                                ? doc.getYearMaster().getName()
-                                : "Unknown_Year";
-                        String categoryName = doc.getCategoryMaster() != null
-                                ? doc.getCategoryMaster().getName()
-                                : "Unknown_Category";
-                        String version = detail.getVersion() != null
-                                ? detail.getVersion()
-                                : "Unknown_Version";
+                try {
+                    // Get the stored path and clean it
+                    String storedPath = detail.getPath().trim();
 
-                        String zipPath = String.format("%s/%s/%s/%s/%s/%s",
-                                sanitizePath(branchName),
-                                sanitizePath(deptName),
-                                sanitizePath(yearName),
-                                sanitizePath(categoryName),
-                                sanitizePath(version),
-                                sanitizePath(detail.getDocName())
-                        );
-
-                        log.debug("Creating zip entry with path: {}", zipPath);
-                        addToZip(zipOut, zipPath, Files.readAllBytes(filePath));
-                    } catch (Exception e) {
-                        log.error("Error processing document {}: {}", detail.getDocName(), e.getMessage());
+                    // If the stored path is absolute (starts with drive letter or root slash), use it directly
+                    // Otherwise, combine it with base path
+                    Path filePath;
+                    if (storedPath.matches("^[A-Za-z]:\\\\.*") || storedPath.startsWith("/")) {
+                        // It's an absolute path, use it directly
+                        filePath = Paths.get(storedPath.replace("\\", "/"));
+                    } else {
+                        // It's a relative path, combine with base path
+                        filePath = Paths.get(baseStoragePath).resolve(storedPath.replace("\\", "/"));
                     }
-                } else {
-                    log.warn("File not found: {} for document: {}", filePath, detail.getDocName());
+
+                    log.debug("Attempting to access file at: {}", filePath.toAbsolutePath());
+
+                    if (Files.exists(filePath)) {
+                        try {
+                            String deptName = doc.getEmployee() != null && doc.getEmployee().getDepartment() != null
+                                    ? doc.getEmployee().getDepartment().getName()
+                                    : "Unknown_Department";
+                            String yearName = doc.getYearMaster() != null
+                                    ? doc.getYearMaster().getName()
+                                    : "Unknown_Year";
+                            String categoryName = doc.getCategoryMaster() != null
+                                    ? doc.getCategoryMaster().getName()
+                                    : "Unknown_Category";
+                            String version = detail.getVersion() != null
+                                    ? detail.getVersion()
+                                    : "Unknown_Version";
+
+                            String zipPath = String.format("%s/%s/%s/%s/%s/%s",
+                                    sanitizePath(branchName),
+                                    sanitizePath(deptName),
+                                    sanitizePath(yearName),
+                                    sanitizePath(categoryName),
+                                    sanitizePath(version),
+                                    sanitizePath(detail.getDocName())
+                            );
+
+                            byte[] fileContent = Files.readAllBytes(filePath);
+                            if (fileContent.length > 0) {
+                                addToZip(zipOut, zipPath, fileContent);
+                                log.info("Successfully added file to zip: {} (size: {} bytes)", zipPath, fileContent.length);
+                            } else {
+                                log.warn("File is empty: {}", filePath);
+                            }
+                        } catch (Exception e) {
+                            log.error("Error processing document {}: {}", detail.getDocName(), e.getMessage(), e);
+                        }
+                    } else {
+                        log.warn("File not found at path: {}", filePath.toAbsolutePath());
+                    }
+                } catch (InvalidPathException e) {
+                    log.error("Invalid path for document {}: {}", detail.getDocName(), e.getMessage());
                 }
             }
         }
     }
 
-    private String sanitizePath(String path) {
-        if (path == null || path.trim().isEmpty()) {
-            return "Unknown";
+        private String sanitizePath(String path) {
+            if (path == null || path.trim().isEmpty()) {
+                return "Unknown";
+            }
+            // Normalize path separators first
+            String normalized = path.trim().replace("\\", "/");
+            // Then sanitize other characters
+            String sanitized = normalized
+                    .replaceAll("[^a-zA-Z0-9./\\-_]", "_")
+                    .replaceAll("\\s+", "_");
+            return sanitized;
         }
-        String sanitized = path.trim()
-                .replaceAll("[^a-zA-Z0-9.\\-_]", "_")
-                .replaceAll("\\s+", "_");
-        return sanitized;
-    }
 
-    private void addToZip(ZipOutputStream zipOut, String entryPath, byte[] content) throws IOException {
-        try {
-            String normalizedPath = entryPath.replace("\\", "/");
-            ZipEntry entry = new ZipEntry(normalizedPath);
-            zipOut.putNextEntry(entry);
-            zipOut.write(content);
-            zipOut.closeEntry();
-            log.debug("Successfully added entry to zip: {}", normalizedPath);
-        } catch (IOException e) {
-            log.error("Error adding entry to zip {}: {}", entryPath, e.getMessage());
-            throw e;
+        private void addToZip(ZipOutputStream zipOut, String entryPath, byte[] content) throws IOException {
+            try {
+                String normalizedPath = entryPath.replace("\\", "/");
+                ZipEntry entry = new ZipEntry(normalizedPath);
+                zipOut.putNextEntry(entry);
+                zipOut.write(content);
+                zipOut.closeEntry();
+                log.debug("Successfully added entry to zip: {}", normalizedPath);
+            } catch (IOException e) {
+                log.error("Error adding entry to zip {}: {}", entryPath, e.getMessage(), e);
+                throw e;
+            }
         }
     }
-}
