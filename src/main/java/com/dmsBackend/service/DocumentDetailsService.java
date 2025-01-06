@@ -1,6 +1,7 @@
 package com.dmsBackend.service;
 
 import com.dmsBackend.entity.*;
+import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.DocumentDetailsResponse;
 import com.dmsBackend.response.DocumentSaveRequest;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,4 +27,6 @@ public interface DocumentDetailsService {
             boolean updatePaths);
 
     List<DocumentDetailsResponse> findDocumentsByHeaderId(Integer headerId);
+
+
 }

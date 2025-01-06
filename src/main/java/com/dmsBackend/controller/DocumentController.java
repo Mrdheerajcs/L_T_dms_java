@@ -574,4 +574,13 @@ public class DocumentController {
         }
     }
 
+
+    @GetMapping("/findByDocName/{docName}")
+    public ResponseEntity<ApiResponse<DocumentHeader>> findProjectByDocName(@PathVariable String docName) {
+        ApiResponse<DocumentHeader> response = documentHeaderService.findProjectByDocName(docName);
+        HttpStatus status = response.getStatus() == HttpStatus.OK.value() ? HttpStatus.OK : HttpStatus.NOT_FOUND;
+        return new ResponseEntity<>(response, status);
+    }
+
+
 }

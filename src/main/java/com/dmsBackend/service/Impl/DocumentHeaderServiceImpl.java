@@ -839,5 +839,24 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
 
 
+    @Override
+    public ApiResponse<DocumentHeader> findProjectByDocName(String docName) {
+        DocumentDetails documentDetails = documentDetailsRepository.findByDocName(docName);
+
+        if (documentDetails == null) {
+            return ResponseUtils.createNotFoundResponse("Document not found", HttpStatus.NOT_FOUND.value());
+        }
+
+        Integer docId = documentDetails.getDocumentHeader().getId();
+        Optional<DocumentHeader> documentHeaderOptional = documentHeaderRepository.findById(docId);
+
+        if (documentHeaderOptional.isPresent()) {
+            // Return DocumentHeader instead of DocumentDetails
+            return ResponseUtils.createSuccessResponse(documentHeaderOptional.get(), new TypeReference<DocumentHeader>() {});
+        } else {
+            return ResponseUtils.createNotFoundResponse("Document Header not found for the given Document Name", HttpStatus.NOT_FOUND.value());
+        }
+    }
+
 }
 

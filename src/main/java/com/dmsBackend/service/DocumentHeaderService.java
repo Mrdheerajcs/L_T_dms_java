@@ -1,5 +1,6 @@
 package com.dmsBackend.service;
 
+import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.DocumentHeader;
 import com.dmsBackend.entity.DocApprovalStatus;
 import com.dmsBackend.response.*;
@@ -136,5 +137,7 @@ public interface DocumentHeaderService {
 
     void exportDocuments(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception;
 
+    ApiResponse<DocumentHeader> findProjectByDocName(String docName);
     void exportDocumentsById(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception;
+
 }
