@@ -2,56 +2,60 @@ package com.dmsBackend.controller;
 
 import com.dmsBackend.service.Impl.ScannerService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.io.ByteArrayInputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/scan")
+//@CrossOrigin(origins = "*") // Configure according to your security requirements
 public class ScanController {
 
     @Autowired
     private ScannerService scannerService;
 
     @PostMapping("/start")
-    public ResponseEntity<InputStreamResource> startScan(@RequestParam int totalPages, @RequestParam String scanType) {
+    public ResponseEntity<?> startScan(@RequestParam int totalPages, @RequestParam String scanType) {
         try {
             if (totalPages <= 0) {
-                throw new IllegalArgumentException("Total pages must be greater than zero.");
+                Map<String, String> error = new HashMap<>();
+                error.put("message", "Total pages must be greater than zero.");
+                return ResponseEntity.badRequest().body(error);
             }
 
-            String pdfFilePath;
-            if ("oneByOne".equalsIgnoreCase(scanType)) {
-                pdfFilePath = scannerService.scanDocumentOneByOne(totalPages);
-            } else if ("multiple".equalsIgnoreCase(scanType)) {
-                pdfFilePath = scannerService.scanDocumentMultiple(totalPages);
-            } else {
-                throw new IllegalArgumentException("Invalid scanType. Use 'oneByOne' or 'multiple'.");
-            }
+            byte[] pdfBytes = "oneByOne".equalsIgnoreCase(scanType)
+                    ? scannerService.scanDocumentOneByOne(totalPages)
+                    : scannerService.scanDocumentMultiple(totalPages);
 
-            Path path = Paths.get(pdfFilePath);
-            ByteArrayInputStream bis = new ByteArrayInputStream(Files.readAllBytes(path));
+            String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date());
+            String filename = "scanned_document_" + timestamp + ".pdf";
 
             HttpHeaders headers = new HttpHeaders();
-            headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + path.getFileName().toString());
+            headers.setContentType(MediaType.APPLICATION_PDF);
+            headers.setContentDisposition(org.springframework.http.ContentDisposition.builder("attachment")
+                    .filename(filename)
+                    .build());
+            headers.setCacheControl("must-revalidate, post-check=0, pre-check=0");
 
             return ResponseEntity.ok()
                     .headers(headers)
-                    .contentType(MediaType.APPLICATION_PDF)
-                    .body(new InputStreamResource(bis));
+                    .body(pdfBytes);
 
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(null);
+            Map<String, String> error = new HashMap<>();
+            error.put("message", e.getMessage());
+            return ResponseEntity.badRequest().body(error);
         } catch (Exception e) {
-            return ResponseEntity.status(500).body(null);
+            Map<String, String> error = new HashMap<>();
+            error.put("message", "Error during scanning process: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
         }
     }
-
 }
