@@ -9,6 +9,7 @@ import com.jacob.activeX.ActiveXComponent;
 import com.jacob.com.Dispatch;
 import org.springframework.stereotype.Service;
 
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -20,7 +21,7 @@ public class ScannerService {
 
     private static final String SCANNED_DOCUMENTS_PATH = "C:\\Users\\INTEK\\Desktop\\DMSDocServer\\scanned_documents\\";
 
-    public String scanDocument(int totalPages) throws Exception {
+    public String scanDocumentOneByOne(int totalPages) throws Exception {
         ActiveXComponent wia = new ActiveXComponent("WIA.CommonDialog");
         String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date());
         String pdfFileName = "scanned_document_" + timestamp + ".pdf";
@@ -31,13 +32,8 @@ public class ScannerService {
 
             for (int page = 1; page <= totalPages; page++) {
                 Dispatch commonDialog = wia.getObject();
+                Dispatch imageFile = Dispatch.call(commonDialog, "ShowAcquireImage", 1, 0, 2).toDispatch();
 
-                // WIA constants
-                int scannerDeviceType = 1; // Scanner
-                int unspecifiedIntent = 0; // Unspecified intent
-                int maximizeQuality = 2; // Maximize quality
-
-                Dispatch imageFile = Dispatch.call(commonDialog, "ShowAcquireImage", scannerDeviceType, unspecifiedIntent, maximizeQuality).toDispatch();
                 if (imageFile != null) {
                     String imageFilePath = SCANNED_DOCUMENTS_PATH + "scanned_image_temp.jpg";
                     Dispatch.call(imageFile, "SaveFile", imageFilePath);
@@ -52,10 +48,70 @@ public class ScannerService {
                 }
             }
         } catch (Exception e) {
-            throw new Exception("Error during scanning process: " + e.getMessage(), e);
+            throw new Exception("Error during one-by-one scanning process: " + e.getMessage(), e);
         }
 
         return pdfFilePath;
+    }
+
+    public String scanDocumentMultiple(int totalPages) throws Exception {
+        String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date());
+        String pdfFileName = "scanned_document_multiple_" + timestamp + ".pdf";
+        String pdfFilePath = SCANNED_DOCUMENTS_PATH + pdfFileName;
+
+        try (PdfDocument pdfDocument = new PdfDocument(new PdfWriter(pdfFilePath));
+             Document document = new Document(pdfDocument)) {
+
+            ActiveXComponent deviceManager = new ActiveXComponent("WIA.DeviceManager");
+            Dispatch devices = deviceManager.getProperty("DeviceInfos").toDispatch();
+
+            Dispatch scannerDevice = Dispatch.call(devices, "Item", 1).toDispatch();
+            Dispatch device = Dispatch.call(scannerDevice, "Connect").toDispatch();
+
+            Dispatch scannerItem = Dispatch.call(device, "Items").toDispatch();
+            Dispatch item = Dispatch.call(scannerItem, "Item", 1).toDispatch();
+
+            Dispatch properties = Dispatch.get(item, "Properties").toDispatch();
+
+            setWiaProperty(properties, "6147", 300);
+            setWiaProperty(properties, "6148", 300);
+
+            setWiaProperty(properties, "6146", 4);
+            setWiaProperty(properties, "6149", 827);
+            setWiaProperty(properties, "6150", 1169);
+
+            for (int page = 1; page <= totalPages; page++) {
+                Dispatch imageFile = Dispatch.call(item, "Transfer").toDispatch();
+
+                if (imageFile != null) {
+                    String imageFilePath = SCANNED_DOCUMENTS_PATH + "scanned_image_page_" + page + ".jpg";
+                    Dispatch.call(imageFile, "SaveFile", imageFilePath);
+
+                    byte[] imageData = readFileToByteArray(imageFilePath);
+                    Image scannedImage = new Image(ImageDataFactory.create(imageData));
+                    document.add(scannedImage);
+
+                    new File(imageFilePath).delete();
+                } else {
+                    throw new IOException("Failed to scan page " + page);
+                }
+            }
+        } catch (Exception e) {
+            throw new Exception("Error during multiple scanning process: " + e.getMessage(), e);
+        }
+
+        return pdfFilePath;
+    }
+
+    private void setWiaProperty(Dispatch properties, String propertyId, int value) {
+        for (int i = 1; i <= Dispatch.get(properties, "Count").getInt(); i++) {
+            Dispatch property = Dispatch.call(properties, "Item", i).toDispatch();
+            String id = Dispatch.get(property, "PropertyID").toString();
+            if (id.equals(propertyId)) {
+                Dispatch.put(property, "Value", value);
+                break;
+            }
+        }
     }
 
     private byte[] readFileToByteArray(String filePath) throws IOException {

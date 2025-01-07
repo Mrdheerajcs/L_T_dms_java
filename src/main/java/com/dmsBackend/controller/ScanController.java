@@ -1,14 +1,17 @@
 package com.dmsBackend.controller;
 
-import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.service.Impl.ScannerService;
-import com.dmsBackend.utils.ResponseUtils;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.dmsBackend.exception.NetworkException;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.io.ByteArrayInputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 @RestController
 @RequestMapping("/api/scan")
@@ -18,30 +21,37 @@ public class ScanController {
     private ScannerService scannerService;
 
     @PostMapping("/start")
-    public ResponseEntity<ApiResponse<String>> startScan(@RequestParam int totalPages) {
+    public ResponseEntity<InputStreamResource> startScan(@RequestParam int totalPages, @RequestParam String scanType) {
         try {
             if (totalPages <= 0) {
                 throw new IllegalArgumentException("Total pages must be greater than zero.");
             }
 
-            String pdfFilePath = scannerService.scanDocument(totalPages);
-            ApiResponse<String> response = ResponseUtils.createSuccessResponse(pdfFilePath, new TypeReference<String>() {});
-            return new ResponseEntity<>(response, HttpStatus.OK);
+            String pdfFilePath;
+            if ("oneByOne".equalsIgnoreCase(scanType)) {
+                pdfFilePath = scannerService.scanDocumentOneByOne(totalPages);
+            } else if ("multiple".equalsIgnoreCase(scanType)) {
+                pdfFilePath = scannerService.scanDocumentMultiple(totalPages);
+            } else {
+                throw new IllegalArgumentException("Invalid scanType. Use 'oneByOne' or 'multiple'.");
+            }
+
+            Path path = Paths.get(pdfFilePath);
+            ByteArrayInputStream bis = new ByteArrayInputStream(Files.readAllBytes(path));
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + path.getFileName().toString());
+
+            return ResponseEntity.ok()
+                    .headers(headers)
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .body(new InputStreamResource(bis));
 
         } catch (IllegalArgumentException e) {
-            ApiResponse<String> errorResponse = ResponseUtils.createFailureResponse(
-                    null, new TypeReference<String>() {}, e.getMessage(), HttpStatus.BAD_REQUEST.value());
-            return new ResponseEntity<>(errorResponse, HttpStatus.BAD_REQUEST);
-
-        } catch (NetworkException e) {
-            ApiResponse<String> errorResponse = ResponseUtils.createFailureResponse(
-                    null, new TypeReference<String>() {}, e.getMessage(), HttpStatus.SERVICE_UNAVAILABLE.value());
-            return new ResponseEntity<>(errorResponse, HttpStatus.SERVICE_UNAVAILABLE);
-
+            return ResponseEntity.badRequest().body(null);
         } catch (Exception e) {
-            ApiResponse<String> errorResponse = ResponseUtils.createFailureResponse(
-                    null, new TypeReference<String>() {}, "Unexpected error: " + e.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR.value());
-            return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
+            return ResponseEntity.status(500).body(null);
         }
     }
+
 }
