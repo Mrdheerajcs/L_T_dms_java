@@ -23,33 +23,26 @@ public class DocumentResponse {
 
     // Constructor
 
-    public DocumentResponse(
-            String title,
-            String fileNo,
-            String subject,
-            String version,
-            String categoryName,
-            String branchName,
-            String departmentName,
-            Timestamp createdOn,
-            DocApprovalStatus approvalStatus, // Accept enum
-            Integer documentDetailsLength) {
+    public DocumentResponse(String title, String fileNo, String subject, String categoryName,
+                            String branchName, String departmentName, Timestamp createdOn,
+                            DocApprovalStatus approvalStatus, Long documentDetailsLength) {
         this.title = title;
         this.fileNo = fileNo;
         this.subject = subject;
-        this.version = version;
         this.categoryName = categoryName;
         this.branchName = branchName;
         this.departmentName = departmentName;
         this.createdOn = createdOn;
-        this.approvalStatus = approvalStatus.getDisplayName(); // Map enum to display name
-        this.documentDetailsLength = documentDetailsLength;
+        this.approvalStatus = approvalStatus.getDisplayName();
+        this.documentDetailsLength = documentDetailsLength != null ? documentDetailsLength.intValue() : 0;
     }
+
+
+
     public DocumentResponse(
             String title,
             String fileNo,
             String subject,
-            String version,
             String categoryName,
             String branchName,
             Integer employeeId,
@@ -60,7 +53,6 @@ public class DocumentResponse {
         this.title = title;
         this.fileNo = fileNo;
         this.subject = subject;
-        this.version = version;
         this.categoryName = categoryName;
         this.branchName = branchName;
         this.employeeId = employeeId;
