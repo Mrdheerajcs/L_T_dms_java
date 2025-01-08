@@ -139,19 +139,25 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
 //for download report
 @Query("""
-       SELECT new com.dmsBackend.response.DocumentResponse(
-           dh.title, dh.fileNo, dh.subject, dd.version,
-           dh.categoryMaster.name, e.branch.name, e.department.name,
-           dh.createdOn, dh.approvalStatus, SIZE(dh.documentDetails))
-       FROM DocumentHeader dh
-       JOIN dh.documentDetails dd
-       JOIN dh.employee e
-       WHERE dh.categoryMaster.id = :categoryId
-         AND dh.approvalStatus = :approvalStatus
-         AND dh.createdOn BETWEEN :startDate AND :endDate
-         AND e.branch.id = :branchId
-         AND e.department.id = :departmentId
-       """)
+    SELECT new com.dmsBackend.response.DocumentResponse(
+        dh.title, dh.fileNo, dh.subject, 
+        cm.name, b.name, d.name, 
+        dh.createdOn, dh.approvalStatus, COUNT(dd.id))
+    FROM DocumentHeader dh
+    JOIN dh.documentDetails dd
+    JOIN dh.employee e
+    JOIN dh.categoryMaster cm
+    JOIN e.branch b
+    JOIN e.department d
+    WHERE dh.categoryMaster.id = :categoryId
+      AND dh.approvalStatus = :approvalStatus
+      AND dh.createdOn BETWEEN :startDate AND :endDate
+      AND e.branch.id = :branchId
+      AND e.department.id = :departmentId
+    GROUP BY dh.title, dh.fileNo, dh.subject, 
+             cm.name, b.name, d.name, 
+             dh.createdOn, dh.approvalStatus
+""")
 List<DocumentResponse> findFilteredDocuments(
         @Param("categoryId") Integer categoryId,
         @Param("approvalStatus") DocApprovalStatus approvalStatus,
@@ -164,20 +170,26 @@ List<DocumentResponse> findFilteredDocuments(
 
 
     @Query("""
-   SELECT new com.dmsBackend.response.DocumentResponse(
-       dh.title, dh.fileNo, dh.subject, dd.version,
-       dh.categoryMaster.name, e.branch.name, e.department.name,
-       dh.createdOn, dh.approvalStatus, SIZE(dh.documentDetails))
-   FROM DocumentHeader dh
-   JOIN dh.documentDetails dd
-   JOIN dh.employee e
-   WHERE dh.categoryMaster.id = :categoryId
-     AND dh.approvalStatus = :approvalStatus
-     AND (dh.createdOn BETWEEN :startDate AND :endDate)
-     AND e.branch.id = :branchId
-     AND e.department.id = :departmentId
-     AND e.id = :employeeId
-   """)
+        SELECT new com.dmsBackend.response.DocumentResponse(
+            dh.title, dh.fileNo, dh.subject,
+            cm.name, b.name, d.name,
+            dh.createdOn, dh.approvalStatus, COUNT(dd.id))
+        FROM DocumentHeader dh
+        JOIN dh.documentDetails dd
+        JOIN dh.employee e
+        JOIN dh.categoryMaster cm
+        JOIN e.branch b
+        JOIN e.department d
+        WHERE dh.categoryMaster.id = :categoryId
+          AND dh.approvalStatus = :approvalStatus
+          AND dh.createdOn BETWEEN :startDate AND :endDate
+          AND e.branch.id = :branchId
+          AND e.department.id = :departmentId
+          AND e.id = :employeeId
+        GROUP BY dh.title, dh.fileNo, dh.subject, 
+                 cm.name, b.name, d.name, 
+                 dh.createdOn, dh.approvalStatus
+    """)
     List<DocumentResponse> findFilteredDocumentsById(
             @Param("categoryId") Integer categoryId,
             @Param("approvalStatus") DocApprovalStatus approvalStatus,
@@ -185,9 +197,8 @@ List<DocumentResponse> findFilteredDocuments(
             @Param("endDate") Timestamp endDate,
             @Param("branchId") Integer branchId,
             @Param("departmentId") Integer departmentId,
-            @Param("employeeId") Integer employeeId // Fixed the missing comma here
+            @Param("employeeId") Integer employeeId
     );
-
 
 
     Optional<DocumentHeader> findByQrPath(String qrPath);
