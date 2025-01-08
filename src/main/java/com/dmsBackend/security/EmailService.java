@@ -1,12 +1,15 @@
 package com.dmsBackend.security;
 
 import com.dmsBackend.entity.Employee;
+import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.Map;
 
 @Service
 public class EmailService {
@@ -122,6 +125,152 @@ public class EmailService {
 
 
     }
+
+
+
+    public void sendUpdateNotification(Employee existingEmployee) {
+        try {
+            MimeMessage mimeMessage = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, "utf-8");
+
+            helper.setTo(existingEmployee.getEmail());
+            helper.setSubject("Employee Update Notification");
+
+            Map<String, Boolean> changedFields = getChangedFields(existingEmployee, existingEmployee);
+
+            String htmlMsg = "<!DOCTYPE html>"
+                    + "<html lang='en'>"
+                    + "<head>"
+                    + "<meta charset='UTF-8'>"
+                    + "<meta name='viewport' content='width=device-width, initial-scale=1.0'>"
+                    + "<style>"
+                    + "body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }"
+                    + ".container { max-width: 600px; margin: 0 auto; padding: 20px; }"
+                    + ".header { background-color: #f8f9fa; padding: 20px; text-align: center; }"
+                    + ".content { background-color: #ffffff; padding: 20px; }"
+                    + ".footer { background-color: #f8f9fa; padding: 20px; text-align: center; font-size: 12px; }"
+                    + "table { width: 100%; border-collapse: collapse; }"
+                    + "th, td { padding: 10px; border-bottom: 1px solid #ddd; }"
+                    + "th { background-color: #f2f2f2; }"
+                    + ".highlight { background-color: #fffacd; font-weight: bold; }"
+                    + "</style>"
+                    + "</head>"
+                    + "<body>"
+                    + "<div class='container'>"
+                    + "<div class='header'>"
+                    + "<h1>Employee Update Notification</h1>"
+                    + "</div>"
+                    + "<div class='content'>"
+                    + "<p>Dear " + existingEmployee.getName() + ",</p>"
+                    + "<p>Your employee record has been successfully updated.</p>"
+                    + "<h2>Updated Details:</h2>"
+                    + "<table>"
+                    + "<tr><th>Field</th><th>Value</th></tr>"
+                    + "<tr" + (changedFields.get("name") ? " class='highlight'" : "") + "><td>Name</td><td>" + existingEmployee.getName() + "</td></tr>"
+                    + "<tr" + (changedFields.get("email") ? " class='highlight'" : "") + "><td>Email</td><td>" + existingEmployee.getEmail() + "</td></tr>"
+                    + "<tr" + (changedFields.get("mobile") ? " class='highlight'" : "") + "><td>Mobile</td><td>" + existingEmployee.getMobile() + "</td></tr>"
+                    + "<tr" + (changedFields.get("branch") ? " class='highlight'" : "") + "><td>Branch</td><td>" + (existingEmployee.getBranch() != null ? existingEmployee.getBranch().getName() : "N/A") + "</td></tr>"
+                    + "<tr" + (changedFields.get("department") ? " class='highlight'" : "") + "><td>Department</td><td>" + (existingEmployee.getDepartment() != null ? existingEmployee.getDepartment().getName() : "N/A") + "</td></tr>"
+                    + "</table>"
+                    + "<p><strong>If you did not request this change, please contact the administrator immediately.</strong></p>"
+                    + "</div>"
+                    + "<div class='footer'>"
+                    + "<p>Best regards,<br>The Company Team</p>"
+                    + "</div>"
+                    + "</div>"
+                    + "</body>"
+                    + "</html>";
+
+            helper.setText(htmlMsg, true); // Use this to send an HTML email
+
+            mailSender.send(mimeMessage);
+            System.out.println("Update notification sent successfully to " + existingEmployee.getEmail());
+        } catch (MessagingException e) {
+            System.err.println("Error: Failed to send update notification to " + existingEmployee.getEmail() + ". " + e.getMessage());
+        }
+    }
+
+    private Map<String, Boolean> getChangedFields(Employee existingEmployee, Employee updatedEmployee) {
+        Map<String, Boolean> changedFields = new HashMap<>();
+        changedFields.put("name", !existingEmployee.getName().equals(updatedEmployee.getName()));
+        changedFields.put("email", !existingEmployee.getEmail().equals(updatedEmployee.getEmail()));
+        changedFields.put("mobile", !existingEmployee.getMobile().equals(updatedEmployee.getMobile()));
+        changedFields.put("branch", (existingEmployee.getBranch() == null && updatedEmployee.getBranch() != null) ||
+                (existingEmployee.getBranch() != null && updatedEmployee.getBranch() == null) ||
+                (existingEmployee.getBranch() != null && updatedEmployee.getBranch() != null &&
+                        !existingEmployee.getBranch().getName().equals(updatedEmployee.getBranch().getName())));
+        changedFields.put("department", (existingEmployee.getDepartment() == null && updatedEmployee.getDepartment() != null) ||
+                (existingEmployee.getDepartment() != null && updatedEmployee.getDepartment() == null) ||
+                (existingEmployee.getDepartment() != null && updatedEmployee.getDepartment() != null &&
+                        !existingEmployee.getDepartment().getName().equals(updatedEmployee.getDepartment().getName())));
+        return changedFields;
+    }
+
+
+
+
+    public void sendStatusUpdateNotification(Employee existingEmployee, boolean isActive) {
+        try {
+            MimeMessage mimeMessage = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, "utf-8");
+
+            helper.setTo(existingEmployee.getEmail());
+            helper.setSubject("Employee Status Update Notification");
+
+            String status = isActive ? "Activated" : "Deactivated";
+            String statusColor = isActive ? "#28a745" : "#dc3545";
+
+            String htmlMsg = "<!DOCTYPE html>"
+                    + "<html lang='en'>"
+                    + "<head>"
+                    + "<meta charset='UTF-8'>"
+                    + "<meta name='viewport' content='width=device-width, initial-scale=1.0'>"
+                    + "<style>"
+                    + "body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }"
+                    + ".container { max-width: 600px; margin: 0 auto; padding: 20px; }"
+                    + ".header { background-color: #f8f9fa; padding: 20px; text-align: center; }"
+                    + ".content { background-color: #ffffff; padding: 20px; }"
+                    + ".footer { background-color: #f8f9fa; padding: 20px; text-align: center; font-size: 12px; }"
+                    + "table { width: 100%; border-collapse: collapse; }"
+                    + "th, td { padding: 10px; border-bottom: 1px solid #ddd; }"
+                    + "th { background-color: #f2f2f2; }"
+                    + "</style>"
+                    + "</head>"
+                    + "<body>"
+                    + "<div class='container'>"
+                    + "<div class='header'>"
+                    + "<h1>Employee Status Update</h1>"
+                    + "</div>"
+                    + "<div class='content'>"
+                    + "<p>Dear " + existingEmployee.getName() + ",</p>"
+                    + "<p>Your employee status has been successfully updated to: "
+                    + "<span style='font-weight: bold; color: " + statusColor + ";'>" + status + "</span></p>"
+                    + "<h2>Updated Details:</h2>"
+                    + "<table>"
+                    + "<tr><th>Name</th><td>" + existingEmployee.getName() + "</td></tr>"
+                    + "<tr><th>Email</th><td>" + existingEmployee.getEmail() + "</td></tr>"
+                    + "<tr><th>Mobile</th><td>" + existingEmployee.getMobile() + "</td></tr>"
+                    + "<tr><th>Branch</th><td>" + (existingEmployee.getBranch() != null ? existingEmployee.getBranch().getName() : "N/A") + "</td></tr>"
+                    + "<tr><th>Department</th><td>" + (existingEmployee.getDepartment() != null ? existingEmployee.getDepartment().getName() : "N/A") + "</td></tr>"
+                    + "</table>"
+                    + "<p><strong>If you did not request this change, please contact the administrator immediately.</strong></p>"
+                    + "</div>"
+                    + "<div class='footer'>"
+                    + "<p>Best regards,<br>The Company Team</p>"
+                    + "</div>"
+                    + "</div>"
+                    + "</body>"
+                    + "</html>";
+
+            helper.setText(htmlMsg, true); // Use this to send an HTML email
+
+            mailSender.send(mimeMessage);
+            System.out.println("Status update notification sent successfully to " + existingEmployee.getEmail());
+        } catch (MessagingException e) {
+            System.err.println("Error: Failed to send status update notification to " + existingEmployee.getEmail() + ". " + e.getMessage());
+        }
+    }
+
 
 
 }

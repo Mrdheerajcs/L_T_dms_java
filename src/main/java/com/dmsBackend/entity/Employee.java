@@ -65,19 +65,6 @@ public class Employee implements UserDetails {
     @JoinColumn(name = "role_id")
     private RoleMaster role;
 
-//    @ManyToOne
-//    @JoinColumn(name = "category_master_id")  // New mapping for CategoryMaster
-//    @JsonIgnore
-//    private CategoryMaster category;
-
-//    @ManyToOne(fetch = FetchType.EAGER) // Fetch createdBy eagerly
-//    @JoinColumn(name = "created_by_id")
-//    private Employee createdBy;
-//
-//    @ManyToOne(fetch = FetchType.EAGER) // Fetch updatedBy eagerly
-//    @JoinColumn(name = "updated_by_id")
-//    private Employee updatedBy;
-
 
     @ManyToOne(fetch = FetchType.EAGER) // Fetch updatedBy eagerly
     @JoinColumn(name = "updated_by_id")
