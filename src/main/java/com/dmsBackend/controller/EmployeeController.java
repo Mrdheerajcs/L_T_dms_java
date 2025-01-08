@@ -5,6 +5,7 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.response.*;
+import com.dmsBackend.security.EmailService;
 import com.dmsBackend.service.*;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -56,6 +57,9 @@ public class EmployeeController {
     @Autowired
     private DepartmentMasterService departmentMasterService;
 
+    @Autowired
+    private EmailService emailService;
+
 
 
     public EmployeeController(
@@ -77,12 +81,6 @@ public class EmployeeController {
     @Transactional
     public ResponseEntity<?> updateEmployee(@PathVariable Integer id, @RequestBody Employee employeeDetails) {
         try {
-            // Find the existing employee
-            Employee existingEmployee = employeeService.findById(id);
-            if (existingEmployee == null) {
-                return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Employee not found with ID: " + id);
-            }
-
             // Get the current authenticated user
             User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
             Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
@@ -91,35 +89,32 @@ public class EmployeeController {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Current user not found");
             }
 
-            // Update employee details without changing role or password
-            if (employeeDetails.getName() != null) {
-                existingEmployee.setName(employeeDetails.getName());
-            }
-            if (employeeDetails.getEmail() != null) {
-                existingEmployee.setEmail(employeeDetails.getEmail());
-            }
-            if (employeeDetails.getMobile() != null) {
-                existingEmployee.setMobile(employeeDetails.getMobile());
-            }
-            if (employeeDetails.getBranch() != null) {
-                existingEmployee.setBranch(employeeDetails.getBranch());
-            }
-            if (employeeDetails.getDepartment() != null) {
-                existingEmployee.setDepartment(employeeDetails.getDepartment());
+            // Call the service to update the employee details
+            com.dmsBackend.response.ApiResponse<Employee> apiResponse = employeeService.updateEmployeeDetails(
+                    id,
+                    employeeDetails.getName(),
+                    employeeDetails.getEmail(),
+                    employeeDetails.getMobile(),
+                    employeeDetails.getBranch() != null ? employeeDetails.getBranch().getId() : null,
+                    employeeDetails.getDepartment() != null ? employeeDetails.getDepartment().getId() : null
+            );
+
+            // If employee update fails or is not found, return the response from service
+            if (apiResponse.getStatus() != HttpStatus.OK.value()) {
+                return ResponseEntity.status(apiResponse.getStatus())
+                        .body(apiResponse.getMessage());
             }
 
-            // Set updatedBy and updatedOn
-            existingEmployee.setUpdatedBy(currentEmployee);
-            existingEmployee.setUpdatedOn(Helper.getCurrentTimeStamp());
+            // Send email notification after the update
+            emailService.sendUpdateNotification(apiResponse.getResponse());
 
-            // Save updated employee without role and password changes
-            Employee updatedEmployee = employeeService.save(existingEmployee);
-
-            return ResponseEntity.ok(updatedEmployee);
+            return ResponseEntity.ok(apiResponse.getResponse());
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error updating employee: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error updating employee: " + e.getMessage());
         }
     }
+
 
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<ApiResponse> deleteByIdEmployee(@PathVariable Integer id) {
@@ -153,7 +148,9 @@ public class EmployeeController {
     public ResponseEntity<ApiResponse> updateEmployeeStatus(@PathVariable Integer id, @RequestBody Boolean isActive) {
         employeeService.updateEmployeeStatus(id, isActive);
         return ResponseEntity.ok(new ApiResponse("Employee status updated successfully.", true));
-    }    //update role
+    }
+
+    //update role
 //    @PutMapping("/employee/{identifier}/role")
 //    public ResponseEntity<?> updateEmployeeRole(@PathVariable String identifier, @RequestBody Map<String, String> requestBody) {
 //        String roleName = requestBody.get("roleName");

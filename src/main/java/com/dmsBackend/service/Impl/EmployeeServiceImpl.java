@@ -5,7 +5,7 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
-import com.dmsBackend.service.EmployeeRoleService;
+import com.dmsBackend.security.EmailService;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -13,6 +13,8 @@ import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -53,8 +55,17 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Autowired
     private EmployeeRoleRepository employeeRoleRepository;
 
+    @Autowired
+    private EmailService emailService;
+
     @Value("${document.storage.path}")
     private String documentStoragePath;
+
+    private final JavaMailSender mailSender;
+
+    public EmployeeServiceImpl(JavaMailSender mailSender) {
+        this.mailSender = mailSender;
+    }
 
 
     @Override
@@ -83,8 +94,20 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Override
     @Transactional
     public Employee save(Employee employee) {
-        // Set timestamps
-        employee.setCreatedOn(Helper.getCurrentTimeStamp());
+        // Fetch the existing employee from the database
+        Employee existingEmployee = employeeRepository.findById(employee.getId())
+                .orElseThrow(() -> new RuntimeException("Employee Not Found"));
+
+        // Retain the existing password if the new password is null or empty
+        if (employee.getPassword() == null || employee.getPassword().isEmpty()) {
+            employee.setPassword(existingEmployee.getPassword());
+        } else {
+            // Encode the new password before saving
+            employee.setPassword(passwordEncoder.encode(employee.getPassword()));
+        }
+
+        // Set updated timestamps
+        employee.setCreatedOn(existingEmployee.getCreatedOn()); // Retain createdOn timestamp
         employee.setUpdatedOn(Helper.getCurrentTimeStamp());
 
         // Find and set branch
@@ -92,6 +115,8 @@ public class EmployeeServiceImpl implements EmployeeService {
             BranchMaster branchMaster = branchMasterRepository.findById(employee.getBranch().getId())
                     .orElseThrow(() -> new RuntimeException("Branch Not Found"));
             employee.setBranch(branchMaster);
+        } else {
+            employee.setBranch(existingEmployee.getBranch());
         }
 
         // Find and set department
@@ -99,17 +124,66 @@ public class EmployeeServiceImpl implements EmployeeService {
             DepartmentMaster department = departmentMasterRepository.findById(employee.getDepartment().getId())
                     .orElseThrow(() -> new RuntimeException("Department Not Found"));
             employee.setDepartment(department);
+        } else {
+            employee.setDepartment(existingEmployee.getDepartment());
         }
 
-        employee.setActive(true);
+        // Retain active status
+        employee.setActive(existingEmployee.isActive());
 
-        // Encode the password before saving
-        employee.setPassword(passwordEncoder.encode(employee.getPassword()));
-
-        // Save the employee
+        // Save and return the updated employee
         return employeeRepository.save(employee);
     }
 
+    @Override
+    @Transactional
+    public ApiResponse<Employee> updateEmployeeDetails(Integer employeeId, String name, String email, String mobile,
+                                                       Integer branchId, Integer departmentId) {
+        Optional<Employee> employeeOptional = employeeRepository.findById(employeeId);
+        if (employeeOptional.isEmpty()) {
+            return ResponseUtils.createNotFoundResponse("Employee not found", HttpStatus.NOT_FOUND.value());
+        }
+
+        Employee employee = employeeOptional.get();
+
+        // Update name
+        if (name != null && !name.isEmpty()) {
+            employee.setName(name);
+        }
+
+        // Update email
+        if (email != null && !email.isEmpty()) {
+            employee.setEmail(email);
+        }
+
+        // Update mobile
+        if (mobile != null && !mobile.isEmpty()) {
+            employee.setMobile(mobile);
+        }
+
+        // Update branch
+        if (branchId != null) {
+            Optional<BranchMaster> branchOptional = branchMasterRepository.findById(branchId);
+            if (branchOptional.isEmpty()) {
+                return ResponseUtils.createNotFoundResponse("Branch not found", HttpStatus.NOT_FOUND.value());
+            }
+            employee.setBranch(branchOptional.get());
+        }
+
+        // Update department
+        if (departmentId != null) {
+            Optional<DepartmentMaster> departmentOptional = departmentMasterRepository.findById(departmentId);
+            if (departmentOptional.isEmpty()) {
+                return ResponseUtils.createNotFoundResponse("Department not found", HttpStatus.NOT_FOUND.value());
+            }
+            employee.setDepartment(departmentOptional.get());
+        }
+
+        // Save the updated employee details
+        employee = employeeRepository.save(employee);
+
+        return ResponseUtils.createSuccessResponse(employee, new TypeReference<>() {});
+    }
     @Override
     public Employee findByEmail(String email) {
         return employeeRepository.findByEmail(email)
@@ -136,9 +210,14 @@ public class EmployeeServiceImpl implements EmployeeService {
     public void updateEmployeeStatus(Integer id, boolean isActive) {
         Employee employee = employeeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
+
         employee.setActive(isActive);
         employee.setUpdatedOn(Helper.getCurrentTimeStamp());
         employeeRepository.save(employee);
+
+        // Send email notification
+        String status = isActive ? "Activated" : "Deactivated";
+        emailService.sendStatusUpdateNotification(employee, isActive);
     }
 
     @Override
@@ -667,6 +746,10 @@ public class EmployeeServiceImpl implements EmployeeService {
         Employee emp = employeeRepository.save(employee);
         return ResponseUtils.createSuccessResponse(emp, new TypeReference<>() {});
     }
+
+
+
+
 
 }
 

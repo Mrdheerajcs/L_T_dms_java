@@ -18,6 +18,10 @@ public interface EmployeeService {
     Employee create(Employee employee);
 
     Employee save(Employee employee);
+
+    ApiResponse<Employee> updateEmployeeDetails(Integer employeeId, String name, String email, String mobile,
+                                                Integer branchId, Integer departmentId);
+
     Employee findByEmail(String email);
     Employee findById(Integer id);
     void deleteByIdEmployee(Integer id);
@@ -73,5 +77,7 @@ public interface EmployeeService {
     Employee updateProfile(Employee employee, Integer loggedInEmployeeId);
 
     ApiResponse<Employee> switchEmployeeRole(String employeeIdentifier, String targetRoleName, Employee currentEmployee);
+
+
 
 }
