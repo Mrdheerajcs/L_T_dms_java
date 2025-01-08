@@ -123,16 +123,10 @@ public class ScannerService {
                 Dispatch device = Dispatch.call(scannerDevice, "Connect").toDispatch();
                 Dispatch scannerItem = Dispatch.call(device, "Items").toDispatch();
                 Dispatch item = Dispatch.call(scannerItem, "Item", 1).toDispatch();
-                Dispatch properties = Dispatch.get(item, "Properties").toDispatch();
 
-                // Configure scanner
-                setWiaProperty(properties, "6147", 300); // X resolution
-                setWiaProperty(properties, "6148", 300); // Y resolution
-                setWiaProperty(properties, "6146", 4);   // Color mode
-                setWiaProperty(properties, "6149", 827); // Width
-                setWiaProperty(properties, "6150", 1169); // Height
+                // Default settings are used, so we skip setting specific properties
 
-                logger.info("Scanner properties configured");
+                logger.info("Scanner initialized with default settings");
 
                 for (int page = 1; page <= totalPages; page++) {
                     logger.info("Scanning page " + page);
