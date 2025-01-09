@@ -126,11 +126,14 @@
 			<version>3.5.2</version>
 		</dependency>
 
-		<!--		<dependency>-->
-		<!--            <groupId>jakarta.validation</groupId>-->
-		<!--            <artifactId>jakarta.validation-api</artifactId>-->
-		<!--            <version>3.0.2</version>-->
-		<!--        </dependency>-->
+		<dependency>
+			<groupId>com.external.lib</groupId>
+			<artifactId>jacob</artifactId>
+			<version>1.21</version>
+			<scope>system</scope>
+			<systemPath>${project.basedir}/lib/jacob-1.21/jacob.jar</systemPath>
+		</dependency>
+
 		<dependency>
 			<groupId>jakarta.validation</groupId>
 			<artifactId>jakarta.validation-api</artifactId>
