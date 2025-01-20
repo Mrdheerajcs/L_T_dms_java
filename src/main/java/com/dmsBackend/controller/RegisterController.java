@@ -3,9 +3,12 @@ package com.dmsBackend.controller;
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.payloads.Helper;
+import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.NotificationService;
 import com.dmsBackend.service.RoleMasterService;
+import com.dmsBackend.utils.ResponseUtils;
+import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +42,9 @@ public class RegisterController {
 
     @Autowired
     private RoleMasterService roleMasterService;
+
+    @Autowired
+    private  EmployeeRepository employeeRepository;
 
     @Autowired
     private JavaMailSender mailSender;
@@ -184,14 +190,21 @@ public class RegisterController {
 
     @PostMapping("/create")
     @Transactional
-    public ResponseEntity<?> createEmployee(@Valid @RequestBody Employee employee, BindingResult result) {
+    public ResponseEntity<ApiResponse> createEmployee(@Valid @RequestBody Employee employee, BindingResult result) {
         try {
+            if (employeeRepository.existsByEmail(employee.getEmail())) {
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(
+                        new ApiResponse("An employee with the email address " + employee.getEmail() + " already exists. Please use a different email address.", false)
+                );
+            }
             // Validate input fields
             if (result.hasErrors()) {
-                List<String> errors = result.getFieldErrors().stream()
+                String errors = result.getFieldErrors().stream()
                         .map(err -> err.getField() + ": " + err.getDefaultMessage())
-                        .collect(Collectors.toList());
-                return ResponseEntity.badRequest().body(errors);
+                        .collect(Collectors.joining(", "));
+                return ResponseEntity.badRequest().body(
+                        new ApiResponse("Validation errors: " + errors, false)
+                );
             }
 
             // Generate and encode password
@@ -201,16 +214,18 @@ public class RegisterController {
             // Get the current logged-in admin user
             Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
             if (!(principal instanceof User)) {
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                        .body("You are not authorized to perform this action. Please log in.");
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
+                        new ApiResponse("Unauthorized access. Please log in.", false)
+                );
             }
 
             User currentUser = (User) principal;
             Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
 
             if (currentEmployee == null) {
-                return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body("You do not have permission to create employees.");
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+                        new ApiResponse("You do not have permission to create employees.", false)
+                );
             }
 
             // Set creator and timestamps
@@ -221,34 +236,34 @@ public class RegisterController {
             Employee savedEmployee = employeeService.create(employee);
 
             // Send notification to department admins
-             notificationService.createNewEmployeeNotification(savedEmployee);
-
+            notificationService.createNewEmployeeNotification(savedEmployee);
 
             // Send email with the generated password
             sendPasswordEmail(employee.getEmail(), generatedPassword);
 
-            return ResponseEntity.ok("Employee created successfully.");
+            return ResponseEntity.ok(new ApiResponse("Employee created successfully.", true));
         } catch (DataIntegrityViolationException e) {
-            // Handle specific constraint violations with clear messages
-            if (e.getMessage().contains("unique_email")) {
-                return ResponseEntity.status(HttpStatus.CONFLICT)
-                        .body("This email address is already registered. Please use a different email.");
+            String errorMessage = "An entry with these details already exists. Please check and try again.";
+            if (e.getMessage().contains("email")) {
+                errorMessage = "This email address is already registered. Please use a different email.";
+            } else if (e.getMessage().contains("mobile")) {
+                errorMessage = "This mobile number is already in use. Please use a different mobile number.";
             }
-            if (e.getMessage().contains("unique_mobile")) {
-                return ResponseEntity.status(HttpStatus.CONFLICT)
-                        .body("This mobile number is already in use. Please use a different mobile number.");
-            }
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body("An entry with these details already exists. Please check and try again.");
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(
+                    new ApiResponse(errorMessage, false)
+            );
         } catch (Exception e) {
-            // Log the actual error for backend debugging
-            //logger.error("Employee creation error", e);
+            // Log the actual error for debugging
+            // logger.error("Employee creation error", e);
 
             // Return a generic user-friendly message
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("We encountered an issue while processing your request. Please try again later.");
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
+                    new ApiResponse("We encountered an issue while processing your request. Please try again later.", false)
+            );
         }
     }
+
+
 
     private String generatePassword(String username, String mobile) {
         String usernamePrefix = username.length() >= 4 ? username.substring(0, 4).toUpperCase() : username.toUpperCase();

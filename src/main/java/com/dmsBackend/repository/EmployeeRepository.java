@@ -17,6 +17,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
     // Find an employee by email
     Optional<Employee> findByEmail(String email);
 
+    boolean existsByEmail(String email);
     Optional<Employee> findByRoleAndBranch(RoleMaster role, BranchMaster branch);
 
     List<Employee> findByBranch(BranchMaster branchId);
