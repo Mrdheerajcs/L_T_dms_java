@@ -20,4 +20,6 @@ public interface DepartmentMasterService {
 
     DepartmentMaster findByIdDep(Integer id);
     DepartmentMaster updateStatusDepartment(Integer id, Integer isApproved);
+
+    DepartmentMaster findById(Integer id);
 }

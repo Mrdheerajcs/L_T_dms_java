@@ -4,6 +4,7 @@ import com.dmsBackend.entity.Employee;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.service.EmployeeService;
+import com.dmsBackend.service.NotificationService;
 import com.dmsBackend.service.RoleMasterService;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
@@ -41,6 +42,9 @@ public class RegisterController {
 
     @Autowired
     private JavaMailSender mailSender;
+
+    @Autowired
+    private NotificationService notificationService;
 
 //    @PostMapping("/newRegister")
 //    public ResponseEntity<ApiResponse> registerUser(@RequestBody Employee employee) {
@@ -215,6 +219,10 @@ public class RegisterController {
 
             // Save employee
             Employee savedEmployee = employeeService.create(employee);
+
+            // Send notification to department admins
+             notificationService.createNewEmployeeNotification(savedEmployee);
+
 
             // Send email with the generated password
             sendPasswordEmail(employee.getEmail(), generatedPassword);

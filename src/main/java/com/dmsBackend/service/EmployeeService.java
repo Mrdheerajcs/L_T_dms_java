@@ -79,5 +79,8 @@ public interface EmployeeService {
     ApiResponse<Employee> switchEmployeeRole(String employeeIdentifier, String targetRoleName, Employee currentEmployee);
 
 
+    List<Employee> findByDepartmentAndRole(Integer id, String departmentAdmin);
+
+
 
 }

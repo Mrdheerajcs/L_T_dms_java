@@ -8,9 +8,11 @@ import com.dmsBackend.response.*;
 import com.dmsBackend.service.BranchMasterService;
 import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentHeaderService;
+import com.dmsBackend.service.NotificationService;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,7 +27,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
+@Slf4j
 @Service
 @Transactional
 public class DocumentHeaderServiceImpl implements DocumentHeaderService {
@@ -35,6 +37,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Autowired
     private PDFGenerator pdfGenerator;
+
+    @Autowired
+    private NotificationService notificationService;
 
     @Autowired
     private ExcelsGenerator excelGenerator;
@@ -132,9 +137,27 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
             List<DocumentSaveRequest.FilePathVersion> filePaths = documentSaveRequest.getFilePaths();
 
+            // Fetch the full employee object
+            Employee fullEmployee = employeeRepository.findById(documentHeader.getEmployee().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
+            documentHeader.setEmployee(fullEmployee);
+
+            System.out.println("Saving document header");
             DocumentHeader savedDocumentHeader = saveDocumentHeader(documentHeader);
 
+            log.info("Saving file details");
             documentDetailsService.saveFileDetails(savedDocumentHeader, filePaths);
+
+            //  this line to create notifications
+            log.info("Creating notification for document ID: {}", savedDocumentHeader.getId());
+            System.out.println("Calling notification service");
+            try {
+                notificationService.createNewDocumentSavedNotification(savedDocumentHeader);
+                log.info("Notification creation completed successfully");
+            } catch (Exception e) {
+                log.error("Error creating notification: ", e);
+                // Consider whether you want to throw this exception or just log it
+            }
 
             List<DocumentDetailsResponse> documentDetailsList =
                     documentDetailsService.findDocumentsByHeaderId(savedDocumentHeader.getId());
@@ -146,6 +169,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             apiResponse.setStatus(HttpStatus.OK.value());
             apiResponse.setMessage("Document and files saved successfully");
             apiResponse.setResponse(responseData);
+
         } catch (ResourceConflictException e) {
             apiResponse.setStatus(HttpStatus.CONFLICT.value());
             apiResponse.setMessage(e.getMessage());
@@ -308,7 +332,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             documentHeader.setApprovalStatusOn(new Timestamp(System.currentTimeMillis()));
         }
 
-        return documentHeaderRepository.save(documentHeader);
+        // Save the updated document header
+        DocumentHeader updatedDocumentHeader = documentHeaderRepository.save(documentHeader);
+
+        // Create a notification
+        notificationService.createDocumentNotification(updatedDocumentHeader);
+
+        return updatedDocumentHeader;
+
     }
 
     //Delete Document

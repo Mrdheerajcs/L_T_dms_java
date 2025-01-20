@@ -9,6 +9,7 @@ import com.dmsBackend.repository.BranchMasterRepository;
 import com.dmsBackend.repository.DepartmentMasterRepository;
 import com.dmsBackend.response.DepartmentResponse;
 import com.dmsBackend.service.DepartmentMasterService;
+import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -107,5 +108,12 @@ public class DepartmentMasterServiceImpl implements DepartmentMasterService {
         departmentMaster.setIsActive(isApproved);
         return departmentMasterRepository.save(departmentMaster);
     }
+
+    @Override
+    public DepartmentMaster findById(Integer id) {
+        return departmentMasterRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("DepartmentMaster not found for ID: " + id));
+    }
+
 
 }

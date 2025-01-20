@@ -7,11 +7,14 @@ import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
 import com.dmsBackend.security.EmailService;
 import com.dmsBackend.service.EmployeeService;
+import com.dmsBackend.service.NotificationService;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -27,11 +30,15 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+
 @Service
+@Slf4j
 public class EmployeeServiceImpl implements EmployeeService {
 
     @Autowired
@@ -57,6 +64,10 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Autowired
     private EmailService emailService;
+
+    @Lazy
+    @Autowired
+    private NotificationService notificationService;
 
     @Value("${document.storage.path}")
     private String documentStoragePath;
@@ -134,7 +145,6 @@ public class EmployeeServiceImpl implements EmployeeService {
         // Save and return the updated employee
         return employeeRepository.save(employee);
     }
-
     @Override
     @Transactional
     public ApiResponse<Employee> updateEmployeeDetails(Integer employeeId, String name, String email, String mobile,
@@ -145,45 +155,66 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
 
         Employee employee = employeeOptional.get();
+        Map<String, Boolean> changedFields = new HashMap<>();
 
         // Update name
-        if (name != null && !name.isEmpty()) {
+        if (name != null && !name.isEmpty() && !name.equals(employee.getName())) {
             employee.setName(name);
+            changedFields.put("name", true);
         }
 
         // Update email
-        if (email != null && !email.isEmpty()) {
+        if (email != null && !email.isEmpty() && !email.equals(employee.getEmail())) {
             employee.setEmail(email);
+            changedFields.put("email", true);
         }
 
         // Update mobile
-        if (mobile != null && !mobile.isEmpty()) {
+        if (mobile != null && !mobile.isEmpty() && !mobile.equals(employee.getMobile())) {
             employee.setMobile(mobile);
+            changedFields.put("mobile", true);
         }
 
         // Update branch
-        if (branchId != null) {
+        if (branchId != null && (employee.getBranch() == null || !branchId.equals(employee.getBranch().getId()))) {
             Optional<BranchMaster> branchOptional = branchMasterRepository.findById(branchId);
             if (branchOptional.isEmpty()) {
                 return ResponseUtils.createNotFoundResponse("Branch not found", HttpStatus.NOT_FOUND.value());
             }
             employee.setBranch(branchOptional.get());
+            changedFields.put("branch", true);
         }
 
         // Update department
-        if (departmentId != null) {
+        if (departmentId != null && (employee.getDepartment() == null || !departmentId.equals(employee.getDepartment().getId()))) {
             Optional<DepartmentMaster> departmentOptional = departmentMasterRepository.findById(departmentId);
             if (departmentOptional.isEmpty()) {
                 return ResponseUtils.createNotFoundResponse("Department not found", HttpStatus.NOT_FOUND.value());
             }
             employee.setDepartment(departmentOptional.get());
+            changedFields.put("department", true);
         }
 
         // Save the updated employee details
         employee = employeeRepository.save(employee);
 
+        // Create notification
+        if (!changedFields.isEmpty()) {
+            // Make sure only valid boolean values are stored
+            for (Map.Entry<String, Boolean> entry : changedFields.entrySet()) {
+                if (entry.getValue() == null) {
+                    entry.setValue(false); // Default to false if null
+                }
+            }
+            notificationService.createEmployeeUpdateNotification(employee, "PROFILE_UPDATE", changedFields);
+        }
+
+
         return ResponseUtils.createSuccessResponse(employee, new TypeReference<>() {});
     }
+
+
+
     @Override
     public Employee findByEmail(String email) {
         return employeeRepository.findByEmail(email)
@@ -218,6 +249,10 @@ public class EmployeeServiceImpl implements EmployeeService {
         // Send email notification
         String status = isActive ? "Activated" : "Deactivated";
         emailService.sendStatusUpdateNotification(employee, isActive);
+
+        // Create notification with null changed fields since it's a status update
+        notificationService.createEmployeeUpdateNotification(employee, "STATUS_CHANGE", null);
+
     }
 
     @Override
@@ -272,6 +307,9 @@ public class EmployeeServiceImpl implements EmployeeService {
         if(!flag)
             employeeRepository.save(employee);
         updateEmployeeRole(employee,newRole,currentEmployee);
+
+        notificationService.createRoleAssignmentNotification(employee, newRole, currentEmployee);
+
         // Notify the user of the role change
         return(employee);
     }
@@ -748,6 +786,36 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
 
+
+    @Override
+    public List<Employee> findByDepartmentAndRole(Integer departmentId, String roleName) {
+        System.out.println("\n====== Finding Employees by Department and Role ======");
+        System.out.println("Department ID: " + departmentId);
+        System.out.println("Role Name: " + roleName);
+
+        try {
+            List<Employee> employees = employeeRepository.findByDepartmentIdAndRoleRole(departmentId, roleName);
+            System.out.println("Query executed successfully");
+            System.out.println("Found " + employees.size() + " employees");
+
+            if (employees.isEmpty()) {
+                System.out.println("WARNING: No employees found with role '" + roleName +
+                        "' in department ID " + departmentId);
+            } else {
+                System.out.println("\nFound employees:");
+                for (Employee emp : employees) {
+                    System.out.println("- " + emp.getName() +
+                            " (ID: " + emp.getId() +
+                            ", Role: " + emp.getRole().getRole() + ")");
+                }
+            }
+            return employees;
+        } catch (Exception e) {
+            System.out.println("ERROR in findByDepartmentAndRole: " + e.getMessage());
+            e.printStackTrace();
+            throw e;
+        }
+    }
 
 
 

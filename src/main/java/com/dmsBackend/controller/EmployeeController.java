@@ -12,6 +12,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -60,7 +61,9 @@ public class EmployeeController {
     @Autowired
     private EmailService emailService;
 
-
+    @Lazy
+    @Autowired
+    private NotificationService notificationService;
 
     public EmployeeController(
             EmployeeService employeeService,
@@ -105,11 +108,17 @@ public class EmployeeController {
                         .body(apiResponse.getMessage());
             }
 
-            // Send email notification after the update
-            emailService.sendUpdateNotification(apiResponse.getResponse());
+            // Isolate email notification logic from transaction
+            try {
+                emailService.sendUpdateNotification(apiResponse.getResponse());
+            } catch (Exception emailException) {
+                // Log the error but don't mark the transaction as rollback-only
+                emailException.printStackTrace();
+            }
 
             return ResponseEntity.ok(apiResponse.getResponse());
         } catch (Exception e) {
+            e.printStackTrace(); // Log the exception
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Error updating employee: " + e.getMessage());
         }
@@ -210,6 +219,8 @@ public class EmployeeController {
 
             // Notify the user of the role change
             notifyUserRole(updatedEmployee.getEmail(), roleName);
+
+
 
             return ResponseEntity.ok(
                     Map.of("message", "Role updated successfully for employee with identifier: " + identifier)
