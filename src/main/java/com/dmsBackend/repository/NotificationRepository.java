@@ -2,6 +2,7 @@ package com.dmsBackend.repository;
 
 
 import com.dmsBackend.entity.Notification;
+import com.dmsBackend.entity.NotificationType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -21,4 +22,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
 
     void deleteByIsReadTrue();
+
+    long countByEmployee_IdAndTypeInAndIsReadFalse(Integer employeeId, List<NotificationType> list);
+
+    long countByEmployee_IdAndTypeAndIsReadFalse(Integer employeeId, NotificationType notificationType);
 }

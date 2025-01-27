@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -44,12 +45,13 @@ public class NotificationController {
 
     @GetMapping("/unread-count")
     public ResponseEntity<ApiResponse<Map<String, Long>>> getUnreadCount(
-            @RequestParam Integer employeeId) {
+            @RequestParam Integer employeeId,
+            @RequestHeader("Role") String role) {
         try {
-            long count = notificationService.getUnreadCount(employeeId);
+            Map<String, Long> counts = notificationService.getUnreadCount(employeeId, role);
 
             ApiResponse<Map<String, Long>> response = new ApiResponse<>();
-            response.setResponse(Map.of("unreadCount", count));
+            response.setResponse(counts);
             response.setStatus(HttpStatus.OK.value());
             response.setMessage("Unread count retrieved successfully");
 
@@ -58,9 +60,9 @@ public class NotificationController {
             e.printStackTrace();
 
             ApiResponse<Map<String, Long>> errorResponse = new ApiResponse<>();
-            errorResponse.setResponse(null);
+            errorResponse.setResponse(Collections.emptyMap());
             errorResponse.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
-            errorResponse.setMessage("Failed to retrieve unread count");
+            errorResponse.setMessage("Failed to retrieve unread count: " + e.getMessage());
 
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
         }

@@ -83,6 +83,13 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
 
     Optional<Employee>findById(Integer empId);
 
-    List<Employee> findByDepartmentIdAndRoleRole(Integer departmentId, String roleName);
+    @Query("SELECT er.empId FROM EmployeeRole er " +
+            "WHERE er.roleId.role = :roleName " +
+            "AND er.empId.department.id = :departmentId " +
+            "AND er.isActive = true")
+    List<Employee> findByDepartmentIdAndRoleRole(
+            @Param("departmentId") Integer departmentId,
+            @Param("roleName") String roleName
+    );
 
 }

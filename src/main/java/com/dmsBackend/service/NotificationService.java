@@ -19,7 +19,7 @@ public interface NotificationService {
     public void createDocumentNotification(DocumentHeader document);
     public void createEmployeeUpdateNotification(Employee employee, String updateType, Map<String, Boolean> changedFields);
     public void markAsRead(Long notificationId);
-    public long getUnreadCount(Integer employeeId);
+    public Map<String, Long> getUnreadCount(Integer employeeId, String role);
     public List<NotificationDTO> getUserNotifications(Integer employeeId);
    public void createRoleAssignmentNotification(Employee employee, RoleMaster newRole, Employee assignedBy);
     public void createCustomNotification(Employee employee, String title, String message, String detailedMessage, NotificationType type, Integer referenceId, String referenceType);

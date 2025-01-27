@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -774,8 +775,40 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     // Get unread count
-    public long getUnreadCount(Integer employeeId) {
-        return notificationRepository.countByEmployeeIdAndIsReadFalse(employeeId);
+    public Map<String, Long> getUnreadCount(Integer employeeId, String role) {
+        Map<String, Long> counts = new HashMap<>();
+
+        if ("USER".equals(role)) {
+            long userNotificationCount = notificationRepository.countByEmployee_IdAndTypeInAndIsReadFalse(
+                    employeeId,
+                    Arrays.asList(
+                            NotificationType.EMPLOYEE_UPDATE,
+                            NotificationType.EMPLOYEE_STATUS_CHANGE,
+                            NotificationType.ROLE_UPDATE,
+                            NotificationType.DOCUMENT_APPROVAL,
+                            NotificationType.DOCUMENT_REJECTION
+                    )
+            );
+            counts.put("unreadCount", userNotificationCount);
+        } else if ("DEPARTMENT ADMIN".equals(role)) {
+            // Count notifications for NEW_DOCUMENT
+            long newDocumentCount = notificationRepository.countByEmployee_IdAndTypeAndIsReadFalse(
+                    employeeId,
+                    NotificationType.NEW_DOCUMENT
+            );
+
+            // Count notifications for NEW_EMPLOYEE_ADDED
+            long newEmployeeCount = notificationRepository.countByEmployee_IdAndTypeAndIsReadFalse(
+                    employeeId,
+                    NotificationType.NEW_EMPLOYEE_ADDED
+            );
+
+            // Sum up the total unread count
+            long totalCount = newEmployeeCount + newDocumentCount;
+            counts.put("unreadCount", totalCount);
+        }
+
+        return counts;
     }
 
     private NotificationDTO convertToDTO(Notification notification) {
