@@ -32,11 +32,11 @@ public class SwaggerConfig {
                 .info(new Info().title("Document Management System")
                         .description("Document Management System")
                         .version("1.0")
-                        .contact(new Contact().name("ARIGEN TECHNOLOGY PVT LTD.").email("info@arigen.com").url("www.arigentechnology.com"))
+                        .contact(new Contact().name("ARIGEN TECHNOLOGY PVT LTD.").email("info@arigentechnology.com").url("https://arigentechnology.com/"))
                         .license(new License().name("Apache 2.0").url("http://springdoc.org")))
                 .externalDocs(new ExternalDocumentation()
                         .description("Document Management System")
-                        .url("https://springshop.wiki.github.org/docs"));
+                        .url("https://github.com/arigen-tech"));
 
     }
 
