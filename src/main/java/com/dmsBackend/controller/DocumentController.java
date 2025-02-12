@@ -295,7 +295,6 @@ public class DocumentController {
         }
     }
 
-
     @GetMapping("/download/{branch}/{department}/{year}/{category}/{version}/{fileName}")
     public ResponseEntity<Resource> downloadFile(
             @PathVariable String branch,

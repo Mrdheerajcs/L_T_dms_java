@@ -50,7 +50,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     public List<String> uploadFiles(List<MultipartFile> files, String branch, String department, String category, String year, String version) {
         List<String> filePaths = new ArrayList<>();
 
-        // Replace spaces with underscores in the path components
         branch = branch.replace(" ", "_");
         department = department.replace(" ", "_");
         category = category.replace(" ", "_");
@@ -67,13 +66,35 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         }
 
         List<String> allowedMimeTypes = Arrays.asList(
+                // Document formats
                 "application/pdf",
                 "application/msword",
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 "application/vnd.ms-excel",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "text/plain",
+                "application/rtf",
+
+                // Image formats
                 "image/jpeg",
-                "image/png"
+                "image/png",
+                "image/gif",
+                "image/bmp",
+                "image/webp",
+
+                // Audio formats
+                "audio/mpeg",
+                "audio/wav",
+                "audio/ogg",
+                "audio/mp4",
+                "audio/aac",
+
+                // Video formats
+                "video/mp4",
+                "video/mpeg",
+                "video/ogg",
+                "video/webm",
+                "video/quicktime"
         );
 
         for (MultipartFile file : files) {
@@ -84,16 +105,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 }
 
                 try {
-                    // Sanitize file name
                     String sanitizedFileName = System.currentTimeMillis() + "_"
-                            + file.getOriginalFilename().replaceAll("[^a-zA-Z0-9.]", "_");
+                            + file.getOriginalFilename().replaceAll("[^a-zA-Z0-9.-]", "_");
                     String filePath = baseDir + "/" + sanitizedFileName;
                     File serverFile = new File(filePath);
 
-                    // Save the file
                     file.transferTo(serverFile);
 
-                    // Add relative path to the list
                     filePaths.add(relativeDir + "/" + sanitizedFileName);
                 } catch (IOException e) {
                     logger.error("Failed to upload file: {}", file.getOriginalFilename(), e);
@@ -104,7 +122,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
         return filePaths;
     }
-
     @Override
     public void saveFileDetails(DocumentHeader documentHeader, List<DocumentSaveRequest.FilePathVersion> filePaths) {
         for (DocumentSaveRequest.FilePathVersion filePathVersion : filePaths) {
