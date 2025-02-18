@@ -10,6 +10,7 @@ public class DashboardResponse {
     private long pendingDocument;
     private long storageUsed;
     private long totalBranches;
+    private long totalFilesType;
     private long totalDepartment;
     private long totalRoles;
     private long documentType;

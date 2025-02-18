@@ -46,6 +46,9 @@ public class DashboardServiceImpl implements DashboardService {
     @Autowired
     YearMasterRepository yearMasterRepository;
 
+    @Autowired
+    FilesTypeMasterRepository filesTypeMasterRepository;
+
     @Override
     public DashboardResponse getAllUsers(String employeeId) {
         DashboardResponse dashboardResponse = new DashboardResponse();
@@ -66,6 +69,7 @@ public class DashboardServiceImpl implements DashboardService {
         dashboardResponse.setPendingDocument(documentDetailRepository.count());
         dashboardResponse.setStorageUsed(documentDetailRepository.count());
         dashboardResponse.setTotalBranches(branchMasterRepository.count());
+        dashboardResponse.setTotalFilesType(filesTypeMasterRepository.count());
         dashboardResponse.setTotalDepartment(departmentMasterRepository.count());
         dashboardResponse.setTotalRoles(roleMasterRepository.count());
         dashboardResponse.setDocumentType(typeMasterRepository.count());
