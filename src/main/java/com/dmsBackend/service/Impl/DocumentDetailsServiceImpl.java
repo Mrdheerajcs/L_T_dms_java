@@ -5,6 +5,7 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.CategoryMasterRepository;
 import com.dmsBackend.repository.DocumentDetailsRepository;
 import com.dmsBackend.repository.DocumentHeaderRepository;
+import com.dmsBackend.repository.FilesTypeMasterRepository;
 import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.DocumentDetailsResponse;
 import com.dmsBackend.response.DocumentSaveRequest;
@@ -13,6 +14,7 @@ import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,6 +27,7 @@ import java.nio.file.*;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,6 +37,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     private final DocumentDetailsRepository documentDetailsRepository;
     private final DocumentHeaderRepository documentHeaderRepository;
+
+    @Autowired
+    private FilesTypeMasterRepository filesTypeMasterRepository;
 
     @Value("${document.storage.path}")
     private String documentStoragePath;
@@ -46,10 +52,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         this.categoryMasterRepository = categoryMasterRepository;
     }
 
-    @Override
+    @Transactional
     public List<String> uploadFiles(List<MultipartFile> files, String branch, String department, String category, String year, String version) {
-        List<String> filePaths = new ArrayList<>();
-
         branch = branch.replace(" ", "_");
         department = department.replace(" ", "_");
         category = category.replace(" ", "_");
@@ -61,67 +65,55 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
         File directory = new File(baseDir);
         if (!directory.exists() && !directory.mkdirs()) {
-            logger.error("Failed to create directory: {}", baseDir);
             throw new RuntimeException("Failed to create directory: " + baseDir);
         }
 
-        List<String> allowedMimeTypes = Arrays.asList(
-                // Document formats
-                "application/pdf",
-                "application/msword",
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                "application/vnd.ms-excel",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "text/plain",
-                "application/rtf",
+        List<String> allowedExtensions = filesTypeMasterRepository.findActiveFileExtensions();
 
-                // Image formats
-                "image/jpeg",
-                "image/png",
-                "image/gif",
-                "image/bmp",
-                "image/webp",
-
-                // Audio formats
-                "audio/mpeg",
-                "audio/wav",
-                "audio/ogg",
-                "audio/mp4",
-                "audio/aac",
-
-                // Video formats
-                "video/mp4",
-                "video/mpeg",
-                "video/ogg",
-                "video/webm",
-                "video/quicktime"
-        );
+        List<String> filePaths = new CopyOnWriteArrayList<>();
+        ExecutorService executorService = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
+        List<Future<?>> futures = new ArrayList<>();
 
         for (MultipartFile file : files) {
             if (file != null && !file.isEmpty()) {
-                String contentType = file.getContentType();
-                if (contentType != null && !allowedMimeTypes.contains(contentType)) {
-                    throw new RuntimeException("Unsupported file type: " + file.getOriginalFilename());
-                }
+                futures.add(executorService.submit(() -> {
+                    try {
+                        String originalFileName = file.getOriginalFilename();
+                        if (originalFileName == null) {
+                            throw new RuntimeException("Invalid file name");
+                        }
 
-                try {
-                    String sanitizedFileName = System.currentTimeMillis() + "_"
-                            + file.getOriginalFilename().replaceAll("[^a-zA-Z0-9.-]", "_");
-                    String filePath = baseDir + "/" + sanitizedFileName;
-                    File serverFile = new File(filePath);
+                        String fileExtension = originalFileName.substring(originalFileName.lastIndexOf(".")).toLowerCase();
+                        if (!allowedExtensions.contains(fileExtension)) {
+                            throw new RuntimeException("Unsupported file type: " + originalFileName);
+                        }
 
-                    file.transferTo(serverFile);
+                        // Sanitize and save file
+                        String sanitizedFileName = System.currentTimeMillis() + "_" + originalFileName.replaceAll("[^a-zA-Z0-9.-]", "_");
+                        Path destinationPath = Path.of(baseDir, sanitizedFileName);
+                        Files.copy(file.getInputStream(), destinationPath, StandardCopyOption.REPLACE_EXISTING);
 
-                    filePaths.add(relativeDir + "/" + sanitizedFileName);
-                } catch (IOException e) {
-                    logger.error("Failed to upload file: {}", file.getOriginalFilename(), e);
-                    throw new RuntimeException("Failed to upload file: " + file.getOriginalFilename(), e);
-                }
+                        filePaths.add(relativeDir + "/" + sanitizedFileName);
+                    } catch (IOException e) {
+                        throw new RuntimeException("Failed to upload file", e);
+                    }
+                }));
             }
         }
 
+        // Wait for all file uploads
+        for (Future<?> future : futures) {
+            try {
+                future.get();
+            } catch (InterruptedException | ExecutionException e) {
+                throw new RuntimeException("Error during file upload: " + e.getMessage());
+            }
+        }
+
+        executorService.shutdown();
         return filePaths;
     }
+
     @Override
     public void saveFileDetails(DocumentHeader documentHeader, List<DocumentSaveRequest.FilePathVersion> filePaths) {
         for (DocumentSaveRequest.FilePathVersion filePathVersion : filePaths) {
