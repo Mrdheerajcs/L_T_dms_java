@@ -278,7 +278,7 @@ public class DocumentController {
     // ================== DocumentDetails (File Upload) Operations ================== //
 
     @PostMapping("/upload")
-    public ResponseEntity<List<String>> uploadFiles(
+    public ResponseEntity<Map<String, Object>> uploadFiles(
             @RequestParam("files") List<MultipartFile> files,
             @RequestParam("category") String category,
             @RequestParam("year") String year,
@@ -286,14 +286,30 @@ public class DocumentController {
             @RequestParam("department") String department,
             @RequestParam("version") String version) {
         try {
-            List<String> filePaths = documentDetailsService.uploadFiles(files, branch, department, category, year, version);
-            return ResponseEntity.ok(filePaths);
+            Map<String, Object> result = documentDetailsService.uploadFiles(files, branch, department, category, year, version);
+
+            List<String> uploadedFiles = (List<String>) result.get("uploadedFiles");
+            List<String> errors = (List<String>) result.get("errors");
+
+            Map<String, Object> response = new HashMap<>();
+            response.put("uploadedFiles", uploadedFiles);
+            response.put("errors", errors);
+
+            if (errors.isEmpty()) {
+                return ResponseEntity.ok(response);
+            } else {
+                return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT).body(response);
+            }
         } catch (RuntimeException e) {
             logger.error("Error occurred during file upload: {}", e.getMessage());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Collections.singletonList("Error uploading files: " + e.getMessage()));
+            Map<String, Object> errorResponse = new HashMap<>();
+            errorResponse.put("uploadedFiles", Collections.emptyList());
+            errorResponse.put("errors", List.of("Error uploading files: " + e.getMessage()));
+
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
         }
     }
+
 
     @GetMapping("/download/{branch}/{department}/{year}/{category}/{version}/{fileName}")
     public ResponseEntity<Resource> downloadFile(

@@ -1,22 +1,17 @@
 package com.dmsBackend.service.Impl;
 
 import com.dmsBackend.entity.*;
-import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.CategoryMasterRepository;
 import com.dmsBackend.repository.DocumentDetailsRepository;
 import com.dmsBackend.repository.DocumentHeaderRepository;
 import com.dmsBackend.repository.FilesTypeMasterRepository;
-import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.DocumentDetailsResponse;
 import com.dmsBackend.response.DocumentSaveRequest;
 import com.dmsBackend.service.DocumentDetailsService;
-import com.dmsBackend.utils.ResponseUtils;
-import com.fasterxml.jackson.core.type.TypeReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -25,7 +20,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.*;
 import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.stream.Collectors;
@@ -53,7 +47,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     }
 
     @Transactional
-    public List<String> uploadFiles(List<MultipartFile> files, String branch, String department, String category, String year, String version) {
+    @Override
+    public Map<String, Object> uploadFiles(List<MultipartFile> files, String branch, String department, String category, String year, String version) {
         branch = branch.replace(" ", "_");
         department = department.replace(" ", "_");
         category = category.replace(" ", "_");
@@ -69,8 +64,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         }
 
         List<String> allowedExtensions = filesTypeMasterRepository.findActiveFileExtensions();
-
         List<String> filePaths = new CopyOnWriteArrayList<>();
+        List<Map<String, String>> errors = new CopyOnWriteArrayList<>();
+
         ExecutorService executorService = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
         List<Future<?>> futures = new ArrayList<>();
 
@@ -80,12 +76,14 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     try {
                         String originalFileName = file.getOriginalFilename();
                         if (originalFileName == null) {
-                            throw new RuntimeException("Invalid file name");
+                            errors.add(Map.of("file", "Unknown", "error", "Invalid file name"));
+                            return;
                         }
 
                         String fileExtension = originalFileName.substring(originalFileName.lastIndexOf(".")).toLowerCase();
                         if (!allowedExtensions.contains(fileExtension)) {
-                            throw new RuntimeException("Unsupported file type: " + originalFileName);
+                            errors.add(Map.of("file", originalFileName, "error", "Unsupported file type"));
+                            return;
                         }
 
                         // Sanitize and save file
@@ -95,7 +93,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
                         filePaths.add(relativeDir + "/" + sanitizedFileName);
                     } catch (IOException e) {
-                        throw new RuntimeException("Failed to upload file", e);
+                        errors.add(Map.of("file", file.getOriginalFilename(), "error", e.getMessage()));
                     }
                 }));
             }
@@ -106,12 +104,17 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             try {
                 future.get();
             } catch (InterruptedException | ExecutionException e) {
-                throw new RuntimeException("Error during file upload: " + e.getMessage());
+                errors.add(Map.of("file", "Unknown", "error", e.getMessage()));
             }
         }
 
         executorService.shutdown();
-        return filePaths;
+
+        // Return a map containing uploaded file paths and errors
+        Map<String, Object> response = new HashMap<>();
+        response.put("uploadedFiles", filePaths);
+        response.put("errors", errors);
+        return response;
     }
 
     @Override

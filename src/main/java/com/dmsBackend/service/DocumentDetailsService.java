@@ -8,12 +8,16 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 
 public interface DocumentDetailsService {
 
 
-    List<String> uploadFiles(List<MultipartFile> files, String branch, String department, String category, String year, String version);
+//    List<String> uploadFiles(List<MultipartFile> files, String branch, String department, String category, String year, String version);
 
+
+    @Transactional
+    Map<String, Object> uploadFiles(List<MultipartFile> files, String branch, String department, String category, String year, String version);
 
     void saveFileDetails(DocumentHeader documentHeader, List<DocumentSaveRequest.FilePathVersion> filePaths);
 
