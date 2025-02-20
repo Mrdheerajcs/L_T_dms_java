@@ -74,6 +74,11 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             if (file != null && !file.isEmpty()) {
                 futures.add(executorService.submit(() -> {
                     try {
+                        if (Thread.currentThread().isInterrupted()) {
+                            errors.add(Map.of("file", file.getOriginalFilename(), "error", "Upload was canceled"));
+                            return;
+                        }
+
                         String originalFileName = file.getOriginalFilename();
                         if (originalFileName == null) {
                             errors.add(Map.of("file", "Unknown", "error", "Invalid file name"));
@@ -86,7 +91,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                             return;
                         }
 
-                        // Sanitize and save file
                         String sanitizedFileName = System.currentTimeMillis() + "_" + originalFileName.replaceAll("[^a-zA-Z0-9.-]", "_");
                         Path destinationPath = Path.of(baseDir, sanitizedFileName);
                         Files.copy(file.getInputStream(), destinationPath, StandardCopyOption.REPLACE_EXISTING);
@@ -103,14 +107,16 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         for (Future<?> future : futures) {
             try {
                 future.get();
-            } catch (InterruptedException | ExecutionException e) {
+            } catch (InterruptedException e) {
+                errors.add(Map.of("file", "Unknown", "error", "Upload was canceled"));
+                Thread.currentThread().interrupt(); // Reset interrupt flag
+            } catch (ExecutionException e) {
                 errors.add(Map.of("file", "Unknown", "error", e.getMessage()));
             }
         }
 
         executorService.shutdown();
 
-        // Return a map containing uploaded file paths and errors
         Map<String, Object> response = new HashMap<>();
         response.put("uploadedFiles", filePaths);
         response.put("errors", errors);
@@ -158,11 +164,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
         List<DocumentDetails> updatedFiles = new ArrayList<>();
 
-        // Replace spaces with underscores in branch and department names
         String branch = documentHeader.getEmployee().getBranch().getName().replaceAll("\\s+", "_");
         String department = documentHeader.getEmployee().getDepartment().getName().replaceAll("\\s+", "_");
 
-        // Check if category or year has changed
         String newRelativeBaseDir = String.format("%s/%s/%s/%s",
                 branch,
                 department,
@@ -172,7 +176,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 .anyMatch(file -> !file.getPath().contains(String.format("%s/%s", yearMaster.getName(), categoryMaster.getName().replaceAll("\\s+", "_"))));
 
         if (hasCategoryOrYearChanged) {
-            // Move all files to the new directory if the category or year has changed
             for (DocumentDetails oldFile : oldFiles) {
                 String fileName = Paths.get(oldFile.getPath()).getFileName().toString();
                 String newRelativePath = generateNewPath(branch, department, yearMaster, categoryMaster, oldFile.getVersion(), fileName);
@@ -194,7 +197,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             }
         }
 
-        // Iterate over old files to check for updates or deletions
         for (DocumentDetails oldFile : oldFiles) {
             String fileName = Paths.get(oldFile.getPath()).getFileName().toString();
             if (!newFilesMap.containsKey(fileName)) {
@@ -217,10 +219,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     Path oldPath = Paths.get(documentStoragePath, oldFile.getPath());
                     Path newPath = Paths.get(documentStoragePath, newRelativeDir, fileName);
 
-                    // Skip moving the file if it's a new file (not in oldFiles)
                     if (!Files.exists(oldPath)) {
                         System.out.println("Skipping move for new file: " + oldPath);
-                        // Create a new entry for the skipped (new) file
                         DocumentDetails newDocument = new DocumentDetails();
                         newDocument.setDocName(fileName);
                         newDocument.setPath(newRelativeDir + "/" + fileName);
@@ -228,16 +228,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                         newDocument.setDocumentHeader(documentHeader);
                         newDocument.setCreatedOn(new Timestamp(System.currentTimeMillis()));
 
-                        // Save the new entry in the database
                         documentDetailsRepository.save(newDocument);
                         updatedFiles.add(newDocument);
                         continue;
                     }
 
-                    // Skip moving the file if it already exists at the destination
                     if (Files.exists(newPath)) {
                         System.out.println("File with the same name and version already exists: " + newPath);
-                        // Update the database even if the file is skipped
                         oldFile.setPath(newRelativeDir + "/" + fileName);
                         oldFile.setVersion(newFile.getVersion());
                         oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
@@ -263,7 +260,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             }
         }
 
-        // Process new files (files that are added and not already in oldFiles)
         for (DocumentSaveRequest.FilePathVersion newFile : filePaths) {
             String fileName = Paths.get(newFile.getPath()).getFileName().toString();
             if (updatedFiles.stream().anyMatch(f -> f.getDocName().equals(fileName))) continue; // Skip if already processed
@@ -281,10 +277,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             Path source = Paths.get(newFile.getPath());
             Path target = Paths.get(documentStoragePath, newRelativeDir, fileName);
 
-            // Skip moving if it's a new file (no need to move new files that are added directly)
             if (!Files.exists(source)) {
                 System.out.println("Skipping move for new file: " + source);
-                // Create a new entry for the skipped (new) file
                 DocumentDetails newDocument = new DocumentDetails();
                 newDocument.setDocName(fileName);
                 newDocument.setPath(newRelativeDir + "/" + fileName);
@@ -292,7 +286,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 newDocument.setDocumentHeader(documentHeader);
                 newDocument.setCreatedOn(new Timestamp(System.currentTimeMillis()));
 
-                // Save the new entry in the database
                 documentDetailsRepository.save(newDocument);
                 updatedFiles.add(newDocument);
                 continue;
