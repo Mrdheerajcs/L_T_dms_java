@@ -8,14 +8,13 @@ import lombok.extern.slf4j.Slf4j; // Import Lombok's @Slf4j
 
 import java.sql.Timestamp;
 import java.time.LocalDate;
-
+import java.util.Set;
 
 
 @RestController
 @RequestMapping("/archive")
-@Slf4j  // Lombok annotation for logging
+@Slf4j
 public class ArchiveController {
-
     private final ArchiveService archiveService;
 
     public ArchiveController(ArchiveService archiveService) {
@@ -29,19 +28,21 @@ public class ArchiveController {
             @RequestParam(value = "fromDate", required = false) String fromDate,
             @RequestParam(value = "toDate", required = false) String toDate,
             @RequestParam("userRole") String userRole,
+            @RequestParam("fileTypes") Set<String> fileTypes,
             HttpServletResponse response) {
 
-        // Parsing dates with better handling
-        Timestamp parsedFromDate = fromDate != null ? Timestamp.valueOf(LocalDate.parse(fromDate).atStartOfDay()) : null;
-        Timestamp parsedToDate = toDate != null ? Timestamp.valueOf(LocalDate.parse(toDate).atTime(23, 59, 59)) : null;
+        Timestamp parsedFromDate = fromDate != null ?
+                Timestamp.valueOf(LocalDate.parse(fromDate).atStartOfDay()) : null;
+        Timestamp parsedToDate = toDate != null ?
+                Timestamp.valueOf(LocalDate.parse(toDate).atTime(23, 59, 59)) : null;
 
-        // Construct filter DTO
         ArchiveRequestDTO filterDTO = new ArchiveRequestDTO(
                 branchId,
                 departmentId,
                 parsedFromDate,
                 parsedToDate,
-                userRole
+                userRole,
+                fileTypes
         );
 
         try {
@@ -52,25 +53,27 @@ public class ArchiveController {
         }
     }
 
-
     @GetMapping("/download/all")
     public void downloadAllArchive(
             @RequestParam(value = "fromDate", required = false) String fromDate,
             @RequestParam(value = "toDate", required = false) String toDate,
+            @RequestParam("fileTypes") Set<String> fileTypes,
             HttpServletResponse response) {
 
         log.info("Starting download of all archives. Date range: {} to {}", fromDate, toDate);
 
-        Timestamp parsedFromDate = fromDate != null ? Timestamp.valueOf(LocalDate.parse(fromDate).atStartOfDay()) : null;
-        Timestamp parsedToDate = toDate != null ? Timestamp.valueOf(LocalDate.parse(toDate).atStartOfDay()) : null;
+        Timestamp parsedFromDate = fromDate != null ?
+                Timestamp.valueOf(LocalDate.parse(fromDate).atStartOfDay()) : null;
+        Timestamp parsedToDate = toDate != null ?
+                Timestamp.valueOf(LocalDate.parse(toDate).atStartOfDay()) : null;
 
-        // Create DTO with null branch and department IDs to indicate all data should be fetched
         ArchiveRequestDTO filterDTO = new ArchiveRequestDTO(
-                null,   // branchId
-                null,   // departmentId
+                null,
+                null,
                 parsedFromDate,
                 parsedToDate,
-                "ADMIN"  // Use ADMIN role to ensure full access
+                "ADMIN",
+                fileTypes
         );
 
         try {
@@ -81,11 +84,4 @@ public class ArchiveController {
             log.error("Error downloading all archives: ", e);
         }
     }
-
-    @ExceptionHandler(Exception.class)
-    public void handleException(Exception e, HttpServletResponse response) {
-        log.error("Unexpected error in archive controller: ", e);
-        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-    }
-
 }

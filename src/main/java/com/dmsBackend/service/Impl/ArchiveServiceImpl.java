@@ -14,6 +14,7 @@ import java.nio.file.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -35,9 +36,7 @@ public class ArchiveServiceImpl implements ArchiveService {
     }
 
     @Value("${document.storage.path}")
-    // Add this to your application.properties/yaml
     private String baseStoragePath;
-
 
     @Override
     public void streamArchive(ArchiveRequestDTO filterDTO, HttpServletResponse response) throws IOException {
@@ -51,10 +50,8 @@ public class ArchiveServiceImpl implements ArchiveService {
             if (filterDTO.isAllDataRequest()) {
                 log.info("Starting to stream all archives for date range: {} to {}", filterDTO.getFromDate(), filterDTO.getToDate());
 
-                // Get all branches
                 List<BranchMaster> branches = branchRepository.findAll();
 
-                // Process each branch separately
                 for (BranchMaster branch : branches) {
                     List<DocumentHeader> branchDocuments = new ArrayList<>();
                     List<DepartmentMaster> departments = departmentRepository.findByBranchId(branch.getId());
@@ -71,17 +68,15 @@ public class ArchiveServiceImpl implements ArchiveService {
                         }
                     }
 
-                    // Stream documents for this branch using the actual branch name
                     if (!branchDocuments.isEmpty()) {
-                        streamDocumentsWithinBranch(zipOut, branchDocuments, branch.getName());
-                        branchDocuments.clear(); // Clear list for next branch
+                        streamDocumentsWithinBranch(zipOut, branchDocuments, branch.getName(), filterDTO.getFileTypes());
+                        branchDocuments.clear();
                     }
                 }
             } else {
                 List<DocumentHeader> documents = new ArrayList<>();
                 handleDepartmentRequest(filterDTO, documents);
 
-                // For specific requests, use the branch name if available
                 String branchName = filterDTO.getBranchId() != null ?
                         branchRepository.findById(filterDTO.getBranchId())
                                 .map(BranchMaster::getName)
@@ -89,7 +84,7 @@ public class ArchiveServiceImpl implements ArchiveService {
                         "Unknown Branch";
 
                 if (!documents.isEmpty()) {
-                    streamDocumentsWithinBranch(zipOut, documents, branchName);
+                    streamDocumentsWithinBranch(zipOut, documents, branchName, filterDTO.getFileTypes());
                 }
             }
 
@@ -138,6 +133,7 @@ public class ArchiveServiceImpl implements ArchiveService {
             }
         }
     }
+
     private void handleAllDataRequest(ArchiveRequestDTO filterDTO, List<DocumentHeader> documents) {
         log.info("Starting to stream all archives for date range: {} to {}", filterDTO.getFromDate(), filterDTO.getToDate());
 
@@ -171,34 +167,38 @@ public class ArchiveServiceImpl implements ArchiveService {
         }
     }
 
-
-
-    private String getBranchName(Integer branchId) {  // Changed from Long to Integer
+    private String getBranchName(Integer branchId) {
         if (branchId != null) {
-            return branchRepository.findById(branchId)  // Now matches Integer parameter
+            return branchRepository.findById(branchId)
                     .map(BranchMaster::getName)
                     .orElse("Unknown Branch");
         }
         return "Unknown Branch";
     }
 
+    private boolean isFileTypeMatched(String fileName, Set<String> fileTypes) {
+        if (fileTypes == null || fileTypes.isEmpty()) {
+            return true; // If no file types specified, include all files
+        }
+        return fileTypes.stream()
+                .anyMatch(type -> fileName.toLowerCase().endsWith(type.toLowerCase()));
+    }
 
-
-    private void streamDocumentsWithinBranch(ZipOutputStream zipOut, List<DocumentHeader> documents, String branchName) throws IOException {
+    private void streamDocumentsWithinBranch(ZipOutputStream zipOut, List<DocumentHeader> documents, String branchName, Set<String> fileTypes) throws IOException {
         for (DocumentHeader doc : documents) {
             for (DocumentDetails detail : doc.getDocumentDetails()) {
                 try {
-                    // Get the stored path and clean it
+                    // Skip if file type doesn't match
+                    if (!isFileTypeMatched(detail.getDocName(), fileTypes)) {
+                        continue;
+                    }
+
                     String storedPath = detail.getPath().trim();
 
-                    // If the stored path is absolute (starts with drive letter or root slash), use it directly
-                    // Otherwise, combine it with base path
                     Path filePath;
                     if (storedPath.matches("^[A-Za-z]:\\\\.*") || storedPath.startsWith("/")) {
-                        // It's an absolute path, use it directly
                         filePath = Paths.get(storedPath.replace("\\", "/"));
                     } else {
-                        // It's a relative path, combine with base path
                         filePath = Paths.get(baseStoragePath).resolve(storedPath.replace("\\", "/"));
                     }
 
@@ -248,30 +248,28 @@ public class ArchiveServiceImpl implements ArchiveService {
         }
     }
 
-        private String sanitizePath(String path) {
-            if (path == null || path.trim().isEmpty()) {
-                return "Unknown";
-            }
-            // Normalize path separators first
-            String normalized = path.trim().replace("\\", "/");
-            // Then sanitize other characters
-            String sanitized = normalized
-                    .replaceAll("[^a-zA-Z0-9./\\-_]", "_")
-                    .replaceAll("\\s+", "_");
-            return sanitized;
+    private String sanitizePath(String path) {
+        if (path == null || path.trim().isEmpty()) {
+            return "Unknown";
         }
+        String normalized = path.trim().replace("\\", "/");
+        String sanitized = normalized
+                .replaceAll("[^a-zA-Z0-9./\\-_]", "_")
+                .replaceAll("\\s+", "_");
+        return sanitized;
+    }
 
-        private void addToZip(ZipOutputStream zipOut, String entryPath, byte[] content) throws IOException {
-            try {
-                String normalizedPath = entryPath.replace("\\", "/");
-                ZipEntry entry = new ZipEntry(normalizedPath);
-                zipOut.putNextEntry(entry);
-                zipOut.write(content);
-                zipOut.closeEntry();
-                log.debug("Successfully added entry to zip: {}", normalizedPath);
-            } catch (IOException e) {
-                log.error("Error adding entry to zip {}: {}", entryPath, e.getMessage(), e);
-                throw e;
-            }
+    private void addToZip(ZipOutputStream zipOut, String entryPath, byte[] content) throws IOException {
+        try {
+            String normalizedPath = entryPath.replace("\\", "/");
+            ZipEntry entry = new ZipEntry(normalizedPath);
+            zipOut.putNextEntry(entry);
+            zipOut.write(content);
+            zipOut.closeEntry();
+            log.debug("Successfully added entry to zip: {}", normalizedPath);
+        } catch (IOException e) {
+            log.error("Error adding entry to zip {}: {}", entryPath, e.getMessage(), e);
+            throw e;
         }
     }
+}
