@@ -74,6 +74,9 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     private final JavaMailSender mailSender;
 
+    @Autowired
+    private EmployeeIdGenerator employeeIdGenerator;
+
     public EmployeeServiceImpl(JavaMailSender mailSender) {
         this.mailSender = mailSender;
     }
@@ -93,15 +96,16 @@ public class EmployeeServiceImpl implements EmployeeService {
             employee.setBranch(branchMaster);
         }
 
-        employee.setActive(false);
+        // Generate unique Employee ID
+        employee.setEmployeeId(employeeIdGenerator.generateEmployeeId());
 
-        // Encode the password before saving
+        // Set active status and encode password
+        employee.setActive(false);
         employee.setPassword(passwordEncoder.encode(employee.getPassword()));
 
         // Save the employee
         return employeeRepository.save(employee);
     }
-
     @Override
     @Transactional
     public Employee save(Employee employee) {

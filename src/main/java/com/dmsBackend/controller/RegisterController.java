@@ -197,14 +197,13 @@ public class RegisterController {
                         new ApiResponse("An employee with the email address " + employee.getEmail() + " already exists. Please use a different email address.", false)
                 );
             }
+
             // Validate input fields
             if (result.hasErrors()) {
                 String errors = result.getFieldErrors().stream()
                         .map(err -> err.getField() + ": " + err.getDefaultMessage())
                         .collect(Collectors.joining(", "));
-                return ResponseEntity.badRequest().body(
-                        new ApiResponse("Validation errors: " + errors, false)
-                );
+                return ResponseEntity.badRequest().body(new ApiResponse("Validation errors: " + errors, false));
             }
 
             // Generate and encode password
@@ -249,20 +248,13 @@ public class RegisterController {
             } else if (e.getMessage().contains("mobile")) {
                 errorMessage = "This mobile number is already in use. Please use a different mobile number.";
             }
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(
-                    new ApiResponse(errorMessage, false)
-            );
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiResponse(errorMessage, false));
         } catch (Exception e) {
-            // Log the actual error for debugging
-            // logger.error("Employee creation error", e);
-
-            // Return a generic user-friendly message
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
                     new ApiResponse("We encountered an issue while processing your request. Please try again later.", false)
             );
         }
     }
-
 
 
     private String generatePassword(String username, String mobile) {
