@@ -12,4 +12,6 @@ import java.util.List;
 public interface ArchiveService {
 
     void streamArchive(ArchiveRequestDTO filterDTO, HttpServletResponse response) throws IOException;
+
+    String createAndStoreArchive(ArchiveRequestDTO filterDTO) throws IOException;
 }

@@ -1,9 +1,6 @@
 package com.dmsBackend.repository;
 
-import com.dmsBackend.entity.BranchMaster;
-import com.dmsBackend.entity.DepartmentMaster;
-import com.dmsBackend.entity.DocApprovalStatus;
-import com.dmsBackend.entity.DocumentHeader;
+import com.dmsBackend.entity.*;
 import com.dmsBackend.response.DocumentResponse;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -265,6 +262,15 @@ List<DocumentResponse> findFilteredDocuments(
     // Method to find documents by department (through the employee's department)
     @Query("SELECT d FROM DocumentHeader d WHERE d.employee.department.id = :departmentId")
     List<DocumentHeader> findByDepartment(@Param("departmentId") Integer departmentId);
+
+    @Query("SELECT d FROM DocumentHeader d WHERE d.categoryMaster.id = :categoryId AND d.employee.department.id = :departmentId")
+    List<DocumentHeader> findByDepartmentAndCategory(@Param("departmentId") Integer departmentId, @Param("categoryId") Integer categoryId);
+
+    List<DocumentHeader> findByCategoryMaster_Id(Integer categoryId);
+
+    List<DocumentHeader> findByEmployeeDepartmentIdAndCategoryMasterId(Integer departmentId, Integer categoryId);
+
+    List<DocumentHeader> findByEmployeeDepartmentId(Integer departmentId);
 }
 
 

@@ -48,7 +48,7 @@ public class BranchMaster {
     private List<Employee> employees;
 
     @OneToMany(mappedBy = "branch")
-    @JsonManagedReference // Break the recursive serialization
+    @JsonIgnore
     private List<DepartmentMaster> departments;
 
 }
