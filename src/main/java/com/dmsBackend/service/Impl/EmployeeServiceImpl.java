@@ -619,7 +619,7 @@ public class EmployeeServiceImpl implements EmployeeService {
                     employeeResponses,
                     branchName,
                     departmentName,
-                    resolveStatus(request.getStatus()),
+                    resolveStatusNullable(request.getStatus()),
                     EmpPdfGenerator.formatDate(formattedStartDate, "yyyy-MM-dd", "dd-MM-yyyy"),
                     EmpPdfGenerator.formatDate(formattedEndDate, "yyyy-MM-dd", "dd-MM-yyyy")
             );
@@ -644,6 +644,14 @@ public class EmployeeServiceImpl implements EmployeeService {
         fileResponse.setFileContent(fileContent);
         return fileResponse;
     }
+
+    private String resolveStatusNullable(Boolean status) {
+        if (status == null) {
+            return "All Status";
+        }
+        return status ? "Active" : "Inactive";
+    }
+
 
     // Helper methods to resolve names
     private String resolveBranchName(Integer branchId) {

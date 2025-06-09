@@ -5,36 +5,42 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Component;
 
 import java.io.OutputStream;
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.List;
 
 @Component
 public class ExcelsGenerator {
 
     public static void generateExcel(
-            OutputStream outputStream, List<DocumentResponse> documents, DocFilterRequest filterRequest, String fileName
+            OutputStream outputStream,
+            List<DocumentResponse> documents,
+            DocFilterRequest filterRequest,
+            String fileName
     ) throws Exception {
+
         Workbook workbook = new XSSFWorkbook();
         Sheet sheet = workbook.createSheet("Documents");
 
-        // Add filters information (optional)
-        String status = filterRequest.getApprovalStatus() != null ? filterRequest.getApprovalStatus().toString() : "All";
-        String categoryName = filterRequest.getCategoryId() != null ? "Category " + filterRequest.getCategoryId() : "All Categories";
-        String branch = filterRequest.getBranchId() != null ? "Branch " + filterRequest.getBranchId() : "All Branches";
-        String department = filterRequest.getDepartmentId() != null ? "Department " + filterRequest.getDepartmentId() : "All Departments";
-        String fromDate = filterRequest.getStartDate() != null ? filterRequest.getStartDate().toString() : "N/A";
-        String toDate = filterRequest.getEndDate() != null ? filterRequest.getEndDate().toString() : "N/A";
+        DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+        // Sort documents by status order (same logic as PDFGenerator)
+        documents.sort(Comparator.comparingInt(doc -> getStatusOrder(doc.getApprovalStatus())));
 
         // Header Row
-        Row headerRow = sheet.createRow(0); // Create only one header row at row index 0
-        String[] headers = {"S.N.", "File No", "Title", "Subject", "Category", "Branch", "Department", "Count of Attach File", "Uploaded Date", "Approval Status"};
+        Row headerRow = sheet.createRow(0);
+        String[] headers = {
+                "S.N.", "File No", "Title", "Subject",
+                "Category", "Branch", "Department",
+                "Count of Attach File", "Uploaded Date", "Approval Status"
+        };
 
-        // Style for the header
+        // Style for headers
         CellStyle headerStyle = workbook.createCellStyle();
         Font font = workbook.createFont();
         font.setBold(true);
         headerStyle.setFont(font);
 
-        // Populate header row
         for (int i = 0; i < headers.length; i++) {
             Cell cell = headerRow.createCell(i);
             cell.setCellValue(headers[i]);
@@ -42,7 +48,7 @@ public class ExcelsGenerator {
         }
 
         // Data Rows
-        int rowIndex = 1; // Start data rows after the header
+        int rowIndex = 1;
         for (int i = 0; i < documents.size(); i++) {
             DocumentResponse doc = documents.get(i);
             Row row = sheet.createRow(rowIndex++);
@@ -55,16 +61,31 @@ public class ExcelsGenerator {
             row.createCell(5).setCellValue(doc.getBranchName());
             row.createCell(6).setCellValue(doc.getDepartmentName());
             row.createCell(7).setCellValue(doc.getDocumentDetailsLength());
-            row.createCell(8).setCellValue(doc.getCreatedOn().toString());
+
+            String formattedDate = doc.getCreatedOn() != null
+                    ? doc.getCreatedOn().toLocalDateTime().format(dateFormatter)
+                    : "N/A";
+            row.createCell(8).setCellValue(formattedDate);
+
             row.createCell(9).setCellValue(doc.getApprovalStatus());
         }
 
-        // Auto-size columns for better visibility
+        // Auto-size all columns
         for (int i = 0; i < headers.length; i++) {
             sheet.autoSizeColumn(i);
         }
 
-        workbook.write(outputStream); // Write the workbook to the output stream
-        workbook.close(); // Close the workbook to free resources
+        workbook.write(outputStream);
+        workbook.close();
+    }
+
+    private static int getStatusOrder(String status) {
+        if (status == null) return 3;
+        return switch (status.trim().toUpperCase()) {
+            case "PENDING" -> 0;
+            case "REJECTED" -> 1;
+            case "APPROVED" -> 2;
+            default -> 3;
+        };
     }
 }

@@ -59,31 +59,40 @@ public class PDFGenerator {
              PdfDocument pdfDocument = new PdfDocument(writer);
              Document document = new Document(pdfDocument, PageSize.A4.rotate())) {
 
-            String status = filterRequest.getApprovalStatus() != null ? filterRequest.getApprovalStatus().toString() : "All";
+            DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+            String status = filterRequest.getApprovalStatus() != null ? filterRequest.getApprovalStatus().toString() : "All Status";
             String categoryName = "All Categories";
             if (filterRequest.getCategoryId() != null) {
                 categoryName = categoryMasterRepository.findById(filterRequest.getCategoryId())
                         .map(CategoryMaster::getName)
                         .orElse("Unknown Category");
             }
-            String branch = "Branch";
-            if (filterRequest.getCategoryId() != null) {
+
+            String branch = "All Branches";
+            if (filterRequest.getBranchId() != null) {
                 branch = branchMasterRepository.findById(filterRequest.getBranchId())
                         .map(BranchMaster::getName)
                         .orElse("Unknown Branch");
             }
-            String department = "Department";
-            if (filterRequest.getCategoryId() != null) {
+
+            String department = "All Departments";
+            if (filterRequest.getDepartmentId() != null) {
                 department = departmentMasterRepository.findById(filterRequest.getDepartmentId())
                         .map(DepartmentMaster::getName)
                         .orElse("Unknown Department");
             }
-            String fromDate = filterRequest.getStartDate() != null ? filterRequest.getStartDate().toString() : "N/A";
-            String toDate = filterRequest.getEndDate() != null ? filterRequest.getEndDate().toString() : "N/A";
 
+            String fromDate = filterRequest.getStartDate() != null
+                    ? filterRequest.getStartDate().toLocalDateTime().format(dateFormatter)
+                    : "N/A";
+
+            String toDate = filterRequest.getEndDate() != null
+                    ? filterRequest.getEndDate().toLocalDateTime().format(dateFormatter)
+                    : "N/A";
             addTitle(document, categoryName);
             addMetadata(document, status, categoryName, department, branch, fromDate, toDate);
-            addTable(document, documents);
+            addTable(document, documents, dateFormatter);
         }
     }
 
@@ -113,17 +122,24 @@ public class PDFGenerator {
         document.add(new Paragraph("\n"));
     }
 
-    private static void addTable(Document document, List<DocumentResponse> documents) {
+    private static void addTable(Document document, List<DocumentResponse> documents, DateTimeFormatter dateFormatter) {
+
+        documents.sort((d1, d2) -> {
+            int order1 = getStatusOrder(d1.getApprovalStatus());
+            int order2 = getStatusOrder(d2.getApprovalStatus());
+            return Integer.compare(order1, order2);
+        });
+        documents.forEach(doc -> System.out.println("Status: " + doc.getApprovalStatus()));
+
+
         float[] columnWidths = {3f, 5f, 10f, 10f, 10f, 10f, 10f, 5f, 10f, 12f};
         Table table = new Table(UnitValue.createPercentArray(columnWidths)).setWidth(UnitValue.createPercentValue(100));
 
-        // Add headers
         String[] headers = {"S.N.", "File No", "Title", "Subject", "Category", "Branch", "Department", "Count of Attach File", "Uploaded Date", "Approval Status"};
         for (String header : headers) {
             table.addCell(new Cell().add(new Paragraph(header).setBold()).setTextAlignment(TextAlignment.CENTER));
         }
 
-        // Add data rows
         for (int i = 0; i < documents.size(); i++) {
             DocumentResponse doc = documents.get(i);
             table.addCell(new Cell().add(new Paragraph(String.valueOf(i + 1))));
@@ -134,12 +150,28 @@ public class PDFGenerator {
             table.addCell(new Cell().add(new Paragraph(doc.getBranchName())));
             table.addCell(new Cell().add(new Paragraph(doc.getDepartmentName())));
             table.addCell(new Cell().add(new Paragraph(String.valueOf(doc.getDocumentDetailsLength()))));
-            table.addCell(new Cell().add(new Paragraph(doc.getCreatedOn().toString())));
+            String formattedDate = doc.getCreatedOn() != null
+                    ? doc.getCreatedOn().toLocalDateTime().format(dateFormatter)
+                    : "N/A";
+            table.addCell(new Cell().add(new Paragraph(formattedDate)));
             table.addCell(new Cell().add(new Paragraph(doc.getApprovalStatus())));
         }
 
         document.add(table);
     }
+
+    private static int getStatusOrder(String status) {
+        if (status == null) return 3;
+        return switch (status.trim().toUpperCase()) {
+            case "PENDING" -> 0;
+            case "REJECTED" -> 1;
+            case "APPROVED" -> 2;
+            default -> 3;
+        };
+    }
+
+
+
 
     private static Cell createCell(String label, String value, PdfFont font) {
         return new Cell().add(new Paragraph()

@@ -16,6 +16,7 @@ import com.itextpdf.layout.properties.UnitValue;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayOutputStream;
+import java.sql.Timestamp;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.List;
@@ -54,6 +55,10 @@ public class EmpPdfGenerator {
             for (String header : headers) {
                 table.addHeaderCell(new Cell().add(new Paragraph(header).setBold()));
             }
+            employees.sort((e1, e2) -> {
+                // Active first, Inactive second
+                return e1.getStatus().compareToIgnoreCase(e2.getStatus());
+            });
 
             int count = 1;
             for (EmployeeResponse emp : employees) {
@@ -63,7 +68,7 @@ public class EmpPdfGenerator {
                 table.addCell(emp.getDepartmentName());
                 table.addCell(emp.getRoleName());
                 table.addCell(emp.getStatus());
-                table.addCell(emp.getCreateDate().toString());
+                table.addCell(formatTimestamp(emp.getCreateDate(), "dd/MM/yyyy"));
                 table.addCell(emp.getMobile());
                 table.addCell(emp.getEmail());
             }
@@ -72,6 +77,13 @@ public class EmpPdfGenerator {
             return out.toByteArray();
         }
     }
+
+    public static String formatTimestamp(Timestamp timestamp, String format) {
+        if (timestamp == null) return "";
+        SimpleDateFormat sdf = new SimpleDateFormat(format);
+        return sdf.format(timestamp);
+    }
+
 
     private static Cell createMetadataCell(String label, String value, PdfFont font) {
         Paragraph paragraph = new Paragraph()

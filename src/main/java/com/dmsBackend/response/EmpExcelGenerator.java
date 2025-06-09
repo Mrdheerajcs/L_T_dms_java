@@ -32,6 +32,8 @@ public class EmpExcelGenerator {
                 style.setFont(font);
                 cell.setCellStyle(style);
             }
+            employees.sort((e1, e2) -> e1.getStatus().compareToIgnoreCase(e2.getStatus()));
+
 
             // Populate Data Rows
             int rowIdx = 1;
@@ -44,7 +46,11 @@ public class EmpExcelGenerator {
                 row.createCell(3).setCellValue(employee.getDepartmentName() != null ? employee.getDepartmentName() : "No Data");
                 row.createCell(4).setCellValue(employee.getRoleName() != null ? employee.getRoleName() : "No Data");
                 row.createCell(5).setCellValue(employee.getStatus() != null ? employee.getStatus() : "No Data");
-                row.createCell(6).setCellValue(employee.getCreateDate() != null ? employee.getCreateDate().toString() : "No Data");
+                row.createCell(6).setCellValue(
+                        employee.getCreateDate() != null
+                                ? EmpExcelGenerator.formatTimestamp(employee.getCreateDate(), "dd/MM/yyyy")
+                                : "No Data"
+                );
                 row.createCell(7).setCellValue(employee.getMobile() != null ? employee.getMobile() : "No Data");
                 row.createCell(8).setCellValue(employee.getEmail() != null ? employee.getEmail() : "No Data");
             }
@@ -59,6 +65,10 @@ public class EmpExcelGenerator {
         } catch (Exception e) {
             throw new RuntimeException("Error generating Excel", e);
         }
+    }
+    public static String formatTimestamp(Timestamp timestamp, String format) {
+        if (timestamp == null) return "";
+        return new SimpleDateFormat(format).format(timestamp);
     }
 
     public String getDynamicFileName(String branchName, String departmentName, String fromDate, String toDate) {

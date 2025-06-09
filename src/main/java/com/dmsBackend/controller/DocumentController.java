@@ -50,6 +50,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.time.ZoneId;
 import java.util.Arrays;
@@ -470,20 +471,39 @@ public class DocumentController {
 
     @PostMapping("/export")
     public ResponseEntity<Void> exportDocuments(@RequestBody DocFilterRequest filterRequest, HttpServletResponse response) throws Exception {
+        DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+
         String contentType = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "application/pdf" : "application/vnd.ms-excel";
         String fileExtension = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "pdf" : "xlsx";
 
-        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
-        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
-        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
+        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("All_Branches");
+        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("All_Departments");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("All_Categories");
+
+        branchName = branchName.replaceAll("\\s+", "_");
+        departmentName = departmentName.replaceAll("\\s+", "_");
+        categoryName = categoryName.replaceAll("\\s+", "_");
+
+        String fromDate = filterRequest.getStartDate() != null
+                ? filterRequest.getStartDate().toLocalDateTime().format(dateFormatter)
+                : "Start";
+
+        String toDate = filterRequest.getEndDate() != null
+                ? filterRequest.getEndDate().toLocalDateTime().format(dateFormatter)
+                : "End";
+
+        String status = filterRequest.getApprovalStatus() != null
+                ? filterRequest.getApprovalStatus().name().replaceAll("\\s+", "_")
+                : "All_Status";
 
         String fileName;
         if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {
             fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
         } else {
-            String fromDate = filterRequest.getStartDate() != null ? filterRequest.getStartDate().toString() : "Start";
-            String toDate = filterRequest.getEndDate() != null ? filterRequest.getEndDate().toString() : "End";
-            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
+            fileName = String.format(
+                    "%s_%s_%s_%s_%s_To_%s.xlsx",
+                    branchName, departmentName, categoryName, status, fromDate, toDate
+            );
         }
 
         response.setContentType(contentType);
@@ -503,7 +523,7 @@ public class DocumentController {
 
         String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
         String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
-        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("All_Category");
 
         String fileName;
         if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {
