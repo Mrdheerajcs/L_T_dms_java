@@ -244,9 +244,17 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         Map<String, Object> policyResult = new HashMap<>();
         policyResult.put("policyId", policy.getId());
         policyResult.put("policyName", getPolicyDisplayName(policy));
+
+        // Ensure these three fields are always included
+        policyResult.put("retentionPeriodValue", policy.getRetentionPeriodValue());
+        policyResult.put("retentionPeriodUnit", policy.getRetentionPeriodUnit() != null ?
+                policy.getRetentionPeriodUnit().toString() : "MINUTES");
         policyResult.put("retentionPeriodDays", policy.getRetentionPeriodDays());
-        policyResult.put("department", policy.getDepartment() != null ? policy.getDepartment().getName() : "All Departments");
-        policyResult.put("category", policy.getCategory() != null ? policy.getCategory().getName() : "All Categories");
+
+        policyResult.put("department", policy.getDepartment() != null ?
+                policy.getDepartment().getName() : "All Departments");
+        policyResult.put("branch", policy.getBranch() != null ?
+                policy.getBranch().getName() : "All Branches");
 
         List<Map<String, Object>> archivedDocuments = new ArrayList<>();
         List<Map<String, Object>> notEligibleYet = new ArrayList<>();
@@ -436,34 +444,34 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         }
 
         long timeSinceUpload;
-        long retentionPeriod = policy.getRetentionPeriodDays();
+        long retentionPeriod = policy.getRetentionPeriodValue();
+        RetentionPolicy.TimeUnit unit = policy.getRetentionPeriodUnit();
 
-        switch (policy.getRetentionPeriodUnit()) {
-            case MINUTES -> {
+        switch (unit) {
+            case MINUTES:
                 timeSinceUpload = ChronoUnit.MINUTES.between(uploadDate, LocalDateTime.now());
-            }
-            case HOURS -> {
-                timeSinceUpload = ChronoUnit.MINUTES.between(uploadDate, LocalDateTime.now());
-            }
-            case DAYS -> {
-                timeSinceUpload = ChronoUnit.MINUTES.between(uploadDate, LocalDateTime.now());
-            }
-            case MONTHS -> {
-                timeSinceUpload = ChronoUnit.MINUTES.between(uploadDate, LocalDateTime.now());
-            }
-            default -> {
+                break;
+            case HOURS:
+                timeSinceUpload = ChronoUnit.HOURS.between(uploadDate, LocalDateTime.now());
+                break;
+            case DAYS:
                 timeSinceUpload = ChronoUnit.DAYS.between(uploadDate, LocalDateTime.now());
-                retentionPeriod = policy.getRetentionPeriodDays();
-            }
+                break;
+            case MONTHS:
+                timeSinceUpload = ChronoUnit.DAYS.between(uploadDate, LocalDateTime.now());
+                retentionPeriod = retentionPeriod * 30; // Convert months to days
+                break;
+            default:
+                timeSinceUpload = ChronoUnit.DAYS.between(uploadDate, LocalDateTime.now());
         }
 
         boolean shouldArchive = timeSinceUpload >= retentionPeriod;
 
         log.info("Document {} uploaded on {} ({} {} ago), policy requires {} {}. Should archive: {}",
                 document.getDocName(), uploadDate, timeSinceUpload,
-                policy.getRetentionPeriodUnit().toString().toLowerCase(),
-                policy.getRetentionPeriodValue(),
-                policy.getRetentionPeriodUnit().toString().toLowerCase(),
+                unit.toString().toLowerCase(),
+                retentionPeriod,
+                unit.toString().toLowerCase(),
                 shouldArchive);
 
         return shouldArchive;
@@ -568,8 +576,16 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
     private RetentionPolicy mapToEntity(RetentionPolicy policy, RetentionPolicyRequest req) {
         policy.setDescription(req.getDescription());
         policy.setRetentionPeriodValue(req.getRetentionPeriodValue());
-        policy.setRetentionPeriodUnit(req.getRetentionPeriodUnit());
-        policy.setRetentionPeriodDays(calculateRetentionDays(req.getRetentionPeriodValue(), req.getRetentionPeriodUnit()));
+
+        // Set unit (default to MINUTES if not specified)
+        RetentionPolicy.TimeUnit unit = req.getRetentionPeriodUnit() != null ?
+                req.getRetentionPeriodUnit() :
+                RetentionPolicy.TimeUnit.MINUTES;
+        policy.setRetentionPeriodUnit(unit);
+
+        // Calculate retention days (now properly handles minutes)
+        policy.setRetentionPeriodDays(calculateRetentionDays(req.getRetentionPeriodValue(), unit));
+
         policy.setIsActive(req.getIsActive());
         policy.setPolicyType(req.getPolicyType());
 
@@ -589,15 +605,36 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             policy.setDepartment(null);
         }
 
+
+
         return policy;
     }
 
     private int calculateRetentionDays(Integer value, RetentionPolicy.TimeUnit unit) {
-        return switch (unit) {
-            case MINUTES -> value;
-            case HOURS -> value * 60;
-            case DAYS -> value * 24 * 60;
-            case MONTHS -> value * 30 * 24 * 60;
-        };
+        if (value == null) return 0;
+
+        if (unit == null) {
+            unit = RetentionPolicy.TimeUnit.MINUTES; // Default to minutes if unit not specified
+        }
+
+        // Return minutes directly without converting to days
+        if (unit == RetentionPolicy.TimeUnit.MINUTES) {
+            return value;
+        }
+
+        switch (unit) {
+            case HOURS:
+                return value * 60; // Convert hours to minutes
+            case DAYS:
+                return value * 24 * 60; // Convert days to minutes
+            case MONTHS:
+                return value * 30 * 24 * 60; // Convert months to minutes
+            default:
+                return value; // Default to minutes
+        }
     }
+
+
+
+
 }

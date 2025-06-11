@@ -50,4 +50,9 @@ public interface ArchiveReferenceRepository extends JpaRepository<ArchiveReferen
     long countPrimaryArchives();
 
     List<ArchiveReference> findByName(String name);
+
+    boolean existsByDocumentDetailId(Integer id);
+
+
+
 }

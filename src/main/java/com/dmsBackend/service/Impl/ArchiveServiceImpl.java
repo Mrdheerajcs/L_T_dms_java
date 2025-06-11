@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import java.io.FileOutputStream;
@@ -66,8 +67,17 @@ public class ArchiveServiceImpl implements ArchiveService {
     @Override
     @Transactional
     public String createAndStoreArchive(ArchiveRequestDTO filterDTO) throws IOException {
-        String timestamp = LocalDateTime.now().toString().replace(":", "-").replace(".", "-");
-        String fileName = "archive_" + timestamp + ".zip";
+        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd-MM-yyyy_HH-mm-ss"));
+
+        String branchName = filterDTO.getBranchId() != null ?
+                branchRepository.findById(filterDTO.getBranchId()).map(BranchMaster::getName).orElse("Branch") :
+                "All_Branch";
+
+        String deptName = filterDTO.getDepartmentId() != null ?
+                departmentRepository.findById(filterDTO.getDepartmentId()).map(DepartmentMaster::getName).orElse("Department") :
+                "All_Department";
+
+        String zipName = branchName + "_" + deptName + "_" + timestamp + ".zip";
 
         Path archiveDir = Paths.get(primaryArchiveStoragePath);
         if (!Files.exists(archiveDir)) {
@@ -75,7 +85,7 @@ public class ArchiveServiceImpl implements ArchiveService {
             log.info("Created archive directory: {}", archiveDir.toAbsolutePath());
         }
 
-        Path archiveFilePath = archiveDir.resolve(fileName);
+        Path archiveFilePath = archiveDir.resolve(zipName);
         List<ArchiveReference> createdReferences = new ArrayList<>();
         List<Path> processedFiles = new ArrayList<>();
 
@@ -90,7 +100,6 @@ public class ArchiveServiceImpl implements ArchiveService {
                 log.info("Found {} branches to process", branches.size());
 
                 for (BranchMaster branch : branches) {
-                    List<DocumentHeader> branchDocuments = new ArrayList<>();
                     List<DepartmentMaster> departments = departmentRepository.findByBranchId(branch.getId());
                     log.info("Processing branch: {} with {} departments", branch.getName(), departments.size());
 
@@ -106,15 +115,14 @@ public class ArchiveServiceImpl implements ArchiveService {
                             deptDocuments = documentHeaderRepository.findByDepartment(department.getId());
                         }
                         log.info("Department {} has {} documents", department.getName(), deptDocuments.size());
-                        branchDocuments.addAll(deptDocuments);
-                    }
 
-                    log.info("Branch {} total documents: {}", branch.getName(), branchDocuments.size());
+                        List<DocumentHeader> newDocs = deptDocuments;
 
-                    if (!branchDocuments.isEmpty()) {
-                        List<ArchiveReference> docReferences = streamDocumentsAndCreateReferences(
-                                                        zipOut, branchDocuments, branch.getName(), filterDTO.getFileTypes(), fileName, filterDTO, processedFiles);
-                        createdReferences.addAll(docReferences);
+                        if (!newDocs.isEmpty()) {
+                            List<ArchiveReference> docReferences = streamDocumentsAndCreateReferences(
+                                    zipOut, newDocs, branch.getName(), filterDTO.getFileTypes(), zipName, filterDTO, processedFiles);
+                            createdReferences.addAll(docReferences);
+                        }
                     }
                 }
             } else {
@@ -122,20 +130,32 @@ public class ArchiveServiceImpl implements ArchiveService {
                 handleDepartmentRequest(filterDTO, documents);
                 log.info("Non-all-data request found {} documents", documents.size());
 
-                String branchName = filterDTO.getBranchId() != null ?
+                String branchNameLocal = filterDTO.getBranchId() != null ?
                         branchRepository.findById(filterDTO.getBranchId())
                                 .map(BranchMaster::getName)
                                 .orElse("Unknown Branch") :
                         "Unknown Branch";
 
-                if (!documents.isEmpty()) {
+                List<DocumentHeader> newDocs = documents;
+
+                if (!newDocs.isEmpty()) {
                     List<ArchiveReference> docReferences = streamDocumentsAndCreateReferences(
-                            zipOut, documents, branchName, filterDTO.getFileTypes(), fileName, filterDTO,processedFiles);
+                            zipOut, newDocs, branchNameLocal, filterDTO.getFileTypes(), zipName, filterDTO, processedFiles);
                     createdReferences.addAll(docReferences);
+                } else {
+                    log.info("No new documents to archive.");
+                    return null;
                 }
             }
 
             zipOut.finish();
+
+            if (createdReferences.isEmpty()) {
+                log.info("No new archive references created. Deleting empty ZIP file: {}", archiveFilePath.toAbsolutePath());
+                Files.deleteIfExists(archiveFilePath);
+                return null;
+            }
+
             log.info("Archive successfully created and stored at: {}", archiveFilePath.toAbsolutePath());
             log.info("Created {} archive reference records in database", createdReferences.size());
 
@@ -176,7 +196,7 @@ public class ArchiveServiceImpl implements ArchiveService {
             ArchiveReference archiveRef = createdReferences.get(i);
 
             try {
-                if (Files.exists(originalFile)) {
+                if (Files.exists(originalFile) && !originalFile.toString().endsWith(".zip")) {
                     boolean deleted = Files.deleteIfExists(originalFile);
                     if (deleted) {
                         deletedCount++;
@@ -195,6 +215,8 @@ public class ArchiveServiceImpl implements ArchiveService {
                         failedCount++;
                         log.warn("❌ Failed to delete original file: {}", originalFile);
                     }
+                } else if (originalFile.toString().endsWith(".zip")) {
+                    log.warn("Skipping deletion of archive ZIP file: {}", originalFile);
                 } else {
                     log.warn("⚠️ Original file no longer exists: {}", originalFile);
                 }
@@ -207,7 +229,6 @@ public class ArchiveServiceImpl implements ArchiveService {
         log.info("File deletion summary - Deleted: {}, Failed: {}, Total: {}",
                 deletedCount, failedCount, processedFiles.size());
     }
-
     private void cleanupEmptyDirectoriesAfterDeletion(Path directory) {
         try {
             if (directory == null || !Files.exists(directory)) {
@@ -263,6 +284,13 @@ public class ArchiveServiceImpl implements ArchiveService {
             log.info("Document header {} has {} document details", doc.getId(), doc.getDocumentDetails().size());
 
             for (DocumentDetails detail : doc.getDocumentDetails()) {
+
+                if (archiveReferenceRepository.existsByDocumentDetailId(detail.getId())) {
+                    log.info("Document detail ID {} already archived. Skipping.", detail.getId());
+                    skippedCount++;
+                    continue;
+                }
+
                 try {
                     log.info("Processing document detail: '{}' (ID: {}, Path: '{}')",
                             detail.getDocName(), detail.getId(), detail.getPath());
@@ -277,19 +305,16 @@ public class ArchiveServiceImpl implements ArchiveService {
                         continue;
                     }
 
-                    // Add document to ZIP
                     Path originalFilePath = addDocumentToZipForStore(zipOut, doc, detail, branchName, null);
 
                     if (originalFilePath != null) {
                         processedFiles.add(originalFilePath);
                         processedCount++;
 
-                        // ENHANCED: Create or update archive reference with proper replacement handling
-                        ArchiveReference archiveRef = createOrUpdateArchiveReference(detail, doc, archiveFileName,filterDTO);
+                        ArchiveReference archiveRef = createOrUpdateArchiveReference(detail, doc, archiveFileName, filterDTO);
                         ArchiveReference savedRef = archiveReferenceRepository.save(archiveRef);
                         createdReferences.add(savedRef);
 
-                        // Check if this was an update or new creation based on whether ID existed before save
                         if (archiveRef.getId() != null && !archiveRef.getId().equals(savedRef.getId())) {
                             updatedExistingCount++;
                             log.info("✅ Updated existing archive reference for document: {} (ID: {})",
