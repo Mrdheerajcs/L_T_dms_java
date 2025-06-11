@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 @Data
 public class ArchiveReferenceDTO {
     private Long id;
+    private String name;
     private String fileName;
     private Long fileSize;
     private LocalDateTime archiveDate;

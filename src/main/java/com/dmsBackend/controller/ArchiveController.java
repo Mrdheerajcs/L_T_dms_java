@@ -10,6 +10,7 @@ import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -193,18 +194,18 @@ public class ArchiveController {
         }
     }
 
-    @GetMapping("/retrieve/{archiveReferenceId}")
-    public void retrieveArchivedDocument(
-            @PathVariable Long archiveReferenceId,
-            HttpServletResponse response) {
+    @GetMapping("/retrieve/{name}")
+    public ResponseEntity<InputStreamResource> retrieveArchivedDocument(@PathVariable String name) {
         try {
-            archiveReferenceService.retrieveArchivedDocument(archiveReferenceId, response);
-            log.info("Successfully retrieved archived document with ID: {}", archiveReferenceId);
-        } catch (IOException e) {
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            log.error("Error retrieving archived document: ", e);
+            ResponseEntity<InputStreamResource> response = archiveReferenceService.retrieveArchivedDocument(name);
+            log.info("Successfully retrieved archived document with name: {}", name);
+            return response;
+        } catch (Exception e) {
+            log.error("Error retrieving archived document with name: {}", name, e);
+            return ResponseEntity.internalServerError().build();
         }
     }
+
 
     @PostMapping("/archive/{documentDetailId}")
     public ApiResponse<ArchiveReferenceDTO> archiveDocument(@PathVariable Integer documentDetailId) {

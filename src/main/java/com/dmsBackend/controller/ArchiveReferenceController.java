@@ -8,6 +8,7 @@ import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,12 +43,18 @@ public class ArchiveReferenceController {
         }
     }
 
-    @GetMapping("/retrieve/{archiveReferenceId}")
-    public void retrieveArchivedDocument(
-            @PathVariable Long archiveReferenceId,
-            HttpServletResponse response) throws IOException {
-        archiveReferenceService.retrieveArchivedDocument(archiveReferenceId, response);
+    @GetMapping("/retrieve/{name}")
+    public ResponseEntity<InputStreamResource> retrieveArchivedDocument(@PathVariable String name) {
+        try {
+            ResponseEntity<InputStreamResource> response = archiveReferenceService.retrieveArchivedDocument(name);
+            log.info("Successfully retrieved archived document with name: {}", name);
+            return response;
+        } catch (Exception e) {
+            log.error("Error retrieving archived document with name: {}", name, e);
+            return ResponseEntity.internalServerError().build();
+        }
     }
+
 
     @GetMapping("/branch/{branchId}")
     public ResponseEntity<ApiResponse<List<ArchiveReferenceDTO>>> getByBranch(@PathVariable Integer branchId) {
@@ -98,6 +105,7 @@ public class ArchiveReferenceController {
         dto.setStorageType(reference.getStorageType());
         dto.setLastAccessed(reference.getLastAccessed());
         dto.setAccessCount(reference.getAccessCount());
+        dto.setName(reference.getName());
 
         if (reference.getBranch() != null) {
             dto.setBranchId(reference.getBranch().getId());

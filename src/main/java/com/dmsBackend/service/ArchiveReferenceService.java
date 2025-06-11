@@ -1,7 +1,8 @@
 package com.dmsBackend.service;
 
 import com.dmsBackend.entity.ArchiveReference;
-import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.ResponseEntity;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -11,7 +12,7 @@ public interface ArchiveReferenceService {
 
     ArchiveReference archiveDocument(Integer documentDetailId);
 
-    void retrieveArchivedDocument(Long archiveReferenceId, HttpServletResponse response) throws IOException;
+    public ResponseEntity<InputStreamResource> retrieveArchivedDocument(String name);
 
     List<ArchiveReference> getArchiveReferencesByBranch(Integer branchId);
 

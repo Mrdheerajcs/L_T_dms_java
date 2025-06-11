@@ -7,23 +7,26 @@ import com.dmsBackend.repository.ArchiveReferenceRepository;
 import com.dmsBackend.repository.DocumentDetailsRepository;
 import com.dmsBackend.service.ArchiveReferenceService;
 import com.dmsBackend.service.RetentionPolicyService;
-import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.IOException;
+import java.io.*;
 import java.nio.file.*;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 
 @Service
 @Slf4j
@@ -218,23 +221,25 @@ public class ArchiveReferenceServiceImpl implements ArchiveReferenceService {
      * Verify that the ZIP file contains the expected file
      */
     private boolean verifyZipContainsFile(Path zipPath, String expectedFileName) {
-        try (ZipInputStream zipIn = new ZipInputStream(new FileInputStream(zipPath.toFile()))) {
-            ZipEntry entry;
-            while ((entry = zipIn.getNextEntry()) != null) {
-                if (isFileMatch(entry.getName(), expectedFileName)) {
-                    log.debug("✅ Verified ZIP contains file: {} (entry: {})", expectedFileName, entry.getName());
+        String cleanExpectedName = new File(expectedFileName).getName().toLowerCase();
+
+        try (ZipFile zipFile = new ZipFile(zipPath.toFile())) {
+            Enumeration<? extends ZipEntry> entries = zipFile.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                String entryName = new File(entry.getName()).getName().toLowerCase();
+                if (entryName.equals(cleanExpectedName)) {
+                    log.debug("Verified archive contains: {} (as: {})", expectedFileName, entry.getName());
                     return true;
                 }
-                zipIn.closeEntry();
             }
-            log.error("❌ ZIP verification failed - file not found: {}", expectedFileName);
+            log.warn("File '{}' not found in archive", expectedFileName);
             return false;
         } catch (Exception e) {
-            log.error("Error verifying ZIP file: {}", e.getMessage(), e);
+            log.error("Error verifying archive contents: {}", e.getMessage());
             return false;
         }
     }
-
     /**
      * Enhanced file matching logic
      */
@@ -420,13 +425,26 @@ public class ArchiveReferenceServiceImpl implements ArchiveReferenceService {
     }
 
     private void createZipArchive(Path sourcePath, Path zipPath, String originalFileName) throws IOException {
-        try (ZipOutputStream zipOut = new ZipOutputStream(Files.newOutputStream(zipPath))) {
-            byte[] fileContent = Files.readAllBytes(sourcePath);
-            ZipEntry entry = new ZipEntry(originalFileName);
+        // Create temp file first for safer operation
+        Path tempZip = Files.createTempFile("temp_archive_", ".zip");
+
+        try (ZipOutputStream zipOut = new ZipOutputStream(Files.newOutputStream(tempZip))) {
+            // Use only the filename part (no path)
+            String entryName = new File(originalFileName).getName();
+            ZipEntry entry = new ZipEntry(entryName);
             zipOut.putNextEntry(entry);
-            zipOut.write(fileContent);
+            Files.copy(sourcePath, zipOut);
             zipOut.closeEntry();
-            log.debug("Created ZIP archive: {} containing: {}", zipPath, originalFileName);
+
+            // Verify the file was properly added
+            if (!verifyZipContainsFile(tempZip, originalFileName)) {
+                throw new IOException("Failed to verify file was properly archived");
+            }
+
+            // Move temp file to final location
+            Files.move(tempZip, zipPath, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(tempZip);
         }
     }
 
@@ -439,49 +457,99 @@ public class ArchiveReferenceServiceImpl implements ArchiveReferenceService {
     }
 
     @Override
-    public void retrieveArchivedDocument(Long archiveReferenceId, HttpServletResponse response) throws IOException {
-        ArchiveReference reference = archiveReferenceRepository.findById(archiveReferenceId)
-                .orElseThrow(() -> new RuntimeException("Archive reference not found with ID: " + archiveReferenceId));
-
-        String fileName = reference.getFileName();
-        response.setContentType("application/octet-stream");
-        response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
-
+    public ResponseEntity<InputStreamResource> retrieveArchivedDocument(String name) {
         try {
-            Path archivePath;
-
-            if ("SECONDARY".equals(reference.getStorageType())) {
-                archivePath = Paths.get(secondaryArchiveStoragePath)
-                        .resolve(reference.getSecondaryArchivePath().replace("\\", "/"));
-                log.info("Retrieving from SECONDARY archive: {}", archivePath);
-            } else {
-                archivePath = Paths.get(primaryArchiveStoragePath)
-                        .resolve(reference.getArchivePath().replace("\\", "/"));
-                log.info("Retrieving from PRIMARY archive: {}", archivePath);
+            List<ArchiveReference> references = archiveReferenceRepository.findByName(name);
+            if (references.isEmpty()) {
+                throw new FileNotFoundException("No archived files found with name: " + name);
             }
 
-            if (!Files.exists(archivePath)) {
-                throw new RuntimeException("Archived file not found: " + archivePath);
+            File tempDir = Files.createTempDirectory("archive-retrieve").toFile();
+            File zipFile = new File(tempDir, name); // already ends with .zip
+
+            try (FileOutputStream fos = new FileOutputStream(zipFile);
+                 ZipOutputStream zos = new ZipOutputStream(fos)) {
+
+                for (ArchiveReference ref : references) {
+                    // 👇 Build the source file path
+                    Path sourcePath = Paths.get(primaryArchiveStoragePath, ref.getArchivePath());
+                    if (!Files.exists(sourcePath)) {
+                        System.out.println("File not found: " + sourcePath);
+                        continue;
+                    }
+
+                    DocumentDetails detail = ref.getDocumentDetail();
+                    if (detail == null || detail.getDocumentHeader() == null || detail.getDocumentHeader().getEmployee() == null) {
+                        System.out.println("Missing document details for reference id: " + ref.getId());
+                        continue;
+                    }
+
+                    // 👇 Extract structure components
+                    String branch = sanitizePath(detail.getDocumentHeader().getEmployee().getBranch() != null ?
+                            detail.getDocumentHeader().getEmployee().getBranch().getName() : "NoBranch");
+
+                    String dept = sanitizePath(detail.getDocumentHeader().getEmployee().getDepartment() != null ?
+                            detail.getDocumentHeader().getEmployee().getDepartment().getName() : "NoDept");
+
+                    String year = ref.getArchiveDate() != null ?
+                            String.valueOf(ref.getArchiveDate().getYear()) : "Year";
+
+                    String category = sanitizePath(detail.getDocumentHeader().getCategoryMaster() != null ?
+                            detail.getDocumentHeader().getCategoryMaster().getName() : "Uncategorized");
+
+                    String version = sanitizePath(detail.getVersion() != null ? detail.getVersion() : "v1");
+
+                    String docName = sanitizePath(detail.getDocName() != null ? detail.getDocName() : "UnnamedDoc");
+
+                    // 👇 Build folder structure inside the ZIP
+                    String zipEntryPath = String.format("%s/%s/%s/%s/%s/%s",
+                            branch, dept, year, category, version, sourcePath.getFileName());
+
+                    System.out.println("Zipping: " + zipEntryPath);
+
+                    try (FileInputStream fis = new FileInputStream(sourcePath.toFile())) {
+                        ZipEntry zipEntry = new ZipEntry(zipEntryPath);
+                        zos.putNextEntry(zipEntry);
+
+                        byte[] buffer = new byte[1024];
+                        int length;
+                        while ((length = fis.read(buffer)) >= 0) {
+                            zos.write(buffer, 0, length);
+                        }
+                        zos.closeEntry();
+                    }
+                }
             }
 
-            // Stream the file content
-            byte[] fileContent = Files.readAllBytes(archivePath);
-            response.getOutputStream().write(fileContent);
-            response.getOutputStream().flush();
+            InputStreamResource resource = new InputStreamResource(new FileInputStream(zipFile));
+            HttpHeaders headers = new HttpHeaders();
+            headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + name);
 
-            // Update access statistics
-            reference.setLastAccessed(LocalDateTime.now());
-            reference.setAccessCount(reference.getAccessCount() + 1);
-            archiveReferenceRepository.save(reference);
+            return ResponseEntity.ok()
+                    .headers(headers)
+                    .contentLength(zipFile.length())
+                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .body(resource);
 
-            log.info("Archived document retrieved successfully from {} storage: {}",
-                    reference.getStorageType(), archiveReferenceId);
         } catch (IOException e) {
-            log.error("Error retrieving archived document: {}", e.getMessage(), e);
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            throw new IOException("Failed to retrieve archived document", e);
+            throw new RuntimeException("Error retrieving archive: " + e.getMessage(), e);
         }
     }
+
+
+    private ZipEntry findEntryCaseInsensitive(ZipFile zipFile, String filename) {
+        String targetName = filename.toLowerCase();
+        Enumeration<? extends ZipEntry> entries = zipFile.entries();
+
+        while (entries.hasMoreElements()) {
+            ZipEntry entry = entries.nextElement();
+            if (entry.getName().toLowerCase().equals(targetName)) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
 
     private void cleanupEmptyDirectories(Path directory) {
         try {
@@ -625,9 +693,22 @@ public class ArchiveReferenceServiceImpl implements ArchiveReferenceService {
     }
 
     private Path resolveSourcePath(String originalPath) {
+        if (originalPath == null) {
+            throw new RuntimeException("Original path is null");
+        }
+
+        // Handle archived paths
+        if (originalPath.startsWith("ARCHIVED:")) {
+            String archivePath = originalPath.substring(9); // Remove "ARCHIVED:"
+            return Paths.get(primaryArchiveStoragePath).resolve(archivePath.replace("\\", "/"));
+        }
+
+        // Handle absolute paths
         if (originalPath.matches("^[A-Za-z]:\\\\.*") || originalPath.startsWith("/")) {
             return Paths.get(originalPath.replace("\\", "/"));
         }
+
+        // Handle relative paths
         return Paths.get(baseStoragePath).resolve(originalPath.replace("\\", "/"));
     }
 

@@ -50,7 +50,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.time.ZoneId;
 import java.util.Arrays;
@@ -97,6 +96,9 @@ public class DocumentController {
 
     @Value("${document.storage.path}")
     private String documentStoragePath;
+
+    @Value("${document.archive.path}")
+    private String documentArchivePath;
 
 
     private static final Logger logger = LoggerFactory.getLogger(DocumentController.class);
@@ -312,6 +314,8 @@ public class DocumentController {
     }
 
 
+
+
     @GetMapping("/download/{branch}/{department}/{year}/{category}/{version}/{fileName}")
     public ResponseEntity<Resource> downloadFile(
             @PathVariable String branch,
@@ -324,7 +328,9 @@ public class DocumentController {
         try {
             category = URLDecoder.decode(category, StandardCharsets.UTF_8.name());
             fileName = URLDecoder.decode(fileName, StandardCharsets.UTF_8.name());
-            String filePath = String.format("%s/%s/%s/%s/%s/%s/%s",
+
+            // Try current storage path first
+            String currentFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
                     documentStoragePath,
                     branch,
                     department,
@@ -332,23 +338,51 @@ public class DocumentController {
                     category,
                     version,
                     fileName);
-            Path path = Paths.get(filePath);
 
-            System.out.println("Requested File Path: " + filePath);
+            // Try archive path second
+            String archiveFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
+                    documentArchivePath,
+                    branch,
+                    department,
+                    year,
+                    category,
+                    version,
+                    fileName);
 
-            if (!Files.exists(path)) {
-                System.err.println("File does not exist: " + filePath);
+            Path path = null;
+            String actualFilePath = null;
+
+            // Check current storage first
+            if (Files.exists(Paths.get(currentFilePath))) {
+                path = Paths.get(currentFilePath);
+                actualFilePath = currentFilePath;
+                System.out.println("File found in current storage: " + actualFilePath);
+            }
+            // Check archive if not found in current storage
+            else if (Files.exists(Paths.get(archiveFilePath))) {
+                path = Paths.get(archiveFilePath);
+                actualFilePath = archiveFilePath;
+                System.out.println("File found in archive: " + actualFilePath);
+            }
+
+            if (path == null) {
+                System.err.println("File does not exist in either location:");
+                System.err.println("Current: " + currentFilePath);
+                System.err.println("Archive: " + archiveFilePath);
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
             }
+
             if (!Files.isReadable(path)) {
-                System.err.println("File is not readable: " + filePath);
+                System.err.println("File is not readable: " + actualFilePath);
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(null);
             }
+
             Resource resource = new UrlResource(path.toUri());
             if (!resource.exists() || !resource.isReadable()) {
                 System.err.println("Resource is not accessible: " + path.toUri());
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
             }
+
             String mimeType = Files.probeContentType(path);
             if (mimeType == null) {
                 mimeType = "application/octet-stream";
@@ -471,39 +505,20 @@ public class DocumentController {
 
     @PostMapping("/export")
     public ResponseEntity<Void> exportDocuments(@RequestBody DocFilterRequest filterRequest, HttpServletResponse response) throws Exception {
-        DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
-
         String contentType = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "application/pdf" : "application/vnd.ms-excel";
         String fileExtension = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "pdf" : "xlsx";
 
-        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("All_Branches");
-        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("All_Departments");
-        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("All_Categories");
-
-        branchName = branchName.replaceAll("\\s+", "_");
-        departmentName = departmentName.replaceAll("\\s+", "_");
-        categoryName = categoryName.replaceAll("\\s+", "_");
-
-        String fromDate = filterRequest.getStartDate() != null
-                ? filterRequest.getStartDate().toLocalDateTime().format(dateFormatter)
-                : "Start";
-
-        String toDate = filterRequest.getEndDate() != null
-                ? filterRequest.getEndDate().toLocalDateTime().format(dateFormatter)
-                : "End";
-
-        String status = filterRequest.getApprovalStatus() != null
-                ? filterRequest.getApprovalStatus().name().replaceAll("\\s+", "_")
-                : "All_Status";
+        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
+        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
 
         String fileName;
         if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {
             fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
         } else {
-            fileName = String.format(
-                    "%s_%s_%s_%s_%s_To_%s.xlsx",
-                    branchName, departmentName, categoryName, status, fromDate, toDate
-            );
+            String fromDate = filterRequest.getStartDate() != null ? filterRequest.getStartDate().toString() : "Start";
+            String toDate = filterRequest.getEndDate() != null ? filterRequest.getEndDate().toString() : "End";
+            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
         }
 
         response.setContentType(contentType);
@@ -523,7 +538,7 @@ public class DocumentController {
 
         String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
         String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
-        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("All_Category");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
 
         String fileName;
         if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {

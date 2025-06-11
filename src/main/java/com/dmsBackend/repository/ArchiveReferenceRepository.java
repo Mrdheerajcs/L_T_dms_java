@@ -48,4 +48,6 @@ public interface ArchiveReferenceRepository extends JpaRepository<ArchiveReferen
     // Add this new method to help with debugging
     @Query("SELECT COUNT(ar) FROM ArchiveReference ar WHERE ar.storageType = 'PRIMARY'")
     long countPrimaryArchives();
+
+    List<ArchiveReference> findByName(String name);
 }

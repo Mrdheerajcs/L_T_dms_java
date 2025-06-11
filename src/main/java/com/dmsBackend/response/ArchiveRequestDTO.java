@@ -3,6 +3,7 @@ package com.dmsBackend.response;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
+
 import java.sql.Timestamp;
 import java.util.Set;
 
@@ -16,9 +17,10 @@ public class ArchiveRequestDTO {
     private Timestamp toDate;
     private String userRole;
     private Set<String> fileTypes;
-    private boolean allDataRequest; // Add this field
+    private boolean includeAllFiles = true;
+    private boolean allDataRequest = false;
 
-    // Constructor without allDataRequest (for backward compatibility)
+    // Constructor for backward compatibility
     public ArchiveRequestDTO(Integer branchId, Integer departmentId, Timestamp fromDate,
                              Timestamp toDate, String userRole, Set<String> fileTypes) {
         this.branchId = branchId;
@@ -27,10 +29,10 @@ public class ArchiveRequestDTO {
         this.toDate = toDate;
         this.userRole = userRole;
         this.fileTypes = fileTypes;
-        this.allDataRequest = (branchId == null && departmentId == null); // Auto-detect all data request
+        this.includeAllFiles = true;
+        this.allDataRequest = false;
     }
 
-    // Method for backward compatibility
     public boolean isAllDataRequest() {
         return allDataRequest || (branchId == null && departmentId == null);
     }

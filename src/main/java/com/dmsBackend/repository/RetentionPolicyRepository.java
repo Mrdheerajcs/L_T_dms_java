@@ -24,4 +24,12 @@ public interface RetentionPolicyRepository extends JpaRepository<RetentionPolicy
     Optional<RetentionPolicy> findByDepartmentIdAndCategoryIdAndActive(
             @Param("departmentId") Integer departmentId,
             @Param("categoryId") Integer categoryId);
+
+    @Query("SELECT p FROM RetentionPolicy p WHERE p.branch.id = :branchId AND (p.department.id = :departmentId OR p.department.id IS NULL)")
+    List<RetentionPolicy> findByBranchIdAndDepartmentIdOrAll(
+            @Param("branchId") Integer branchId,
+            @Param("departmentId") Integer departmentId
+    );
+
+
 }

@@ -1,17 +1,23 @@
 package com.dmsBackend.controller;
 
-import com.dmsBackend.entity.DocumentDetails;
-import com.dmsBackend.entity.RetentionPolicy;
+import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.ArchiveReferenceRepository;
+import com.dmsBackend.repository.BranchMasterRepository;
+import com.dmsBackend.repository.DepartmentMasterRepository;
 import com.dmsBackend.response.ApiResponse;
+import com.dmsBackend.response.RetentionPolicyDTO;
+import com.dmsBackend.response.RetentionPolicyRequest;
 import com.dmsBackend.service.RetentionPolicyService;
 import com.dmsBackend.service.Impl.RetentionPolicyServiceImpl;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
+import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -23,42 +29,33 @@ public class RetentionPolicyController {
     private final RetentionPolicyService retentionPolicyService;
     private final RetentionPolicyServiceImpl retentionPolicyServiceImpl;
     private final ArchiveReferenceRepository archiveReferenceRepository;
+    private final BranchMasterRepository branchMasterRepository;
+    private final DepartmentMasterRepository departmentMasterRepository;
 
     public RetentionPolicyController(RetentionPolicyService retentionPolicyService,
                                      RetentionPolicyServiceImpl retentionPolicyServiceImpl,
-                                     ArchiveReferenceRepository archiveReferenceRepository) {
+                                     ArchiveReferenceRepository archiveReferenceRepository ,BranchMasterRepository branchMasterRepository,DepartmentMasterRepository departmentMasterRepository) {
         this.retentionPolicyService = retentionPolicyService;
         this.retentionPolicyServiceImpl = retentionPolicyServiceImpl;
         this.archiveReferenceRepository = archiveReferenceRepository;
+        this.branchMasterRepository=branchMasterRepository;
+        this.departmentMasterRepository=departmentMasterRepository;
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<RetentionPolicy>> createRetentionPolicy(@RequestBody RetentionPolicy retentionPolicy) {
-        try {
-            RetentionPolicy createdPolicy = retentionPolicyService.createRetentionPolicy(retentionPolicy);
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(createdPolicy, new TypeReference<>() {}));
-        } catch (Exception e) {
-            log.error("Error creating retention policy: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body(
-                    ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "Failed to create retention policy: " + e.getMessage(), 500)
-            );
-        }
+    public ResponseEntity<?> createPolicy(@RequestBody RetentionPolicyRequest request) {
+        RetentionPolicy saved = retentionPolicyService.createPolicy(request);
+        RetentionPolicyDTO response = toResponse(saved);
+        return ResponseEntity.ok(ResponseUtils.createSuccessResponse(response, new TypeReference<>() {}));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<RetentionPolicy>> updateRetentionPolicy(
-            @PathVariable Long id,
-            @RequestBody RetentionPolicy retentionPolicy) {
-        try {
-            RetentionPolicy updatedPolicy = retentionPolicyService.updateRetentionPolicy(id, retentionPolicy);
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(updatedPolicy, new TypeReference<>() {}));
-        } catch (Exception e) {
-            log.error("Error updating retention policy: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body(
-                    ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "Failed to update retention policy: " + e.getMessage(), 500)
-            );
-        }
+    public ResponseEntity<?> updatePolicy(@PathVariable Long id, @RequestBody RetentionPolicyRequest request) {
+        RetentionPolicy updated = retentionPolicyService.updatePolicy(id, request);
+        RetentionPolicyDTO response = toResponse(updated);
+        return ResponseEntity.ok(ResponseUtils.createSuccessResponse(response, new TypeReference<>() {}));
     }
+
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<RetentionPolicy>> getRetentionPolicyById(@PathVariable Long id) {
@@ -74,18 +71,11 @@ public class RetentionPolicyController {
     }
 
     @GetMapping("/findAll")
-    public ResponseEntity<ApiResponse<List<RetentionPolicy>>> getAllRetentionPolicies() {
-        try {
-            List<RetentionPolicy> policies = retentionPolicyService.getAllRetentionPolicies();
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(policies, new TypeReference<>() {}));
-        } catch (Exception e) {
-            log.error("Error retrieving all retention policies: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body(
-                    ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "Failed to retrieve retention policies: " + e.getMessage(), 500)
-            );
-        }
+    public ResponseEntity<?> getAllPolicies() {
+        List<RetentionPolicy> policies = retentionPolicyService.findAll();
+        List<RetentionPolicyDTO> responseList = policies.stream().map(this::toResponse).toList();
+        return ResponseEntity.ok(ResponseUtils.createSuccessResponse(responseList, new TypeReference<>() {}));
     }
-
     @GetMapping("/active")
     public ResponseEntity<ApiResponse<List<RetentionPolicy>>> getAllActiveRetentionPolicies() {
         try {
@@ -173,13 +163,14 @@ public class RetentionPolicyController {
             log.info("Active retention policies: {}", activePolicies.size());
             for (RetentionPolicy policy : activePolicies) {
                 log.info("Policy: {} (ID: {}), Period: {} days, Department: {}, Category: {}",
-                        policy.getName(), policy.getId(), policy.getRetentionPeriodDays(),
+//                        policy.getName(), policy.getId(), policy.getRetentionPeriodDays(),
                         policy.getDepartment() != null ? policy.getDepartment().getName() : "Any",
                         policy.getCategory() != null ? policy.getCategory().getName() : "Any");
             }
 
             // Now run the check
-            Map<String, Object> result = retentionPolicyServiceImpl.runManualRetentionCheck();
+            Map<String, Object> result = retentionPolicyServiceImpl.runManualRetentionCheck(Collections.emptySet());
+
             return ResponseEntity.ok(ResponseUtils.createSuccessResponse(result, new TypeReference<>() {}));
         } catch (Exception e) {
             log.error("Error running retention policy check: {}", e.getMessage(), e);
@@ -190,19 +181,38 @@ public class RetentionPolicyController {
     }
 
     @PutMapping("/updatestatus/{id}")
-    public ResponseEntity<ApiResponse<RetentionPolicy>> updateRetentionPolicyStatus(
-            @PathVariable Long id,
-            @RequestBody Map<String, Object> statusUpdate) {
+    public ResponseEntity<?> updateStatus(@PathVariable Long id, @RequestBody Map<String, Object> request) {
         try {
-            Boolean isActive = (Boolean) statusUpdate.get("isActive");
-            log.info("Updating status for retention policy ID: {} to status: {}", id, isActive);
-            RetentionPolicy updatedPolicy = retentionPolicyService.updateStatus(id, isActive);
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(updatedPolicy, new TypeReference<>() {}));
+            Boolean isActive = (Boolean) request.get("isActive");
+            retentionPolicyService.updateStatus(id, isActive);
+            return ResponseEntity.ok("Status updated successfully");
         } catch (Exception e) {
-            log.error("Error updating retention policy status: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body(
-                    ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "Failed to update retention policy status: " + e.getMessage(), 500)
-            );
+            log.error("Error updating policy status: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Failed to update status");
         }
+    }
+
+
+    // Converts entity to response DTO
+    private RetentionPolicyDTO toResponse(RetentionPolicy policy) {
+        RetentionPolicyDTO res = new RetentionPolicyDTO();
+        res.setId(policy.getId());
+        res.setDescription(policy.getDescription());
+        res.setIsActive(policy.getIsActive());
+        res.setPolicyType(policy.getPolicyType());
+        res.setRetentionPeriodValue(policy.getRetentionPeriodValue());
+        res.setRetentionPeriodUnit(policy.getRetentionPeriodUnit());
+        res.setRetentionPeriodDays(policy.getRetentionPeriodDays());
+        res.setCreatedOn(policy.getCreatedOn());
+        res.setUpdatedOn(policy.getUpdatedOn());
+        res.setBranchId(policy.getBranch() != null ? policy.getBranch().getId() : null);
+        res.setDepartmentId(policy.getDepartment() != null ? policy.getDepartment().getId() : null);
+        return res;
+    }
+
+    // DTO for status update
+    @Data
+    public static class StatusUpdateRequest {
+        private Boolean isActive;
     }
 }

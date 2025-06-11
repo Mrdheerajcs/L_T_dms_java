@@ -2,6 +2,7 @@ package com.dmsBackend.service;
 
 import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.RetentionPolicy;
+import com.dmsBackend.response.RetentionPolicyRequest;
 
 import java.util.List;
 
@@ -12,7 +13,7 @@ public interface RetentionPolicyService {
      * @param retentionPolicy The retention policy to create
      * @return The created retention policy
      */
-    RetentionPolicy createRetentionPolicy(RetentionPolicy retentionPolicy);
+//    RetentionPolicy createRetentionPolicy(RetentionPolicy retentionPolicy);
 
     /**
      * Updates an existing retention policy
@@ -20,7 +21,7 @@ public interface RetentionPolicyService {
      * @param retentionPolicy The updated retention policy data
      * @return The updated retention policy
      */
-    RetentionPolicy updateRetentionPolicy(Long id, RetentionPolicy retentionPolicy);
+//    RetentionPolicy updateRetentionPolicy(Long id, RetentionPolicy retentionPolicy);
 
     /**
      * Gets a retention policy by ID
@@ -73,4 +74,10 @@ public interface RetentionPolicyService {
     List<RetentionPolicy> getAllRetentionPolicies();
 
     RetentionPolicy updateStatus(Long id, Boolean isActive);
+
+    RetentionPolicy createPolicy(RetentionPolicyRequest request);
+    RetentionPolicy updatePolicy(Long id, RetentionPolicyRequest request);
+    public List<RetentionPolicy> findAll();
+
+
 }

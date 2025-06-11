@@ -18,6 +18,9 @@ public class ArchiveReference {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "name")
+    private String name;
+
     @Column(name = "original_path", nullable = false)
     private String originalPath;
 
