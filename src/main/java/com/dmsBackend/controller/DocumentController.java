@@ -474,31 +474,47 @@ public class DocumentController {
 
     //for user
     @GetMapping("/document/summary/by/{employeeId}")
-    public ResponseEntity<Map<String, Object>> getDocumentSummaryByEmployee(@PathVariable Integer employeeId) {
-        Map<String, Object> summary = documentHeaderService.getApprovalSummaryByEmployeeId(employeeId);
+    public ResponseEntity<Map<String, Object>> getDocumentSummaryByEmployee(
+            @PathVariable Integer employeeId,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startDate,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endDate) {
+        Map<String, Object> summary = documentHeaderService.getApprovalSummaryByEmployeeId(employeeId, startDate, endDate);
         return ResponseEntity.ok(summary);
     }
 
     //branch and department
     @GetMapping("/branch/{branchId}")
-    public ResponseEntity<Map<String, Object>> getMonthlySummaryByBranch(@PathVariable Integer branchId) {
-        Map<String, Object> response = documentHeaderService.getMonthlyApprovalSummary("branch", branchId);
+    public ResponseEntity<Map<String, Object>> getMonthlySummaryByBranch(
+            @PathVariable Integer branchId,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startDate,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endDate) {
+
+        Map<String, Object> response = documentHeaderService.getMonthlyApprovalSummary("branch", branchId, startDate, endDate);
         return ResponseEntity.ok(response);
     }
 
+
     @GetMapping("/department/{departmentId}")
-    public ResponseEntity<Map<String, Object>> getMonthlySummaryByDepartment(@PathVariable Integer departmentId) {
-        Map<String, Object> response = documentHeaderService.getMonthlyApprovalSummary("department", departmentId);
+    public ResponseEntity<Map<String, Object>> getMonthlySummaryByDepartment(
+            @PathVariable Integer departmentId,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startDate,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endDate) {
+        Map<String, Object> response = documentHeaderService.getMonthlyApprovalSummary("department", departmentId, startDate, endDate);
         return ResponseEntity.ok(response);
     }
 
     //system admin
 
     @GetMapping("/monthly-total")
-    public ResponseEntity<Map<String, Object>> getMonthlyTotalSummary() {
-        Map<String, Object> response = documentHeaderService.getTotalMonthlySummary();
+    public ResponseEntity<Map<String, Object>> getMonthlyTotalSummary(
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startDate,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endDate) {
+
+        Map<String, Object> response = documentHeaderService.getTotalMonthlySummary(startDate, endDate);
         return ResponseEntity.ok(response);
     }
+
+
 
 
 
