@@ -665,9 +665,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 //===========================================================================================================================================================================================
 
     @Override
-    public Map<String, Object> getApprovalSummaryByEmployeeId(Integer employeeId) {
+    public Map<String, Object> getApprovalSummaryByEmployeeId(Integer employeeId, LocalDateTime startDate, LocalDateTime endDate) {
         // Fetch counts grouped by month and status
-        List<Object[]> results = documentHeaderRepository.countByEmployeeGroupedByStatusAndMonth(employeeId);
+        List<Object[]> results = documentHeaderRepository.countByEmployeeGroupedByStatusAndMonth(employeeId, startDate, endDate);
 
         // Initialize month names
         String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
@@ -703,7 +703,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
 
     @Override
-    public Map<String, Object> getMonthlyApprovalSummary(String queryType, Integer departmentOrBranchId) {
+    public Map<String, Object> getMonthlyApprovalSummary(String queryType, Integer departmentOrBranchId, LocalDateTime startDate, LocalDateTime endDate) {
         String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
         int[] pendingDocuments = new int[12];
         int[] rejectedDocuments = new int[12];
@@ -712,9 +712,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         // Choose query based on the type
         List<Object[]> results;
         if ("department".equals(queryType)) {
-            results = documentHeaderRepository.countByDepartment(departmentOrBranchId);
+            results = documentHeaderRepository.countByDepartment(departmentOrBranchId, startDate, endDate);
         } else if ("branch".equals(queryType)) {
-            results = documentHeaderRepository.countByBranch(departmentOrBranchId);
+            results = documentHeaderRepository.countByBranch(departmentOrBranchId, startDate, endDate);
         } else {
             throw new IllegalArgumentException("Invalid query type.");
         }
@@ -744,7 +744,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 }
 
     @Override
-    public Map<String, Object> getTotalMonthlySummary() {
+    public Map<String, Object> getTotalMonthlySummary(LocalDateTime startDate, LocalDateTime endDate) {
         // Month names for the response
         String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
         int[] pendingDocuments = new int[12];
@@ -752,15 +752,15 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         int[] approvedDocuments = new int[12];
 
         // Fetch results from repository
-        List<Object[]> results = documentHeaderRepository.countTotalByMonth();
+        List<Object[]> results = documentHeaderRepository.countTotalByMonth(startDate, endDate);
 
         // Populate counts from query results
         for (Object[] row : results) {
             int month = ((Number) row[0]).intValue(); // Extract month (1-based index)
-            String status = (String) row[1];          // Extract status ("PENDING", "REJECTED", "APPROVED")
+            String status = ((DocApprovalStatus) row[1]).name();
             long count = ((Number) row[2]).longValue(); // Extract count
 
-            int index = month - 1; // Convert to 0-based index for arrays
+            int index = month - 1; // Convert to 0-based index
             switch (status) {
                 case "PENDING" -> pendingDocuments[index] = (int) count;
                 case "REJECTED" -> rejectedDocuments[index] = (int) count;

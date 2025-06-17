@@ -10,6 +10,7 @@ import jakarta.transaction.Transactional;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -84,7 +85,7 @@ public interface DocumentHeaderService {
     //For Graph
     Map<String, Object> countAllDocumentsByIdWithMonth(Integer employeeId, Timestamp startDate, Timestamp endDate);
 
-    Map<String, Object> getApprovalSummaryByEmployeeId(Integer employeeId);
+    Map<String, Object> getApprovalSummaryByEmployeeId(Integer employeeId, LocalDateTime startDate, LocalDateTime endDate);
 
 
     public List<DocumentHeader> getPendingDocumentsByBranch(Integer branchId);
@@ -131,9 +132,10 @@ public interface DocumentHeaderService {
     long countRejectedByDepartmentId(Integer departmentId);
 
 
-    Map<String, Object> getMonthlyApprovalSummary(String queryType, Integer departmentOrBranchId);
+    Map<String, Object> getMonthlyApprovalSummary(String queryType, Integer departmentOrBranchId, LocalDateTime startDate, LocalDateTime endDate);
 
-    Map<String, Object> getTotalMonthlySummary();
+
+    Map<String, Object> getTotalMonthlySummary(LocalDateTime startDate, LocalDateTime endDate);
 
     void exportDocuments(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception;
 

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -211,39 +212,70 @@ List<DocumentResponse> findFilteredDocuments(
 
 
 
-    @Query("SELECT MONTH(d.createdOn), d.approvalStatus, COUNT(d) " +
-            "FROM DocumentHeader d " +
-            "WHERE d.employee.id = :employeeId " +
-            "GROUP BY MONTH(d.createdOn), d.approvalStatus")
-    List<Object[]> countByEmployeeGroupedByStatusAndMonth(@Param("employeeId") Integer employeeId);
-
-    @Query("SELECT MONTH(dh.createdOn) AS month, dh.approvalStatus AS status, COUNT(dh) " +
-            "FROM DocumentHeader dh " +
-            "JOIN dh.employee e " +
-            "WHERE e.branch.id = :branchId " +
-            "GROUP BY MONTH(dh.createdOn), dh.approvalStatus " +
-            "ORDER BY MONTH(dh.createdOn)")
-    List<Object[]> countByBranch(@Param("branchId") Integer branchId);
-
-
-    @Query("SELECT MONTH(dh.createdOn) AS month, dh.approvalStatus AS status, COUNT(dh) " +
-            "FROM DocumentHeader dh " +
-            "JOIN dh.employee e " +
-            "WHERE e.department.id = :departmentId " +
-            "GROUP BY MONTH(dh.createdOn), dh.approvalStatus " +
-            "ORDER BY MONTH(dh.createdOn)")
-    List<Object[]> countByDepartment(@Param("departmentId") Integer departmentId);
+    @Query("""
+    SELECT MONTH(d.createdOn), d.approvalStatus, COUNT(d)
+    FROM DocumentHeader d
+    WHERE d.employee.id = :employeeId
+      AND d.createdOn BETWEEN :startDate AND :endDate
+    GROUP BY MONTH(d.createdOn), d.approvalStatus
+    ORDER BY MONTH(d.createdOn)
+""")
+    List<Object[]> countByEmployeeGroupedByStatusAndMonth(
+            @Param("employeeId") Integer employeeId,
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
 
 
-    @Query(value = """
-            SELECT EXTRACT(MONTH FROM dh.created_on) AS month, 
-                   dh.approval_status AS status, 
-                   COUNT(dh.id) AS totalCount
-            FROM document_header dh
-            GROUP BY EXTRACT(MONTH FROM dh.created_on), dh.approval_status
-            ORDER BY EXTRACT(MONTH FROM dh.created_on)
-            """, nativeQuery = true)
-    List<Object[]> countTotalByMonth();
+
+    @Query("""
+    SELECT MONTH(dh.createdOn), dh.approvalStatus, COUNT(dh)
+    FROM DocumentHeader dh
+    JOIN dh.employee e
+    WHERE e.branch.id = :branchId
+      AND dh.createdOn BETWEEN :startDate AND :endDate
+    GROUP BY MONTH(dh.createdOn), dh.approvalStatus
+    ORDER BY MONTH(dh.createdOn)
+""")
+    List<Object[]> countByBranch(
+            @Param("branchId") Integer branchId,
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
+
+
+
+    @Query("""
+    SELECT MONTH(dh.createdOn), dh.approvalStatus, COUNT(dh)
+    FROM DocumentHeader dh
+    JOIN dh.employee e
+    WHERE e.department.id = :departmentId
+      AND dh.createdOn BETWEEN :startDate AND :endDate
+    GROUP BY MONTH(dh.createdOn), dh.approvalStatus
+    ORDER BY MONTH(dh.createdOn)
+""")
+    List<Object[]> countByDepartment(
+            @Param("departmentId") Integer departmentId,
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
+
+    @Query("""
+    SELECT MONTH(dh.createdOn) AS month,
+           dh.approvalStatus AS status,
+           COUNT(dh.id) AS totalCount
+    FROM DocumentHeader dh
+    WHERE dh.createdOn BETWEEN :startDate AND :endDate
+    GROUP BY MONTH(dh.createdOn), dh.approvalStatus
+    ORDER BY MONTH(dh.createdOn)
+""")
+    List<Object[]> countTotalByMonth(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
+
+
+
 
     @Query("SELECT d FROM DocumentHeader d WHERE d.employee.department.id = :departmentId AND d.createdOn BETWEEN :startDate AND :endDate")
     List<DocumentHeader> findByDepartmentAndDateRange(
