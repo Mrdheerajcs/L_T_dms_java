@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+
+
 @Entity
 @Table(name = "archive_reference")
 @Data
@@ -70,6 +72,10 @@ public class ArchiveReference {
     @Column(name = "access_count")
     private Integer accessCount = 0;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status")
+    private ArchiveStatus status = ArchiveStatus.SCHEDULING;
+
     // Helper methods
     public boolean isPrimaryStorage() {
         return "PRIMARY".equals(this.storageType);
@@ -78,4 +84,11 @@ public class ArchiveReference {
     public boolean isSecondaryStorage() {
         return "SECONDARY".equals(this.storageType);
     }
+
+    public enum ArchiveStatus {
+        SCHEDULING,
+        ARCHIVED,
+        FAILED
+    }
+
 }

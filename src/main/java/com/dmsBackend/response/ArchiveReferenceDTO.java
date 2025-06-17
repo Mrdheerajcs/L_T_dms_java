@@ -1,5 +1,6 @@
 package com.dmsBackend.response;
 
+import com.dmsBackend.entity.ArchiveReference;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -18,6 +19,8 @@ public class ArchiveReferenceDTO {
     private Integer departmentId;
     private String departmentName;
     private Integer documentDetailId;
+
+    private ArchiveReference.ArchiveStatus status;
 
     // New fields for two-tier archival
     private String secondaryArchivePath;

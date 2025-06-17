@@ -63,20 +63,32 @@ public class ArchiveReferenceServiceImpl implements ArchiveReferenceService {
         this.retentionPolicyService = retentionPolicyService;
     }
 
-    @Override
+
     @Transactional
     public ArchiveReference archiveDocument(Integer documentDetailId) {
-        log.info("Archiving document detail ID: {} to PRIMARY storage", documentDetailId);
-
         DocumentDetails documentDetail = documentDetailsRepository.findById(documentDetailId)
                 .orElseThrow(() -> new RuntimeException("Document detail not found with ID: " + documentDetailId));
 
         // Check if already archived
         ArchiveReference existingReference = archiveReferenceRepository.findByDocumentDetailId(documentDetailId);
-        if (existingReference != null) {
+        if (existingReference != null && existingReference.getStatus() == ArchiveReference.ArchiveStatus.ARCHIVED) {
             log.info("Document already archived: {}", documentDetailId);
             return existingReference;
         }
+
+        ArchiveReference reference;
+        if (existingReference != null) {
+            reference = existingReference;
+        } else {
+            reference = new ArchiveReference();
+            reference.setDocumentDetail(documentDetail);
+            reference.setBranch(documentDetail.getDocumentHeader().getEmployee().getBranch());
+            reference.setDepartment(documentDetail.getDocumentHeader().getEmployee().getDepartment());
+        }
+
+        // Set initial status
+        reference.setStatus(ArchiveReference.ArchiveStatus.SCHEDULING);
+        reference = archiveReferenceRepository.save(reference); // Save immediately with SCHEDULING status
 
         try {
             String originalPath = documentDetail.getPath().trim();
@@ -95,39 +107,33 @@ public class ArchiveReferenceServiceImpl implements ArchiveReferenceService {
             String zipFileName = getFileNameWithoutExtension(documentDetail.getDocName()) + "_archived.zip";
             Path zipPath = primaryArchiveDir.resolve(zipFileName);
 
+            // Update reference with archive details
+            reference.setOriginalPath(originalPath);
+            reference.setArchivePath(relativePath + "/" + zipFileName);
+            reference.setFileName(zipFileName);
+            reference.setArchiveDate(LocalDateTime.now());
+            reference.setStorageType("PRIMARY");
+            reference.setAccessCount(0);
+            reference.setRetentionPolicyApplied(false);
+            reference.setLastAccessed(LocalDateTime.now());
+
             // Create ZIP archive
             createZipArchive(sourcePath, zipPath, documentDetail.getDocName());
 
-            // Verify ZIP was created successfully and contains the file
             if (!verifyZipContainsFile(zipPath, documentDetail.getDocName())) {
                 throw new RuntimeException("Failed to verify ZIP archive contains the expected file");
             }
 
-            // Create archive reference
-            ArchiveReference reference = new ArchiveReference();
-            reference.setOriginalPath(originalPath);
-            reference.setArchivePath(relativePath + "/" + zipFileName);
-            reference.setFileName(zipFileName);
+            // Set file size after creation
             reference.setFileSize(Files.size(zipPath));
-            reference.setArchiveDate(LocalDateTime.now());
-            reference.setStorageType("PRIMARY");
-            reference.setDocumentDetail(documentDetail);
-            reference.setBranch(documentDetail.getDocumentHeader().getEmployee().getBranch());
-            reference.setDepartment(documentDetail.getDocumentHeader().getEmployee().getDepartment());
-            reference.setAccessCount(0);
-            reference.setRetentionPolicyApplied(false);
 
-            // Save archive reference to database
+            // Update status to ARCHIVED
+            reference.setStatus(ArchiveReference.ArchiveStatus.ARCHIVED);
             ArchiveReference savedReference = archiveReferenceRepository.save(reference);
-            log.info("Archive reference saved to database with ID: {}", savedReference.getId());
 
-            // Delete original file after successful archiving (if enabled)
+            // Delete original file if configured
             if (deleteOriginalAfterArchive && !debugMode) {
                 deleteOriginalFileAfterArchiving(sourcePath, documentDetail, savedReference);
-            } else if (debugMode) {
-                log.info("DEBUG MODE: Skipping original file deletion for: {}", sourcePath);
-            } else {
-                log.info("Original file deletion disabled by configuration for: {}", sourcePath);
             }
 
             log.info("Document archived to PRIMARY storage as ZIP successfully: {}", zipFileName);
@@ -135,10 +141,12 @@ public class ArchiveReferenceServiceImpl implements ArchiveReferenceService {
 
         } catch (Exception e) {
             log.error("Error archiving document: {}", e.getMessage(), e);
+            // Update status to FAILED
+            reference.setStatus(ArchiveReference.ArchiveStatus.FAILED);
+            archiveReferenceRepository.save(reference);
             throw new RuntimeException("Failed to archive document", e);
         }
     }
-
     /**
      * Safely delete the original file after successful archiving
      */

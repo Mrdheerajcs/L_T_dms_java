@@ -106,6 +106,7 @@ public class ArchiveReferenceController {
         dto.setLastAccessed(reference.getLastAccessed());
         dto.setAccessCount(reference.getAccessCount());
         dto.setName(reference.getName());
+        dto.setStatus(reference.getStatus());
 
         if (reference.getBranch() != null) {
             dto.setBranchId(reference.getBranch().getId());

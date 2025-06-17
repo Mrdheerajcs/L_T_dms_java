@@ -256,91 +256,53 @@ public class ArchiveServiceImpl implements ArchiveService {
     }
 
     // ENHANCED: streamDocumentsAndCreateReferences with proper replacement handling
+    
     private List<ArchiveReference> streamDocumentsAndCreateReferences(ZipOutputStream zipOut,
-                                                                      List<DocumentHeader> documents, String branchName,
-                                                                      Set<String> fileTypes, String archiveFileName,
+                                                                      List<DocumentHeader> documents,
+                                                                      String branchName,
+                                                                      Set<String> fileTypes,
+                                                                      String archiveFileName,
                                                                       ArchiveRequestDTO filterDTO,
                                                                       List<Path> processedFiles) throws IOException {
-
         List<ArchiveReference> createdReferences = new ArrayList<>();
-        log.info("Processing {} documents for archive creation", documents.size());
-        log.info("File types filter: {}", fileTypes);
-        log.info("Base storage path: {}", baseStoragePath);
-
-        int processedCount = 0;
-        int skippedCount = 0;
-        int updatedExistingCount = 0;
-        int newArchiveCount = 0;
-        int fileNotFoundCount = 0;
 
         for (DocumentHeader doc : documents) {
-            log.info("Processing document header ID: {}", doc.getId());
-
-            if (doc.getDocumentDetails() == null || doc.getDocumentDetails().isEmpty()) {
-                log.warn("Document header {} has no document details", doc.getId());
-                continue;
-            }
-
-            log.info("Document header {} has {} document details", doc.getId(), doc.getDocumentDetails().size());
-
             for (DocumentDetails detail : doc.getDocumentDetails()) {
-
-                if (archiveReferenceRepository.existsByDocumentDetailId(detail.getId())) {
-                    log.info("Document detail ID {} already archived. Skipping.", detail.getId());
-                    skippedCount++;
-                    continue;
-                }
-
+                ArchiveReference reference = null;
                 try {
-                    log.info("Processing document detail: '{}' (ID: {}, Path: '{}')",
-                            detail.getDocName(), detail.getId(), detail.getPath());
-
-                    boolean fileTypeMatch = isFileTypeMatched(detail.getDocName(), fileTypes);
-                    log.info("File type match for '{}': {}", detail.getDocName(), fileTypeMatch);
-
-                    if (!fileTypeMatch) {
-                        log.warn("SKIPPING document '{}' - File type doesn't match filter: {}",
-                                detail.getDocName(), fileTypes);
-                        skippedCount++;
-                        continue;
+                    if (archiveReferenceRepository.existsByDocumentDetailId(detail.getId())) {
+                        reference = archiveReferenceRepository.findByDocumentDetailId(detail.getId());
+                        if (reference.getStatus() == ArchiveReference.ArchiveStatus.ARCHIVED) {
+                            continue;
+                        }
                     }
+
+                    // Create new reference with SCHEDULING status
+                    reference = createOrUpdateArchiveReference(detail, doc, archiveFileName, filterDTO);
+                    reference.setStatus(ArchiveReference.ArchiveStatus.SCHEDULING);
+                    reference = archiveReferenceRepository.save(reference);
 
                     Path originalFilePath = addDocumentToZipForStore(zipOut, doc, detail, branchName, null);
-
                     if (originalFilePath != null) {
                         processedFiles.add(originalFilePath);
-                        processedCount++;
-
-                        ArchiveReference archiveRef = createOrUpdateArchiveReference(detail, doc, archiveFileName, filterDTO);
-                        ArchiveReference savedRef = archiveReferenceRepository.save(archiveRef);
-                        createdReferences.add(savedRef);
-
-                        if (archiveRef.getId() != null && !archiveRef.getId().equals(savedRef.getId())) {
-                            updatedExistingCount++;
-                            log.info("✅ Updated existing archive reference for document: {} (ID: {})",
-                                    detail.getDocName(), savedRef.getId());
-                        } else {
-                            newArchiveCount++;
-                            log.info("✅ Created new archive reference for document: {} (ID: {})",
-                                    detail.getDocName(), savedRef.getId());
-                        }
+                        reference.setStatus(ArchiveReference.ArchiveStatus.ARCHIVED);
+                        reference = archiveReferenceRepository.save(reference);
+                        createdReferences.add(reference);
                     } else {
-                        fileNotFoundCount++;
-                        log.warn("❌ Could not process document: {} - file not found or empty", detail.getDocName());
+                        reference.setStatus(ArchiveReference.ArchiveStatus.FAILED);
+                        archiveReferenceRepository.save(reference);
                     }
-
                 } catch (Exception e) {
+                    if (reference != null) {
+                        reference.setStatus(ArchiveReference.ArchiveStatus.FAILED);
+                        archiveReferenceRepository.save(reference);
+                    }
                     log.error("Error processing document {}: {}", detail.getDocName(), e.getMessage(), e);
                 }
             }
         }
-
-        log.info("Document processing summary: Processed={}, Skipped={}, UpdatedExisting={}, NewArchives={}, FileNotFound={}",
-                processedCount, skippedCount, updatedExistingCount, newArchiveCount, fileNotFoundCount);
-
         return createdReferences;
     }
-
     private ArchiveReference createOrUpdateArchiveReference(
             DocumentDetails detail,
             DocumentHeader doc,
