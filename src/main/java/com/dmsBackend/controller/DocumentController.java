@@ -50,6 +50,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.time.ZoneId;
 import java.util.Arrays;
@@ -524,17 +525,30 @@ public class DocumentController {
         String contentType = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "application/pdf" : "application/vnd.ms-excel";
         String fileExtension = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "pdf" : "xlsx";
 
-        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
-        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
-        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
+        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("AllBranch");
+        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("AllDepartment");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("AllCategory");
 
         String fileName;
         if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {
             fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
         } else {
-            String fromDate = filterRequest.getStartDate() != null ? filterRequest.getStartDate().toString() : "Start";
-            String toDate = filterRequest.getEndDate() != null ? filterRequest.getEndDate().toString() : "End";
-            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+
+            String fromDate = filterRequest.getStartDate() != null
+                    ? filterRequest.getStartDate().toLocalDateTime().toLocalDate().format(formatter)
+                    : "Start";
+
+            String toDate = filterRequest.getEndDate() != null
+                    ? filterRequest.getEndDate().toLocalDateTime().toLocalDate().format(formatter)
+                    : "End";
+
+            String approvalStatus = filterRequest.getApprovalStatus() != null
+                    ? filterRequest.getApprovalStatus().toString()
+                    : "AllStatus";
+
+            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx",
+                    branchName, departmentName, categoryName, approvalStatus, fromDate, toDate);
         }
 
         response.setContentType(contentType);
@@ -552,17 +566,30 @@ public class DocumentController {
         String contentType = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "application/pdf" : "application/vnd.ms-excel";
         String fileExtension = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "pdf" : "xlsx";
 
-        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
-        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
-        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
+        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("AllBranch");
+        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("AllDepartment");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("AllCategory");
 
         String fileName;
         if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {
             fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
         } else {
-            String fromDate = filterRequest.getStartDate() != null ? filterRequest.getStartDate().toString() : "Start";
-            String toDate = filterRequest.getEndDate() != null ? filterRequest.getEndDate().toString() : "End";
-            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+
+            String fromDate = filterRequest.getStartDate() != null
+                    ? filterRequest.getStartDate().toLocalDateTime().toLocalDate().format(formatter)
+                    : "Start";
+
+            String toDate = filterRequest.getEndDate() != null
+                    ? filterRequest.getEndDate().toLocalDateTime().toLocalDate().format(formatter)
+                    : "End";
+
+            String approvalStatus = filterRequest.getApprovalStatus() != null
+                    ? filterRequest.getApprovalStatus().toString()
+                    : "AllStatus";
+
+            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx",
+                    branchName, departmentName, categoryName, approvalStatus, fromDate, toDate);
         }
 
         response.setContentType(contentType);

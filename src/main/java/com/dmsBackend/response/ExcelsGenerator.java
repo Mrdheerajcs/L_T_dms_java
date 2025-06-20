@@ -20,7 +20,7 @@ public class ExcelsGenerator {
     ) throws Exception {
 
         Workbook workbook = new XSSFWorkbook();
-        Sheet sheet = workbook.createSheet("Documents");
+        Sheet sheet = workbook.createSheet("Documents Report");
 
         DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -32,7 +32,7 @@ public class ExcelsGenerator {
         String[] headers = {
                 "S.N.", "File No", "Title", "Subject",
                 "Category", "Branch", "Department",
-                "Count of Attach File", "Uploaded Date", "Approval Status"
+                "File Count", "Uploaded Date", "Status"
         };
 
         // Style for headers

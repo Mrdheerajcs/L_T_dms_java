@@ -13,7 +13,7 @@ import java.util.*;
 
 @RestController
 @RequestMapping("/api/scan")
-@CrossOrigin(origins = "*") // Configure according to your security requirements
+@CrossOrigin(origins = "http://52.66.126.151/") // Configure according to your security requirements
 public class CrossPlatformScanController {
 
     @Autowired

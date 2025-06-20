@@ -45,6 +45,8 @@ public class EmployeeServiceImpl implements EmployeeService {
     private EmployeeRepository employeeRepository;
 
     @Autowired
+    EmpPdfGenerator pdfGenerator;
+    @Autowired
     private ProfileImageRepository profileImageRepository;
 
     @Autowired
@@ -604,7 +606,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         String departmentName = resolveDepartmentName(request.getDepartmentMasterId());
 
         if ("PDF".equalsIgnoreCase(docType)) {
-            EmpPdfGenerator pdfGenerator = new EmpPdfGenerator();
+
 
             // Convert Timestamp to String
             String formattedStartDate = request.getStartDate() != null
@@ -620,8 +622,8 @@ public class EmployeeServiceImpl implements EmployeeService {
                     branchName,
                     departmentName,
                     resolveStatusNullable(request.getStatus()),
-                    EmpPdfGenerator.formatDate(formattedStartDate, "yyyy-MM-dd", "dd-MM-yyyy"),
-                    EmpPdfGenerator.formatDate(formattedEndDate, "yyyy-MM-dd", "dd-MM-yyyy")
+                    pdfGenerator.formatDate(formattedStartDate, "yyyy-MM-dd", "dd-MM-yyyy"),
+                    pdfGenerator.formatDate(formattedEndDate, "yyyy-MM-dd", "dd-MM-yyyy")
             );
 
             // Generate dynamic file name

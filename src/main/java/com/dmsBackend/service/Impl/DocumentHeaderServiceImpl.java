@@ -784,9 +784,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         List<DocumentResponse> filteredDocuments = getFilteredDocuments(filterRequest);
 
         // Fetch dynamic names for the file
-        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
-        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
-        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
+        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("AllBranch");
+        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("AllDepartment");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("AllCategory");
 
         // Prepare the dynamic file name
         String fileName;
@@ -794,6 +794,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
             pdfGenerator.generate(outputStream, filteredDocuments, filterRequest, fileName);
         } else if ("EXCEL".equalsIgnoreCase(filterRequest.getDocType())) {
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+
             String fromDate = filterRequest.getStartDate() != null
                     ? filterRequest.getStartDate().toLocalDateTime().toLocalDate().format(formatter)
                     : "Start";
@@ -801,7 +803,13 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             String toDate = filterRequest.getEndDate() != null
                     ? filterRequest.getEndDate().toLocalDateTime().toLocalDate().format(formatter)
                     : "End";
-            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
+
+            String approvalStatus = filterRequest.getApprovalStatus() != null
+                    ? filterRequest.getApprovalStatus().toString()
+                    : "AllStatus";
+
+            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx",
+                    branchName, departmentName, categoryName, approvalStatus, fromDate, toDate);
             excelGenerator.generateExcel(outputStream, filteredDocuments, filterRequest, fileName);
         } else {
             throw new IllegalArgumentException("Unsupported document type: " + filterRequest.getDocType());
@@ -810,6 +818,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         // You can log or return the filename for debugging or further use
         System.out.println("Generated file: " + fileName);
     }
+
 
 
     private List<DocumentResponse> getFilteredDocuments(DocFilterRequest filterRequest) {
@@ -841,9 +850,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         List<DocumentResponse> filteredDocuments = getFilteredDocumentsById(filterRequest);
 
         // Fetch dynamic names for the file
-        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("UnknownBranch");
-        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("UnknownDepartment");
-        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("UnknownCategory");
+        String branchName = branchMasterRepository.findNameById(filterRequest.getBranchId()).orElse("AllBranch");
+        String departmentName = departmentMasterRepository.findNameById(filterRequest.getDepartmentId()).orElse("AllDepartment");
+        String categoryName = categoryMasterRepository.findNameById(filterRequest.getCategoryId()).orElse("AllCategory");
 
         // Prepare the dynamic file name
         String fileName;
@@ -851,6 +860,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
             pdfGenerator.generate(outputStream, filteredDocuments, filterRequest, fileName);
         } else if ("EXCEL".equalsIgnoreCase(filterRequest.getDocType())) {
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+
             String fromDate = filterRequest.getStartDate() != null
                     ? filterRequest.getStartDate().toLocalDateTime().toLocalDate().format(formatter)
                     : "Start";
@@ -858,7 +869,13 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             String toDate = filterRequest.getEndDate() != null
                     ? filterRequest.getEndDate().toLocalDateTime().toLocalDate().format(formatter)
                     : "End";
-            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx", branchName, departmentName, categoryName, filterRequest.getApprovalStatus(), fromDate, toDate);
+
+            String approvalStatus = filterRequest.getApprovalStatus() != null
+                    ? filterRequest.getApprovalStatus().toString()
+                    : "AllStatus";
+
+            fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx",
+                    branchName, departmentName, categoryName, approvalStatus, fromDate, toDate);
             excelGenerator.generateExcel(outputStream, filteredDocuments, filterRequest, fileName);
         } else {
             throw new IllegalArgumentException("Unsupported document type: " + filterRequest.getDocType());

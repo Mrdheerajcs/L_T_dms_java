@@ -15,7 +15,7 @@ public class EmpExcelGenerator {
 
     public byte[] generateExcel(List<EmployeeResponse> employees) {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Sheet sheet = workbook.createSheet("Employee Report");
+            Sheet sheet = workbook.createSheet("Users Reports");
 
             // Create Header Row
             Row headerRow = sheet.createRow(0);
@@ -76,7 +76,7 @@ public class EmpExcelGenerator {
         String sanitizedDepartmentName = departmentName != null ? departmentName.replaceAll("\\s+", "_") : "";
         String sanitizedFromDate = fromDate !=null ? fromDate.replaceAll("\\s+", "_") : "";
         String sanitizedToDate = fromDate !=null ? toDate.replaceAll("\\s+", "_") : "";
-        String name = sanitizedBranchName + "_" + sanitizedDepartmentName +"_"+sanitizedFromDate+"_To_"+sanitizedToDate+ "_Employee_Report.csv";
+        String name = sanitizedBranchName + "_" + sanitizedDepartmentName +"_"+sanitizedFromDate+"_To_"+sanitizedToDate+ "_Users_Reports.csv";
         System.out.println("pdf generater "+ name);
         return name;
     }
