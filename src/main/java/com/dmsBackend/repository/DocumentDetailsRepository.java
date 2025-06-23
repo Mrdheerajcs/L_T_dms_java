@@ -27,4 +27,8 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     void deleteByHeaderId(@Param("headerId") Integer headerId);
 
     Optional<DocumentDetails> findByDocNameAndDocumentHeader(String docName, DocumentHeader documentHeader);
+
+    @Query("SELECT d FROM DocumentDetails d WHERE d.path IS NULL OR NOT d.path LIKE CONCAT(:prefix, '%')")
+    List<DocumentDetails> findDocumentsNotArchived(@Param("prefix") String prefix);
+
 }

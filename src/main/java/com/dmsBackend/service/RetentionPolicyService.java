@@ -78,6 +78,7 @@ public interface RetentionPolicyService {
     RetentionPolicy createPolicy(RetentionPolicyRequest request);
     RetentionPolicy updatePolicy(Long id, RetentionPolicyRequest request);
     public List<RetentionPolicy> findAll();
+    public void automaticRetentionCheck();
 
 
 }

@@ -1,6 +1,7 @@
 package com.dmsBackend.repository;
 
 import com.dmsBackend.entity.ArchiveReference;
+import com.dmsBackend.entity.DocumentDetails;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ArchiveReferenceRepository extends JpaRepository<ArchiveReference, Long> {
@@ -54,5 +56,13 @@ public interface ArchiveReferenceRepository extends JpaRepository<ArchiveReferen
     boolean existsByDocumentDetailId(Integer id);
 
 
+    Optional<ArchiveReference> findByDocumentDetailAndStatus(DocumentDetails document, ArchiveReference.ArchiveStatus archiveStatus);
 
+    Optional<ArchiveReference> findTopByDocumentDetailAndStatusNotOrderByArchiveDateDesc(DocumentDetails document, ArchiveReference.ArchiveStatus archiveStatus);
+
+    Optional<ArchiveReference> findTopByDocumentDetailAndStatusOrderByArchiveDateDesc(DocumentDetails document, ArchiveReference.ArchiveStatus archiveStatus);
+
+    Optional<ArchiveReference> findTopByDocumentDetailOrderByArchiveDateDesc(DocumentDetails document);
+
+    List<ArchiveReference> findByDocumentDetailOrderByArchiveDateDesc(DocumentDetails document);
 }

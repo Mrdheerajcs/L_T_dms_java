@@ -5,6 +5,7 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.RetentionPolicyRequest;
 import com.dmsBackend.service.RetentionPolicyService;
+import jakarta.annotation.PostConstruct;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
@@ -20,6 +22,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 @Slf4j
@@ -54,6 +57,546 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         this.documentHeaderRepository = documentHeaderRepository;
         this.documentDetailsRepository = documentDetailsRepository;
         this.applicationContext = applicationContext;
+        // ← ADD THIS LOG
+        log.info("RetentionPolicyServiceImpl initialized - Automatic scheduling should be active");
+    }
+
+    // ADD: PostConstruct method to verify scheduling
+    @PostConstruct
+    public void initScheduling() {
+        log.info("=== RETENTION POLICY SERVICE INITIALIZED ===");
+        log.info("Automatic retention check will run every 60 seconds");
+        log.info("Next check will start in 60 seconds from now: {}",
+                LocalDateTime.now().plusMinutes(1));
+    }
+    private final AtomicBoolean isProcessing = new AtomicBoolean(false);
+
+    // AUTOMATIC SCHEDULING - Runs every 1 minute
+    @Scheduled(fixedRate = 60000)
+    @Transactional
+    public void automaticRetentionCheck() {
+        if (isProcessing.get()) {
+            log.debug("Retention check already in progress, skipping this cycle");
+            return;
+        }
+
+        try {
+            isProcessing.set(true);
+            log.info("Starting automatic retention policy check...");
+
+            // Use the SAME logic as manual processing
+            List<DocumentDetails> documentsToProcess = documentDetailsRepository
+                    .findDocumentsNotArchived("ARCHIVED:");
+            List<RetentionPolicy> activePolicies = retentionPolicyRepository.findByIsActiveTrue();
+
+            log.info("Found {} eligible documents and {} active policies",
+                    documentsToProcess.size(), activePolicies.size());
+
+            int scheduledCount = 0;
+            int archivedCount = 0;
+            int skippedCount = 0;
+
+            for (DocumentDetails document : documentsToProcess) {
+                try {
+                    // Use the SAME processDocument method as manual processing
+                    ArchiveReference result = processDocument(document, activePolicies);
+                    if (result != null) {
+                        switch (result.getStatus()) {
+                            case SCHEDULING:
+                                scheduledCount++;
+                                break;
+                            case ARCHIVED:
+                                archivedCount++;
+                                break;
+                            default:
+                                skippedCount++;
+                                break;
+                        }
+                    } else {
+                        skippedCount++;
+                    }
+                } catch (Exception e) {
+                    log.error("Error processing document {} automatically: {}",
+                            document.getDocName(), e.getMessage());
+                    skippedCount++;
+                }
+            }
+
+            log.info("Automatic retention check completed - Scheduled: {}, Archived: {}, Skipped: {}",
+                    scheduledCount, archivedCount, skippedCount);
+
+        } catch (Exception e) {
+            log.error("Error in automatic retention check", e);
+        } finally {
+            isProcessing.set(false);
+        }
+    }
+
+
+
+
+    // DAILY COMPREHENSIVE CHECK - Runs at 1:00 AM every day
+    @Override
+    @Scheduled(cron = "0 0 1 * * ?")
+    public List<DocumentDetails> runRetentionPolicyCheck() {
+        log.info("Starting daily comprehensive retention policy check...");
+        Map<String, Object> result = runManualRetentionCheck();
+        return (List<DocumentDetails>) result.getOrDefault("processedDocuments", new ArrayList<>());
+    }
+
+    // MANUAL RETENTION CHECK (for API calls) - FIXED SERIALIZATION ISSUE
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Map<String, Object> runManualRetentionCheck() {
+        log.info("Starting manual retention policy check via API...");
+        return processDocuments(true);
+    }
+
+    // UNIFIED PROCESSING METHOD (for manual checks) - FIXED SERIALIZATION
+    private Map<String, Object> processDocuments(boolean isManual) {
+        Map<String, Object> result = new HashMap<>();
+        List<Map<String, Object>> processedDocuments = new ArrayList<>(); // Changed to Map list
+        List<Map<String, Object>> waitingDocuments = new ArrayList<>(); // Changed to Map list
+        List<String> errors = new ArrayList<>();
+        Map<String, Map<String, Object>> policyResults = new HashMap<>();
+
+        try {
+            List<DocumentDetails> documentsToProcess = documentDetailsRepository
+                    .findDocumentsNotArchived("ARCHIVED:");
+            List<RetentionPolicy> activePolicies = retentionPolicyRepository.findByIsActiveTrue();
+
+            for (DocumentDetails document : documentsToProcess) {
+                try {
+                    ArchiveReference archiveRef = processDocument(document, activePolicies);
+                    if (archiveRef != null) {
+                        RetentionPolicy policy = activePolicies.stream()
+                                .filter(p -> p.getId().equals(archiveRef.getRetentionPolicyId()))
+                                .findFirst()
+                                .orElse(null);
+
+                        String policyKey = policy != null ? policy.getId().toString() : "unknown";
+                        Map<String, Object> policyData = policyResults.computeIfAbsent(policyKey, k -> {
+                            Map<String, Object> data = new HashMap<>();
+                            if (policy != null) {
+                                data.put("policyType", policy.getPolicyType());
+                                data.put("department", policy.getDepartment() != null ?
+                                        policy.getDepartment().getName() : "N/A");
+                                data.put("category", policy.getCategory() != null ?
+                                        policy.getCategory().getName() : "N/A");
+                                data.put("retentionPeriodValue", policy.getRetentionPeriodValue());
+                                data.put("retentionPeriodUnit", policy.getRetentionPeriodUnit());
+                                data.put("retentionPeriodDays", policy.getRetentionPeriodDays());
+                            }
+                            data.put("movedDocuments", new ArrayList<>());
+                            data.put("notEligibleYet", new ArrayList<>());
+                            return data;
+                        });
+
+                        Map<String, Object> docMap = createDocumentMap(document, archiveRef);
+
+                        if (archiveRef.getStatus() == ArchiveReference.ArchiveStatus.ARCHIVED) {
+                            processedDocuments.add(docMap); // Add map instead of entity
+                            ((List<Map<String, Object>>) policyData.get("movedDocuments")).add(docMap);
+                        } else {
+                            waitingDocuments.add(docMap); // Add map instead of entity
+                            ((List<Map<String, Object>>) policyData.get("notEligibleYet")).add(docMap);
+                        }
+                    }
+                } catch (Exception e) {
+                    errors.add("Failed to process document " + document.getId() + ": " + e.getMessage());
+                    log.error("Error processing document {}: {}", document.getId(), e.getMessage());
+                }
+            }
+
+            result.put("policyResults", policyResults);
+            result.put("processedCount", processedDocuments.size());
+            result.put("processedDocuments", processedDocuments); // Now returns Map list, not entities
+            result.put("documentsWithPolicies", waitingDocuments.size());
+            result.put("documentsWithoutPolicies",
+                    documentsToProcess.size() - processedDocuments.size() - waitingDocuments.size());
+            result.put("errors", errors);
+            result.put("success", true);
+            result.put("triggerType", isManual ? "manual" : "automatic");
+
+        } catch (Exception e) {
+            log.error("Global retention check error", e);
+            result.put("success", false);
+            result.put("error", "Global failure: " + e.getMessage());
+        }
+
+        return isManual ? result : null;
+    }
+
+    // PROCESS INDIVIDUAL DOCUMENT (for manual processing)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    private ArchiveReference processDocument(DocumentDetails document, List<RetentionPolicy> activePolicies) throws Exception {
+        // Check for existing archive reference
+        Optional<ArchiveReference> existingRef = archiveReferenceRepository
+                .findTopByDocumentDetailOrderByArchiveDateDesc(document);
+
+        // Skip if already archived
+        if (existingRef.isPresent() &&
+                existingRef.get().getStatus() == ArchiveReference.ArchiveStatus.ARCHIVED) {
+            return existingRef.get();
+        }
+
+        // Find applicable policy
+        RetentionPolicy policy = findApplicableRetentionPolicy(document, activePolicies);
+        if (policy == null) {
+            return null;
+        }
+
+        // Get or create archive reference
+        ArchiveReference archiveRef = existingRef.orElseGet(() -> {
+            ArchiveReference newRef = new ArchiveReference();
+            newRef.setDocumentDetail(document);
+            newRef.setOriginalPath(document.getPath());
+            newRef.setFileName(document.getDocName());
+            newRef.setStatus(ArchiveReference.ArchiveStatus.SCHEDULING);
+            newRef.setRetentionPolicyId(policy.getId());
+            newRef.setArchiveDate(LocalDateTime.now());
+            newRef.setStorageType("PRIMARY");
+            newRef.setName(generateArchiveName(document));
+            newRef.setArchivePath("PENDING_ARCHIVE_PATH");
+            newRef.setFileSize(0L);
+            newRef.setAccessCount(0);
+            newRef.setLastAccessed(LocalDateTime.now());
+
+            if (document.getDocumentHeader() != null && document.getDocumentHeader().getEmployee() != null) {
+                newRef.setBranch(document.getDocumentHeader().getEmployee().getBranch());
+                newRef.setDepartment(document.getDocumentHeader().getEmployee().getDepartment());
+            }
+
+            return archiveReferenceRepository.save(newRef);
+        });
+
+        // Use the same shouldArchiveDocument method for consistency
+        if (!shouldArchiveDocument(document, policy)) {
+            if (archiveRef.getStatus() != ArchiveReference.ArchiveStatus.SCHEDULING) {
+                archiveRef.setStatus(ArchiveReference.ArchiveStatus.SCHEDULING);
+                archiveRef.setLastAccessed(LocalDateTime.now());
+                archiveReferenceRepository.save(archiveRef);
+            }
+            return archiveRef;
+        }
+
+        // Perform archiving
+        try {
+            Path sourcePath = tryAlternativePathResolution(document);
+            String archivePath = buildArchivePathStructure(document);
+            Path targetPath = Paths.get(archiveStoragePath).resolve(archivePath)
+                    .resolve(archiveRef.getName() != null ?
+                            archiveRef.getName() : generateArchiveName(document));
+
+            Files.createDirectories(targetPath.getParent());
+            Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+
+            document.setPath("ARCHIVED:" + archivePath + "/" + targetPath.getFileName());
+            documentDetailsRepository.save(document);
+
+            archiveRef.setStatus(ArchiveReference.ArchiveStatus.ARCHIVED);
+            archiveRef.setArchivePath(archivePath + "/" + targetPath.getFileName());
+            archiveRef.setArchiveDate(LocalDateTime.now());
+            archiveRef.setFileSize(Files.size(targetPath));
+            archiveRef.setLastAccessed(LocalDateTime.now());
+            archiveReferenceRepository.save(archiveRef);
+
+            return archiveRef;
+
+        } catch (Exception e) {
+            log.error("Failed to archive document {}: {}", document.getDocName(), e.getMessage());
+            archiveRef.setStatus(ArchiveReference.ArchiveStatus.FAILED);
+            archiveRef.setLastAccessed(LocalDateTime.now());
+            archiveReferenceRepository.save(archiveRef);
+            throw e;
+        }
+    }
+
+    // Helper method to find eligible documents for processing
+    private List<DocumentDetails> findEligibleDocumentsForProcessing() {
+        List<DocumentDetails> allDocuments = documentDetailsRepository.findDocumentsNotArchived("ARCHIVED:");
+        List<DocumentDetails> eligibleDocuments = new ArrayList<>();
+
+        for (DocumentDetails document : allDocuments) {
+            // Skip already archived documents
+            if (document.getPath() != null && document.getPath().startsWith("ARCHIVED:")) {
+                continue;
+            }
+
+            // Check if document has any existing archive reference
+            Optional<ArchiveReference> existingRef = archiveReferenceRepository
+                    .findTopByDocumentDetailOrderByArchiveDateDesc(document);
+
+            if (existingRef.isPresent()) {
+                ArchiveReference ref = existingRef.get();
+
+                // Skip documents that are permanently failed
+                if (ref.getStatus() == ArchiveReference.ArchiveStatus.FAILED) {
+                    List<ArchiveReference> allRefsForDoc = archiveReferenceRepository
+                            .findByDocumentDetailOrderByArchiveDateDesc(document);
+
+                    long failedCount = allRefsForDoc.stream()
+                            .filter(ar -> ar.getStatus() == ArchiveReference.ArchiveStatus.FAILED)
+                            .count();
+
+                    if (failedCount >= 3) {
+                        continue;
+                    }
+
+                    // For documents with less than 3 failures, check if enough time has passed
+                    if (ref.getLastAccessed() != null &&
+                            ChronoUnit.HOURS.between(ref.getLastAccessed(), LocalDateTime.now()) < 24) {
+                        continue;
+                    }
+                }
+
+                // Skip already archived documents
+                if (ref.getStatus() == ArchiveReference.ArchiveStatus.ARCHIVED) {
+                    continue;
+                }
+            }
+
+            eligibleDocuments.add(document);
+        }
+
+        return eligibleDocuments;
+    }
+
+    // FIXED: Create serializable document map
+    private Map<String, Object> createDocumentMap(DocumentDetails document, ArchiveReference archiveRef) {
+        Map<String, Object> docMap = new HashMap<>();
+        docMap.put("id", document.getId());
+        docMap.put("fileName", document.getDocName());
+
+        if (document.getDocumentHeader() != null && document.getDocumentHeader().getCreatedOn() != null) {
+            docMap.put("uploadDate", document.getDocumentHeader().getCreatedOn().toString());
+        } else {
+            docMap.put("uploadDate", "N/A");
+        }
+
+        if (archiveRef.getArchiveDate() != null) {
+            docMap.put("archiveDate", archiveRef.getArchiveDate().toString());
+        } else {
+            docMap.put("archiveDate", "N/A");
+        }
+
+        if (document.getDocumentHeader() != null && document.getDocumentHeader().getEmployee() != null) {
+            docMap.put("branch", document.getDocumentHeader().getEmployee().getBranch() != null ?
+                    document.getDocumentHeader().getEmployee().getBranch().getName() : "N/A");
+            docMap.put("department", document.getDocumentHeader().getEmployee().getDepartment() != null ?
+                    document.getDocumentHeader().getEmployee().getDepartment().getName() : "N/A");
+        } else {
+            docMap.put("branch", "N/A");
+            docMap.put("department", "N/A");
+        }
+
+        docMap.put("status", archiveRef.getStatus().toString());
+        docMap.put("archiveReferenceId", archiveRef.getId());
+        return docMap;
+    }
+
+    private String generateArchiveName(DocumentDetails document) {
+        try {
+            String branchName = "Unknown";
+            String deptName = "Unknown";
+
+            if (document.getDocumentHeader() != null && document.getDocumentHeader().getEmployee() != null) {
+                if (document.getDocumentHeader().getEmployee().getBranch() != null) {
+                    branchName = document.getDocumentHeader().getEmployee().getBranch().getName();
+                }
+                if (document.getDocumentHeader().getEmployee().getDepartment() != null) {
+                    deptName = document.getDocumentHeader().getEmployee().getDepartment().getName();
+                }
+            }
+
+            LocalDateTime now = LocalDateTime.now();
+            DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+            DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("hh-mm-a");
+
+            String dateStr = now.format(dateFormatter);
+            String timeStr = now.format(timeFormatter).toLowerCase();
+
+            return String.format("%s_%s_%s_%s",
+                    sanitizePath(branchName),
+                    sanitizePath(deptName),
+                    dateStr,
+                    timeStr
+            );
+        } catch (Exception e) {
+            log.error("Error generating archive name for document {}: {}", document.getId(), e.getMessage());
+            LocalDateTime now = LocalDateTime.now();
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy_hh-mm-a");
+            return "ARCHIVE_" + now.format(formatter).toLowerCase();
+        }
+    }
+
+    private Path tryAlternativePathResolution(DocumentDetails document) throws IOException {
+        String originalPath = document.getPath() != null ? document.getPath().trim() : "";
+
+        if (!originalPath.isEmpty()) {
+            try {
+                if (originalPath.matches("^[A-Za-z]:\\\\.*") || originalPath.startsWith("/")) {
+                    Path absolutePath = Paths.get(originalPath.replace("\\", "/"));
+                    if (Files.exists(absolutePath)) {
+                        return absolutePath;
+                    }
+                }
+
+                Path relativePath = Paths.get(primaryStoragePath).resolve(originalPath.replace("\\", "/"));
+                if (Files.exists(relativePath)) {
+                    return relativePath;
+                }
+            } catch (Exception e) {
+                log.warn("Error with original path resolution for {}: {}", document.getDocName(), e.getMessage());
+            }
+        }
+
+        try {
+            String branchName = document.getDocumentHeader().getEmployee().getBranch().getName();
+            String deptName = document.getDocumentHeader().getEmployee().getDepartment().getName();
+            String yearName = document.getDocumentHeader().getYearMaster().getName();
+            String categoryName = document.getDocumentHeader().getCategoryMaster().getName();
+            String version = document.getVersion();
+            String fileName = document.getDocName();
+
+            String[] pathVariations = {
+                    String.format("%s/%s/%s/%s/%s/%s", branchName, deptName, yearName, categoryName, version, fileName),
+                    String.format("%s\\%s\\%s\\%s\\%s\\%s", branchName, deptName, yearName, categoryName, version, fileName),
+                    String.format("%s/%s/%s/%s/%s", sanitizePath(branchName), sanitizePath(deptName),
+                            sanitizePath(yearName), sanitizePath(categoryName), fileName),
+                    fileName
+            };
+
+            for (String pathVariation : pathVariations) {
+                Path testPath = Paths.get(primaryStoragePath).resolve(pathVariation);
+                if (Files.exists(testPath)) {
+                    log.info("Found file using alternative path resolution: {}", testPath);
+                    return testPath;
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error in metadata-based path resolution for document {}: {}", document.getId(), e.getMessage());
+        }
+
+        throw new IOException("File not found using any path resolution strategy for document: " + document.getDocName());
+    }
+
+    private String buildArchivePathStructure(DocumentDetails document) {
+        try {
+            String branchName = document.getDocumentHeader().getEmployee().getBranch().getName();
+            String deptName = document.getDocumentHeader().getEmployee().getDepartment().getName();
+            String yearName = document.getDocumentHeader().getYearMaster().getName();
+            String categoryName = document.getDocumentHeader().getCategoryMaster().getName();
+            String version = document.getVersion();
+
+            return String.format("%s/%s/%s/%s/%s",
+                    sanitizePath(branchName),
+                    sanitizePath(deptName),
+                    sanitizePath(yearName),
+                    sanitizePath(categoryName),
+                    sanitizePath(version));
+        } catch (Exception e) {
+            log.error("Error building archive path structure for document {}: {}", document.getId(), e.getMessage());
+            return "Unknown/Unknown/Unknown/Unknown/Unknown";
+        }
+    }
+
+    private String sanitizePath(String path) {
+        if (path == null || path.trim().isEmpty()) {
+            return "Unknown";
+        }
+        return path.trim()
+                .replaceAll("[^a-zA-Z0-9./\\-_]", "_")
+                .replaceAll("\\s+", "_");
+    }
+
+    // UNIFIED ARCHIVE LOGIC - Use same method for both automatic and manual
+    private boolean shouldArchiveDocument(DocumentDetails document, RetentionPolicy policy) {
+        LocalDateTime documentCreationDate = convertTimestampToLocalDateTime(
+                document.getDocumentHeader().getCreatedOn());
+
+        if (documentCreationDate == null) {
+            log.warn("Document {} has no creation date, skipping", document.getDocName());
+            return false;
+        }
+
+        long timeSinceCreation;
+        long retentionPeriod = policy.getRetentionPeriodValue();
+        RetentionPolicy.TimeUnit unit = policy.getRetentionPeriodUnit();
+
+        // Calculate time since document creation
+        switch (unit) {
+            case MINUTES:
+                timeSinceCreation = ChronoUnit.MINUTES.between(documentCreationDate, LocalDateTime.now());
+                break;
+            case HOURS:
+                timeSinceCreation = ChronoUnit.HOURS.between(documentCreationDate, LocalDateTime.now());
+                break;
+            case DAYS:
+                timeSinceCreation = ChronoUnit.DAYS.between(documentCreationDate, LocalDateTime.now());
+                break;
+            case MONTHS:
+                timeSinceCreation = ChronoUnit.DAYS.between(documentCreationDate, LocalDateTime.now());
+                retentionPeriod = retentionPeriod * 30; // Convert months to days
+                break;
+            default:
+                timeSinceCreation = ChronoUnit.MINUTES.between(documentCreationDate, LocalDateTime.now());
+        }
+
+        boolean shouldArchive = timeSinceCreation >= retentionPeriod;
+
+        log.debug("Document {} - Created: {}, Time since creation: {} {}, Retention period: {} {}. Should archive: {}",
+                document.getDocName(),
+                documentCreationDate,
+                timeSinceCreation,
+                unit.toString().toLowerCase(),
+                retentionPeriod,
+                unit.toString().toLowerCase(),
+                shouldArchive);
+
+        return shouldArchive;
+    }
+
+    private LocalDateTime convertTimestampToLocalDateTime(java.sql.Timestamp timestamp) {
+        return timestamp != null ? timestamp.toLocalDateTime() : null;
+    }
+
+    private RetentionPolicy findApplicableRetentionPolicy(DocumentDetails document, List<RetentionPolicy> activePolicies) {
+        Integer departmentId = document.getDocumentHeader().getEmployee().getDepartment().getId();
+        Integer categoryId = document.getDocumentHeader().getCategoryMaster().getId();
+
+        // Priority 1: Exact match (department + category)
+        for (RetentionPolicy policy : activePolicies) {
+            if (policy.getDepartment() != null && policy.getCategory() != null &&
+                    policy.getDepartment().getId().equals(departmentId) &&
+                    policy.getCategory().getId().equals(categoryId)) {
+                return policy;
+            }
+        }
+
+        // Priority 2: Department only
+        for (RetentionPolicy policy : activePolicies) {
+            if (policy.getDepartment() != null && policy.getCategory() == null &&
+                    policy.getDepartment().getId().equals(departmentId)) {
+                return policy;
+            }
+        }
+
+        // Priority 3: Category only
+        for (RetentionPolicy policy : activePolicies) {
+            if (policy.getCategory() != null && policy.getDepartment() == null &&
+                    policy.getCategory().getId().equals(categoryId)) {
+                return policy;
+            }
+        }
+
+        // Priority 4: Global policies
+        for (RetentionPolicy policy : activePolicies) {
+            if (policy.getDepartment() == null && policy.getCategory() == null) {
+                return policy;
+            }
+        }
+
+        return null;
     }
 
     // Existing CRUD methods remain the same...
@@ -129,447 +672,8 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         return retentionPolicyRepository.save(existingPolicy);
     }
 
-    @Override
-    @Scheduled(cron = "0 0 1 * * ?") // Run at 1:00 AM every day
-    public List<DocumentDetails> runRetentionPolicyCheck() {
-        return runRetentionPolicyCheck(null);
-    }
-
-    // ENHANCED: Manual retention check with proper file replacement handling
-    @Transactional
-    public Map<String, Object> runManualRetentionCheck(Set<String> fileTypes) {
-        log.info("Starting manual retention policy check - processing ALL eligible documents");
-        log.info("Storage Path: {}", primaryStoragePath);
-        log.info("Archive Path: {}", archiveStoragePath);
-
-        Map<String, Object> result = new HashMap<>();
-        List<DocumentDetails> processedDocuments = new ArrayList<>();
-        Map<String, Object> policyResults = new HashMap<>();
-        List<String> errors = new ArrayList<>();
-        List<Map<String, Object>> missingDocuments = new ArrayList<>();
-
-        try {
-            List<DocumentDetails> eligibleDocuments = findAllEligibleDocuments();
-            List<RetentionPolicy> activePolicies = getAllActiveRetentionPolicies();
-
-            log.info("Found {} eligible documents for retention check", eligibleDocuments.size());
-            log.info("Found {} active retention policies", activePolicies.size());
-
-            if (eligibleDocuments.isEmpty()) {
-                result.put("processedCount", 0);
-                result.put("policyResults", new HashMap<>());
-                result.put("processedDocuments", new ArrayList<>());
-                result.put("errors", new ArrayList<>());
-                result.put("missingDocuments", new ArrayList<>());
-                result.put("success", true);
-                result.put("message", "No eligible documents found for retention processing");
-                return result;
-            }
-
-            Map<RetentionPolicy, List<DocumentDetails>> policyToDocumentsMap = new HashMap<>();
-            int documentsWithPolicies = 0;
-            int documentsWithoutPolicies = 0;
-
-            for (DocumentDetails document : eligibleDocuments) {
-                RetentionPolicy applicablePolicy = findApplicableRetentionPolicy(document, activePolicies);
-
-                if (applicablePolicy != null) {
-                    policyToDocumentsMap.computeIfAbsent(applicablePolicy, k -> new ArrayList<>()).add(document);
-                    documentsWithPolicies++;
-                } else {
-                    documentsWithoutPolicies++;
-                    log.info("Document '{}' has no applicable retention policy", document.getDocName());
-                }
-            }
-
-            log.info("Documents with applicable policies: {}, Documents without policies: {}",
-                    documentsWithPolicies, documentsWithoutPolicies);
-
-            for (Map.Entry<RetentionPolicy, List<DocumentDetails>> entry : policyToDocumentsMap.entrySet()) {
-                RetentionPolicy policy = entry.getKey();
-                List<DocumentDetails> documents = entry.getValue();
-
-                Map<String, Object> policyResult = processPolicyDocuments(policy, documents, errors, missingDocuments);
-                policyResults.put(getPolicyDisplayName(policy), policyResult);
-
-                List<Map<String, Object>> archivedDocuments = (List<Map<String, Object>>) policyResult.get("movedDocuments");
-                processedDocuments.addAll(documents.subList(0, Math.min(archivedDocuments.size(), documents.size())));
-            }
-
-            result.put("processedCount", processedDocuments.size());
-            result.put("policyResults", policyResults);
-            result.put("processedDocuments", processedDocuments);
-            result.put("errors", errors);
-            result.put("missingDocuments", missingDocuments);
-            result.put("success", true);
-            result.put("documentsWithPolicies", documentsWithPolicies);
-            result.put("documentsWithoutPolicies", documentsWithoutPolicies);
-            result.put("totalPoliciesApplied", policyToDocumentsMap.size());
-
-            log.info("Manual retention check completed - Archived {} documents using {} policies",
-                    processedDocuments.size(), policyToDocumentsMap.size());
-
-        } catch (Exception e) {
-            log.error("Error during manual retention policy check: {}", e.getMessage(), e);
-            result.put("success", false);
-            result.put("error", e.getMessage());
-            result.put("processedCount", 0);
-            result.put("policyResults", new HashMap<>());
-            result.put("processedDocuments", new ArrayList<>());
-            result.put("errors", errors);
-            result.put("missingDocuments", missingDocuments);
-        }
-
-        return result;
-    }
-
-    private List<DocumentDetails> findAllEligibleDocuments() {
-        List<DocumentDetails> allDocuments = documentDetailsRepository.findAll();
-        List<DocumentDetails> eligibleDocuments = new ArrayList<>();
-
-        for (DocumentDetails document : allDocuments) {
-            if (document.getPath() != null && document.getPath().startsWith("ARCHIVED:")) {
-                log.debug("Skipping already archived document: {}", document.getDocName());
-                continue;
-            }
-            eligibleDocuments.add(document);
-        }
-
-        log.info("Found {} eligible documents out of {} total documents", eligibleDocuments.size(), allDocuments.size());
-        return eligibleDocuments;
-    }
-
-    private Map<String, Object> processPolicyDocuments(RetentionPolicy policy, List<DocumentDetails> documents,
-                                                       List<String> errors, List<Map<String, Object>> missingDocuments) {
-        Map<String, Object> policyResult = new HashMap<>();
-        policyResult.put("policyId", policy.getId());
-        policyResult.put("policyName", getPolicyDisplayName(policy));
-
-        // Ensure these three fields are always included
-        policyResult.put("retentionPeriodValue", policy.getRetentionPeriodValue());
-        policyResult.put("retentionPeriodUnit", policy.getRetentionPeriodUnit() != null ?
-                policy.getRetentionPeriodUnit().toString() : "MINUTES");
-        policyResult.put("retentionPeriodDays", policy.getRetentionPeriodDays());
-
-        policyResult.put("department", policy.getDepartment() != null ?
-                policy.getDepartment().getName() : "All Departments");
-        policyResult.put("branch", policy.getBranch() != null ?
-                policy.getBranch().getName() : "All Branches");
-
-        List<Map<String, Object>> archivedDocuments = new ArrayList<>();
-        List<Map<String, Object>> notEligibleYet = new ArrayList<>();
-
-        for (DocumentDetails document : documents) {
-            try {
-                if (shouldArchiveDocument(document, policy)) {
-                    try {
-                        moveDocumentToArchive(document, policy);
-
-                        Map<String, Object> docInfo = createDocumentInfo(document, policy);
-                        archivedDocuments.add(docInfo);
-
-                        log.info("Successfully archived document '{}' using policy '{}' - moved from storage to archive",
-                                document.getDocName(), getPolicyDisplayName(policy));
-                    } catch (Exception archiveException) {
-                        String error = "Error archiving " + document.getDocName() + ": " + archiveException.getMessage();
-                        errors.add(error);
-                        log.error(error, archiveException);
-
-                        if (archiveException.getMessage().contains("not found") ||
-                                archiveException.getMessage().contains("does not exist")) {
-                            Map<String, Object> missingDoc = new HashMap<>();
-                            missingDoc.put("path", document.getPath());
-                            missingDoc.put("fileName", document.getDocName());
-                            missingDoc.put("policy", getPolicyDisplayName(policy));
-                            missingDocuments.add(missingDoc);
-                        }
-                    }
-                } else {
-                    Map<String, Object> docInfo = createWaitingDocumentInfo(document, policy);
-                    notEligibleYet.add(docInfo);
-
-                    LocalDateTime createdDate = convertTimestampToLocalDateTime(document.getDocumentHeader().getCreatedOn());
-                    log.info("Document '{}' not eligible yet for policy '{}' - needs {} more days",
-                            document.getDocName(), getPolicyDisplayName(policy),
-                            policy.getRetentionPeriodDays() - ChronoUnit.DAYS.between(createdDate, LocalDateTime.now()));
-                }
-            } catch (Exception e) {
-                String error = "Error processing " + document.getDocName() + " with policy " +
-                        getPolicyDisplayName(policy) + ": " + e.getMessage();
-                errors.add(error);
-                log.error(error, e);
-            }
-        }
-
-        policyResult.put("movedDocuments", archivedDocuments);
-        policyResult.put("notEligibleYet", notEligibleYet);
-        policyResult.put("movedCount", archivedDocuments.size());
-        policyResult.put("notEligibleCount", notEligibleYet.size());
-        policyResult.put("totalDocumentsForPolicy", documents.size());
-
-        return policyResult;
-    }
-
-    // ENHANCED: moveDocumentToArchive with proper replacement and ArchiveReference handling
-    private void moveDocumentToArchive(DocumentDetails document, RetentionPolicy policy) throws IOException {
-        String originalPath = document.getPath().trim();
-        Path sourcePath = resolveSourcePath(originalPath);
-
-        if (!Files.exists(sourcePath)) {
-            throw new IOException("Source file not found: " + sourcePath);
-        }
-
-        // Create archive path structure in archive storage
-        String archivePath = buildArchivePathStructure(document);
-        Path archiveDir = Paths.get(archiveStoragePath).resolve(archivePath);
-        Files.createDirectories(archiveDir);
-
-        // Move file to archive location (replace if exists)
-        Path targetPath = archiveDir.resolve(document.getDocName());
-        Files.copy(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
-
-        // Auto-generate descriptive name
-        String branchName = document.getDocumentHeader().getEmployee() != null
-                ? sanitizePath(document.getDocumentHeader().getEmployee().getBranch().getName())
-                : "Unknown_Branch";
-
-        String deptName = document.getDocumentHeader().getEmployee() != null
-                ? sanitizePath(document.getDocumentHeader().getEmployee().getDepartment().getName())
-                : "Unknown_Department";
-
-        DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy_hh-mm-a");
-        String timeStamp = LocalDateTime.now().format(timeFormatter);
-        String generatedName = String.format("%s_%s_%s.zip", branchName, deptName, timeStamp);
-
-        // ENHANCED: Check if archive reference already exists for this document
-        ArchiveReference existingRef = archiveReferenceRepository.findByDocumentDetailId(document.getId());
-
-        if (existingRef != null) {
-            log.info("Updating existing archive reference ID: {} for document: {}",
-                    existingRef.getId(), document.getDocName());
-
-            existingRef.setArchivePath(archivePath + "/" + document.getDocName());
-            existingRef.setFileSize(Files.size(targetPath));
-            existingRef.setArchiveDate(LocalDateTime.now());
-            existingRef.setLastAccessed(LocalDateTime.now());
-            existingRef.setRetentionPolicyApplied(true);
-            existingRef.setStorageType("PRIMARY");
-            existingRef.setName(generatedName); // ✅ Set name
-
-            if (policy != null) {
-                existingRef.setRetentionPolicyId(policy.getId());
-            }
-
-            archiveReferenceRepository.save(existingRef);
-
-            log.info("✅ Updated archive reference with ID: {} for document: {}",
-                    existingRef.getId(), document.getDocName());
-
-        } else {
-            ArchiveReference archiveRef = new ArchiveReference();
-            archiveRef.setOriginalPath(originalPath);
-            archiveRef.setArchivePath(archivePath + "/" + document.getDocName());
-            archiveRef.setFileName(document.getDocName());
-            archiveRef.setFileSize(Files.size(targetPath));
-            archiveRef.setArchiveDate(LocalDateTime.now());
-            archiveRef.setStorageType("PRIMARY");
-            archiveRef.setDocumentDetail(document);
-            archiveRef.setBranch(document.getDocumentHeader().getEmployee().getBranch());
-            archiveRef.setDepartment(document.getDocumentHeader().getEmployee().getDepartment());
-            archiveRef.setAccessCount(0);
-            archiveRef.setRetentionPolicyApplied(true);
-            archiveRef.setLastAccessed(LocalDateTime.now());
-            archiveRef.setName(generatedName); // ✅ Set name
-
-            if (policy != null) {
-                archiveRef.setRetentionPolicyId(policy.getId());
-            }
-
-            archiveReferenceRepository.save(archiveRef);
-
-            log.info("✅ Created new archive reference with ID: {} for document: {}",
-                    archiveRef.getId(), document.getDocName());
-        }
-
-        // Update document path to indicate it's archived
-        document.setPath("ARCHIVED:" + archivePath + "/" + document.getDocName());
-        documentDetailsRepository.save(document);
-
-        // Delete original file
-        Files.deleteIfExists(sourcePath);
-
-        log.info("Successfully moved document {} from {} to {}",
-                document.getDocName(), sourcePath, targetPath);
-    }
-
-    // Overloaded method for backward compatibility
-
-
-    private Path resolveSourcePath(String originalPath) {
-        if (originalPath.matches("^[A-Za-z]:\\\\.*") || originalPath.startsWith("/")) {
-            return Paths.get(originalPath.replace("\\", "/"));
-        }
-        return Paths.get(primaryStoragePath).resolve(originalPath.replace("\\", "/"));
-    }
-
-    private String buildArchivePathStructure(DocumentDetails document) {
-        String branchName = document.getDocumentHeader().getEmployee().getBranch().getName();
-        String deptName = document.getDocumentHeader().getEmployee().getDepartment().getName();
-        String yearName = document.getDocumentHeader().getYearMaster().getName();
-        String categoryName = document.getDocumentHeader().getCategoryMaster().getName();
-        String version = document.getVersion();
-
-        return String.format("%s/%s/%s/%s/%s",
-                sanitizePath(branchName),
-                sanitizePath(deptName),
-                sanitizePath(yearName),
-                sanitizePath(categoryName),
-                sanitizePath(version));
-    }
-
-    private String sanitizePath(String path) {
-        if (path == null || path.trim().isEmpty()) {
-            return "Unknown";
-        }
-        return path.trim()
-                .replaceAll("[^a-zA-Z0-9./\\-_]", "_")
-                .replaceAll("\\s+", "_");
-    }
-
-    private boolean shouldArchiveDocument(DocumentDetails document, RetentionPolicy policy) {
-        LocalDateTime uploadDate = convertTimestampToLocalDateTime(document.getDocumentHeader().getCreatedOn());
-        if (uploadDate == null) {
-            log.warn("Document {} has no upload date, skipping", document.getDocName());
-            return false;
-        }
-
-        long timeSinceUpload;
-        long retentionPeriod = policy.getRetentionPeriodValue();
-        RetentionPolicy.TimeUnit unit = policy.getRetentionPeriodUnit();
-
-        switch (unit) {
-            case MINUTES:
-                timeSinceUpload = ChronoUnit.MINUTES.between(uploadDate, LocalDateTime.now());
-                break;
-            case HOURS:
-                timeSinceUpload = ChronoUnit.HOURS.between(uploadDate, LocalDateTime.now());
-                break;
-            case DAYS:
-                timeSinceUpload = ChronoUnit.DAYS.between(uploadDate, LocalDateTime.now());
-                break;
-            case MONTHS:
-                timeSinceUpload = ChronoUnit.DAYS.between(uploadDate, LocalDateTime.now());
-                retentionPeriod = retentionPeriod * 30; // Convert months to days
-                break;
-            default:
-                timeSinceUpload = ChronoUnit.DAYS.between(uploadDate, LocalDateTime.now());
-        }
-
-        boolean shouldArchive = timeSinceUpload >= retentionPeriod;
-
-        log.info("Document {} uploaded on {} ({} {} ago), policy requires {} {}. Should archive: {}",
-                document.getDocName(), uploadDate, timeSinceUpload,
-                unit.toString().toLowerCase(),
-                retentionPeriod,
-                unit.toString().toLowerCase(),
-                shouldArchive);
-
-        return shouldArchive;
-    }
-
-    private Map<String, Object> createDocumentInfo(DocumentDetails document, RetentionPolicy policy) {
-        Map<String, Object> docInfo = new HashMap<>();
-        LocalDateTime uploadDate = convertTimestampToLocalDateTime(document.getDocumentHeader().getCreatedOn());
-        long daysSinceUpload = ChronoUnit.DAYS.between(uploadDate, LocalDateTime.now());
-
-        docInfo.put("fileName", document.getDocName());
-        docInfo.put("uploadDate", uploadDate);
-        docInfo.put("daysSinceUpload", daysSinceUpload);
-        docInfo.put("department", document.getDocumentHeader().getEmployee().getDepartment().getName());
-        docInfo.put("branch", document.getDocumentHeader().getEmployee().getBranch().getName());
-
-        return docInfo;
-    }
-
-    private Map<String, Object> createWaitingDocumentInfo(DocumentDetails document, RetentionPolicy policy) {
-        Map<String, Object> docInfo = createDocumentInfo(document, policy);
-
-        LocalDateTime uploadDate = convertTimestampToLocalDateTime(document.getDocumentHeader().getCreatedOn());
-        long daysSinceUpload = ChronoUnit.DAYS.between(uploadDate, LocalDateTime.now());
-        long timeRemaining = policy.getRetentionPeriodDays() - daysSinceUpload;
-
-        docInfo.put("timeRemaining", timeRemaining);
-
-        return docInfo;
-    }
-
-    private LocalDateTime convertTimestampToLocalDateTime(java.sql.Timestamp timestamp) {
-        if (timestamp == null) {
-            return null;
-        }
-        return timestamp.toLocalDateTime();
-    }
-
-    private RetentionPolicy findApplicableRetentionPolicy(DocumentDetails document, List<RetentionPolicy> activePolicies) {
-        Integer departmentId = document.getDocumentHeader().getEmployee().getDepartment().getId();
-        Integer categoryId = document.getDocumentHeader().getCategoryMaster().getId();
-
-        // Priority 1: Exact match (department + category)
-        for (RetentionPolicy policy : activePolicies) {
-            if (policy.getDepartment() != null && policy.getCategory() != null &&
-                    policy.getDepartment().getId().equals(departmentId) &&
-                    policy.getCategory().getId().equals(categoryId)) {
-                return policy;
-            }
-        }
-
-        // Priority 2: Department only
-        for (RetentionPolicy policy : activePolicies) {
-            if (policy.getDepartment() != null && policy.getCategory() == null &&
-                    policy.getDepartment().getId().equals(departmentId)) {
-                return policy;
-            }
-        }
-
-        // Priority 3: Category only
-        for (RetentionPolicy policy : activePolicies) {
-            if (policy.getCategory() != null && policy.getDepartment() == null &&
-                    policy.getCategory().getId().equals(categoryId)) {
-                return policy;
-            }
-        }
-
-        // Priority 4: Global policies
-        for (RetentionPolicy policy : activePolicies) {
-            if (policy.getDepartment() == null && policy.getCategory() == null) {
-                return policy;
-            }
-        }
-
-        return null;
-    }
-
-    private String getPolicyDisplayName(RetentionPolicy policy) {
-        StringBuilder displayName = new StringBuilder();
-        displayName.append(policy.getPolicyType().toString().replace("_", " "));
-
-        if (policy.getDepartment() != null) {
-            displayName.append(" - ").append(policy.getDepartment().getName());
-        }
-
-        if (policy.getCategory() != null) {
-            displayName.append(" - ").append(policy.getCategory().getName());
-        }
-
-        if (policy.getDepartment() == null && policy.getCategory() == null) {
-            displayName.append(" - Global");
-        }
-
-        return displayName.toString();
-    }
-
     public List<DocumentDetails> runRetentionPolicyCheck(Set<String> fileTypes) {
-        Map<String, Object> result = runManualRetentionCheck(fileTypes);
+        Map<String, Object> result = runManualRetentionCheck();
         return (List<DocumentDetails>) result.getOrDefault("processedDocuments", new ArrayList<>());
     }
 
@@ -577,15 +681,11 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         policy.setDescription(req.getDescription());
         policy.setRetentionPeriodValue(req.getRetentionPeriodValue());
 
-        // Set unit (default to MINUTES if not specified)
         RetentionPolicy.TimeUnit unit = req.getRetentionPeriodUnit() != null ?
-                req.getRetentionPeriodUnit() :
-                RetentionPolicy.TimeUnit.MINUTES;
+                req.getRetentionPeriodUnit() : RetentionPolicy.TimeUnit.MINUTES;
         policy.setRetentionPeriodUnit(unit);
 
-        // Calculate retention days (now properly handles minutes)
         policy.setRetentionPeriodDays(calculateRetentionDays(req.getRetentionPeriodValue(), unit));
-
         policy.setIsActive(req.getIsActive());
         policy.setPolicyType(req.getPolicyType());
 
@@ -605,36 +705,24 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             policy.setDepartment(null);
         }
 
-
-
         return policy;
     }
 
     private int calculateRetentionDays(Integer value, RetentionPolicy.TimeUnit unit) {
         if (value == null) return 0;
-
-        if (unit == null) {
-            unit = RetentionPolicy.TimeUnit.MINUTES; // Default to minutes if unit not specified
-        }
-
-        // Return minutes directly without converting to days
-        if (unit == RetentionPolicy.TimeUnit.MINUTES) {
-            return value;
-        }
+        if (unit == null) unit = RetentionPolicy.TimeUnit.MINUTES;
 
         switch (unit) {
+            case MINUTES:
+                return value;
             case HOURS:
-                return value * 60; // Convert hours to minutes
+                return value * 60;
             case DAYS:
-                return value * 24 * 60; // Convert days to minutes
+                return value * 24 * 60;
             case MONTHS:
-                return value * 30 * 24 * 60; // Convert months to minutes
+                return value * 30 * 24 * 60;
             default:
-                return value; // Default to minutes
+                return value;
         }
     }
-
-
-
-
 }

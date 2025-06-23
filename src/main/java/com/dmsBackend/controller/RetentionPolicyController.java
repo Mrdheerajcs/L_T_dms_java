@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -34,12 +35,14 @@ public class RetentionPolicyController {
 
     public RetentionPolicyController(RetentionPolicyService retentionPolicyService,
                                      RetentionPolicyServiceImpl retentionPolicyServiceImpl,
-                                     ArchiveReferenceRepository archiveReferenceRepository ,BranchMasterRepository branchMasterRepository,DepartmentMasterRepository departmentMasterRepository) {
+                                     ArchiveReferenceRepository archiveReferenceRepository,
+                                     BranchMasterRepository branchMasterRepository,
+                                     DepartmentMasterRepository departmentMasterRepository) {
         this.retentionPolicyService = retentionPolicyService;
         this.retentionPolicyServiceImpl = retentionPolicyServiceImpl;
         this.archiveReferenceRepository = archiveReferenceRepository;
-        this.branchMasterRepository=branchMasterRepository;
-        this.departmentMasterRepository=departmentMasterRepository;
+        this.branchMasterRepository = branchMasterRepository;
+        this.departmentMasterRepository = departmentMasterRepository;
     }
 
     @PostMapping
@@ -56,12 +59,12 @@ public class RetentionPolicyController {
         return ResponseEntity.ok(ResponseUtils.createSuccessResponse(response, new TypeReference<>() {}));
     }
 
-
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<RetentionPolicy>> getRetentionPolicyById(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<RetentionPolicyDTO>> getRetentionPolicyById(@PathVariable Long id) {
         try {
             RetentionPolicy policy = retentionPolicyService.getRetentionPolicyById(id);
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(policy, new TypeReference<>() {}));
+            RetentionPolicyDTO response = toResponse(policy);
+            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(response, new TypeReference<>() {}));
         } catch (Exception e) {
             log.error("Error retrieving retention policy: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(
@@ -76,11 +79,13 @@ public class RetentionPolicyController {
         List<RetentionPolicyDTO> responseList = policies.stream().map(this::toResponse).toList();
         return ResponseEntity.ok(ResponseUtils.createSuccessResponse(responseList, new TypeReference<>() {}));
     }
+
     @GetMapping("/active")
-    public ResponseEntity<ApiResponse<List<RetentionPolicy>>> getAllActiveRetentionPolicies() {
+    public ResponseEntity<ApiResponse<List<RetentionPolicyDTO>>> getAllActiveRetentionPolicies() {
         try {
             List<RetentionPolicy> policies = retentionPolicyService.getAllActiveRetentionPolicies();
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(policies, new TypeReference<>() {}));
+            List<RetentionPolicyDTO> responseList = policies.stream().map(this::toResponse).toList();
+            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(responseList, new TypeReference<>() {}));
         } catch (Exception e) {
             log.error("Error retrieving active retention policies: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(
@@ -90,10 +95,11 @@ public class RetentionPolicyController {
     }
 
     @GetMapping("/department/{departmentId}")
-    public ResponseEntity<ApiResponse<List<RetentionPolicy>>> getRetentionPoliciesByDepartment(@PathVariable Integer departmentId) {
+    public ResponseEntity<ApiResponse<List<RetentionPolicyDTO>>> getRetentionPoliciesByDepartment(@PathVariable Integer departmentId) {
         try {
             List<RetentionPolicy> policies = retentionPolicyService.getRetentionPoliciesByDepartment(departmentId);
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(policies, new TypeReference<>() {}));
+            List<RetentionPolicyDTO> responseList = policies.stream().map(this::toResponse).toList();
+            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(responseList, new TypeReference<>() {}));
         } catch (Exception e) {
             log.error("Error retrieving retention policies by department: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(
@@ -103,10 +109,11 @@ public class RetentionPolicyController {
     }
 
     @GetMapping("/category/{categoryId}")
-    public ResponseEntity<ApiResponse<List<RetentionPolicy>>> getRetentionPoliciesByCategory(@PathVariable Integer categoryId) {
+    public ResponseEntity<ApiResponse<List<RetentionPolicyDTO>>> getRetentionPoliciesByCategory(@PathVariable Integer categoryId) {
         try {
             List<RetentionPolicy> policies = retentionPolicyService.getRetentionPoliciesByCategory(categoryId);
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(policies, new TypeReference<>() {}));
+            List<RetentionPolicyDTO> responseList = policies.stream().map(this::toResponse).toList();
+            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(responseList, new TypeReference<>() {}));
         } catch (Exception e) {
             log.error("Error retrieving retention policies by category: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(
@@ -116,13 +123,14 @@ public class RetentionPolicyController {
     }
 
     @GetMapping("/department/{departmentId}/category/{categoryId}")
-    public ResponseEntity<ApiResponse<RetentionPolicy>> getRetentionPolicyByDepartmentAndCategory(
+    public ResponseEntity<ApiResponse<RetentionPolicyDTO>> getRetentionPolicyByDepartmentAndCategory(
             @PathVariable Integer departmentId,
             @PathVariable Integer categoryId) {
         try {
             RetentionPolicy policy = retentionPolicyService.getRetentionPolicyByDepartmentAndCategory(departmentId, categoryId);
             if (policy != null) {
-                return ResponseEntity.ok(ResponseUtils.createSuccessResponse(policy, new TypeReference<>() {}));
+                RetentionPolicyDTO response = toResponse(policy);
+                return ResponseEntity.ok(ResponseUtils.createSuccessResponse(response, new TypeReference<>() {}));
             } else {
                 return ResponseEntity.status(404).body(
                         ResponseUtils.createNotFoundResponse("No retention policy found for the specified department and category", 404)
@@ -137,10 +145,11 @@ public class RetentionPolicyController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<RetentionPolicy>> deactivateRetentionPolicy(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<RetentionPolicyDTO>> deactivateRetentionPolicy(@PathVariable Long id) {
         try {
             RetentionPolicy policy = retentionPolicyService.deactivateRetentionPolicy(id);
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(policy, new TypeReference<>() {}));
+            RetentionPolicyDTO response = toResponse(policy);
+            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(response, new TypeReference<>() {}));
         } catch (Exception e) {
             log.error("Error deactivating retention policy: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(
@@ -149,36 +158,26 @@ public class RetentionPolicyController {
         }
     }
 
-    // FIXED: This endpoint now calls the manual retention check method
     @PostMapping("/run-check")
     public ResponseEntity<ApiResponse<Map<String, Object>>> runRetentionPolicyCheck() {
         try {
             log.info("Manual retention check triggered via API");
+            Map<String, Object> result = retentionPolicyServiceImpl.runManualRetentionCheck();
 
-            // First, log some diagnostic information
-            long totalPrimaryArchives = archiveReferenceRepository.countPrimaryArchives();
-            log.info("Total PRIMARY archives in system: {}", totalPrimaryArchives);
+            // Add additional information for the frontend
+            result.put("manualTrigger", true);
+            result.put("timestamp", System.currentTimeMillis());
 
-            List<RetentionPolicy> activePolicies = retentionPolicyService.getAllActiveRetentionPolicies();
-            log.info("Active retention policies: {}", activePolicies.size());
-            for (RetentionPolicy policy : activePolicies) {
-                log.info("Policy: {} (ID: {}), Period: {} days, Department: {}, Category: {}",
-//                        policy.getName(), policy.getId(), policy.getRetentionPeriodDays(),
-                        policy.getDepartment() != null ? policy.getDepartment().getName() : "Any",
-                        policy.getCategory() != null ? policy.getCategory().getName() : "Any");
-            }
-
-            // Now run the check
-            Map<String, Object> result = retentionPolicyServiceImpl.runManualRetentionCheck(Collections.emptySet());
-
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(result, new TypeReference<>() {}));
+            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(result, new TypeReference<Map<String, Object>>() {}));
         } catch (Exception e) {
             log.error("Error running retention policy check: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(
-                    ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "Failed to run retention policy check: " + e.getMessage(), 500)
+                    ResponseUtils.createFailureResponse(null, new TypeReference<Map<String, Object>>() {},
+                            "Failed to run retention policy check: " + e.getMessage(), 500)
             );
         }
     }
+
 
     @PutMapping("/updatestatus/{id}")
     public ResponseEntity<?> updateStatus(@PathVariable Long id, @RequestBody Map<String, Object> request) {
@@ -193,6 +192,20 @@ public class RetentionPolicyController {
     }
 
 
+
+
+
+    // Helper method to sanitize document maps for JSON serialization
+    private void sanitizeDocumentMap(Map<String, Object> docMap) {
+        // Convert any Hibernate entities to simple values
+        if (docMap.get("archiveDate") instanceof LocalDateTime) {
+            docMap.put("archiveDate", docMap.get("archiveDate").toString());
+        }
+        if (docMap.get("uploadDate") instanceof java.sql.Timestamp) {
+            docMap.put("uploadDate", docMap.get("uploadDate").toString());
+        }
+    }
+
     // Converts entity to response DTO
     private RetentionPolicyDTO toResponse(RetentionPolicy policy) {
         RetentionPolicyDTO res = new RetentionPolicyDTO();
@@ -205,8 +218,14 @@ public class RetentionPolicyController {
         res.setRetentionPeriodDays(policy.getRetentionPeriodDays());
         res.setCreatedOn(policy.getCreatedOn());
         res.setUpdatedOn(policy.getUpdatedOn());
+
         res.setBranchId(policy.getBranch() != null ? policy.getBranch().getId() : null);
         res.setDepartmentId(policy.getDepartment() != null ? policy.getDepartment().getId() : null);
+
+        // Add names for display purposes
+//        res.setBranchName(policy.getBranch() != null ? policy.getBranch().getName() : null);
+//        res.setDepartmentName(policy.getDepartment() != null ? policy.getDepartment().getName() : null);
+
         return res;
     }
 
