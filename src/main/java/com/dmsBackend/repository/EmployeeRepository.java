@@ -101,4 +101,5 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
             @Param("roleName") String roleName
     );
 
+    Optional<Employee> findByMobile(String mobile);
 }
