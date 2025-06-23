@@ -26,6 +26,19 @@
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
 		</dependency>
 
+<!--		FOR OTP-->
+		<dependency>
+			<groupId>org.json</groupId>
+			<artifactId>json</artifactId>
+			<version>20240303</version>
+		</dependency>
+
+		<dependency>
+			<groupId>com.konghq</groupId>
+			<artifactId>unirest-java</artifactId>
+			<version>3.13.12</version>
+		</dependency>
+
 		<dependency>
 			<groupId>mysql</groupId>
 			<artifactId>mysql-connector-java</artifactId>
@@ -38,11 +51,11 @@
 		</dependency>
 
 
-		<!--		<dependency>-->
-		<!--			<groupId>org.postgresql</groupId>-->
-		<!--			<artifactId>postgresql</artifactId>-->
-		<!--			<version>42.6.0</version> &lt;!&ndash; Adjust to the latest version &ndash;&gt;-->
-		<!--		</dependency>-->
+<!--				<dependency>-->
+<!--					<groupId>org.postgresql</groupId>-->
+<!--					<artifactId>postgresql</artifactId>-->
+<!--					<version>42.6.0</version> &lt;!&ndash; Adjust to the latest version &ndash;&gt;-->
+<!--				</dependency>-->
 
 
 		<dependency>
@@ -126,13 +139,13 @@
 			<version>3.5.2</version>
 		</dependency>
 
-		<dependency>
-			<groupId>com.external.lib</groupId>
-			<artifactId>jacob</artifactId>
-			<version>1.21</version>
-			<scope>system</scope>
-			<systemPath>${project.basedir}/lib/jacob-1.21/jacob.jar</systemPath>
-		</dependency>
+<!--		<dependency>-->
+<!--			<groupId>com.external.lib</groupId>-->
+<!--			<artifactId>jacob</artifactId>-->
+<!--			<version>1.21</version>-->
+<!--			<scope>system</scope>-->
+<!--			<systemPath>${project.basedir}/lib/jacob-1.21/jacob.jar</systemPath>-->
+<!--		</dependency>-->
 
 		<dependency>
 			<groupId>jakarta.validation</groupId>

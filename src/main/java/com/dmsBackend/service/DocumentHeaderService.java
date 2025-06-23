@@ -137,6 +137,8 @@ public interface DocumentHeaderService {
 
     Map<String, Object> getTotalMonthlySummary(LocalDateTime startDate, LocalDateTime endDate);
 
+    Map<String, Object> getTotalSummaryByTopBranches(LocalDateTime startDate, LocalDateTime endDate);
+
     void exportDocuments(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception;
 
     ApiResponse<DocumentHeader> findProjectByDocName(String docName);

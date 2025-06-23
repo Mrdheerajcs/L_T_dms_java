@@ -516,6 +516,14 @@ public class DocumentController {
     }
 
 
+    @GetMapping("/top-branches-summary")
+    public ResponseEntity<Map<String, Object>> getTopBranchSummary(
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startDate,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endDate) {
+
+        Map<String, Object> response = documentHeaderService.getTotalSummaryByTopBranches(startDate, endDate);
+        return ResponseEntity.ok(response);
+    }
 
 
 

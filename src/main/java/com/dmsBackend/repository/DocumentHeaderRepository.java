@@ -276,6 +276,36 @@ List<DocumentResponse> findFilteredDocuments(
 
 
 
+//    top 10 brach
+    @Query("""
+    SELECT dh.employee.branch.name AS branchName,
+           dh.approvalStatus AS status,
+           COUNT(dh.id) AS totalCount
+    FROM DocumentHeader dh
+    WHERE dh.createdOn BETWEEN :startDate AND :endDate
+    GROUP BY dh.employee.branch.name, dh.approvalStatus
+""")
+    List<Object[]> countStatusByBranch(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
+
+
+    @Query("""
+    SELECT dh.employee.branch.name AS branchName,
+           COUNT(dh.id) AS total
+    FROM DocumentHeader dh
+    WHERE dh.createdOn BETWEEN :startDate AND :endDate
+    GROUP BY dh.employee.branch.name
+    ORDER BY total DESC
+""")
+    List<Object[]> findTopBranchesByCount(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
+
+
+
 
     @Query("SELECT d FROM DocumentHeader d WHERE d.employee.department.id = :departmentId AND d.createdOn BETWEEN :startDate AND :endDate")
     List<DocumentHeader> findByDepartmentAndDateRange(

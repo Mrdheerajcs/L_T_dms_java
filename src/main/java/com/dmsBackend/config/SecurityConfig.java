@@ -45,7 +45,7 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource())) // Enable CORS with a configuration source
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(AUTH_WHITELIST).permitAll() // Public Swagger paths
-                        .requestMatchers("/", "/auth/login", "/auth/verifyOtp", "/register/newRegister", "/register/save").permitAll() // Public endpoints including registration
+                        .requestMatchers("/", "/auth/login", "/auth/verifyOtp", "/register/newRegister", "/register/save","/auth/forgot-password", "/auth/reset-password", "/auth/verify-forgot-password-otp").permitAll() // Public endpoints including registration
                         .requestMatchers("/api/change-password", "/api/send-otp").permitAll() // Password and OTP endpoints
                         .requestMatchers("/api/upload/**").permitAll() // File upload
                         .requestMatchers("/error").permitAll() // Error endpoint
