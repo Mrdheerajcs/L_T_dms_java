@@ -778,6 +778,56 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         return response;
     }
 
+
+    @Override
+    public Map<String, Object> getTotalSummaryByTopBranches(LocalDateTime startDate, LocalDateTime endDate) {
+
+        // Step 1: Fetch top 10 branches
+        List<Object[]> topBranchResults = documentHeaderRepository.findTopBranchesByCount(startDate, endDate);
+        List<String> topBranches = topBranchResults.stream()
+                .limit(10)
+                .map(row -> (String) row[0])
+                .toList();
+
+        // Step 2: Prepare status-wise maps with default 0s
+        Map<String, Integer> pendingMap = new LinkedHashMap<>();
+        Map<String, Integer> approvedMap = new LinkedHashMap<>();
+        Map<String, Integer> rejectedMap = new LinkedHashMap<>();
+
+        for (String branch : topBranches) {
+            pendingMap.put(branch, 0);
+            approvedMap.put(branch, 0);
+            rejectedMap.put(branch, 0);
+        }
+
+        // Step 3: Fetch all status counts
+        List<Object[]> results = documentHeaderRepository.countStatusByBranch(startDate, endDate);
+
+        for (Object[] row : results) {
+            String branchName = (String) row[0];
+            String status = ((DocApprovalStatus) row[1]).name();
+            long count = ((Number) row[2]).longValue();
+
+            if (!topBranches.contains(branchName)) continue;
+
+            switch (status) {
+                case "PENDING" -> pendingMap.put(branchName, (int) count);
+                case "APPROVED" -> approvedMap.put(branchName, (int) count);
+                case "REJECTED" -> rejectedMap.put(branchName, (int) count);
+            }
+        }
+
+        // Step 4: Construct final response
+        Map<String, Object> response = new HashMap<>();
+        response.put("branches", topBranches);
+        response.put("pendingDocuments", topBranches.stream().map(pendingMap::get).toList());
+        response.put("approvedDocuments", topBranches.stream().map(approvedMap::get).toList());
+        response.put("rejectedDocuments", topBranches.stream().map(rejectedMap::get).toList());
+
+        return response;
+    }
+
+
     @Override
     public void exportDocuments(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception {
         // Filter documents based on the request

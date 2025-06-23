@@ -81,6 +81,7 @@ public interface EmployeeService {
 
     List<Employee> findByDepartmentAndRole(Integer id, String departmentAdmin);
 
-
+    Employee findByEmailOrMobile(String identifier);
+    void resetPassword(String email, String newPassword);
 
 }

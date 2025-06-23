@@ -831,7 +831,32 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
     }
 
+    @Override
+    public Employee findByEmailOrMobile(String identifier) {
+        Optional<Employee> employeeByEmail = employeeRepository.findByEmail(identifier);
+        if (employeeByEmail.isPresent()) {
+            return employeeByEmail.get();
+        }
 
+        Optional<Employee> employeeByMobile = employeeRepository.findByMobile(identifier);
+        if (employeeByMobile.isPresent()) {
+            return employeeByMobile.get();
+        }
+
+        throw new RuntimeException("Employee not found with email or mobile: " + identifier);
+    }
+
+    @Override
+    public void resetPassword(String email, String newPassword) {
+        Employee employee = findByEmail(email);
+        if (employee == null) {
+            throw new RuntimeException("Employee not found with email: " + email);
+        }
+
+        employee.setPassword(passwordEncoder.encode(newPassword));
+        employee.setUpdatedOn(Helper.getCurrentTimeStamp());
+        employeeRepository.save(employee);
+    }
 
 }
 

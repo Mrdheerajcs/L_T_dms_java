@@ -2,26 +2,56 @@ package com.dmsBackend.security;
 
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
 import java.util.Map;
-import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class OtpService {
 
-    private final Map<String, String> otpStore = new HashMap<>();
+    // Stores 2Factor session ID mapped to email
+    private final Map<String, String> sessionMap = new ConcurrentHashMap<>();
 
-    public String generateOtp(String email) {
-        String otp = String.format("%06d", new Random().nextInt(999999));
-        otpStore.put(email, otp);
-        return otp;
+    public void storeSessionId(String email, String sessionId) {
+        sessionMap.put(email, sessionId);
     }
 
-    public boolean validateOtp(String email, String otp) {
-        return otp.equals(otpStore.get(email));
+    public String getSessionId(String email) {
+        return sessionMap.get(email);
     }
 
-    public void clearOtp(String email) {
-        otpStore.remove(email);
+    public void clearSessionId(String email) {
+        sessionMap.remove(email);
+    }
+
+
+
+
+    // Stores 2Factor session ID mapped to identifier (email/mobile) for forgot password
+    private final Map<String, String> forgotPasswordSessionMap = new ConcurrentHashMap<>();
+
+    // Stores user identifier for forgot password flow
+    private final Map<String, String> forgotPasswordUserMap = new ConcurrentHashMap<>();
+
+    // Existing login methods
+
+
+
+    // Forgot password methods
+    public void storeForgotPasswordSession(String identifier, String sessionId, String userEmail) {
+        forgotPasswordSessionMap.put(identifier, sessionId);
+        forgotPasswordUserMap.put(identifier, userEmail);
+    }
+
+    public String getForgotPasswordSessionId(String identifier) {
+        return forgotPasswordSessionMap.get(identifier);
+    }
+
+    public String getForgotPasswordUserEmail(String identifier) {
+        return forgotPasswordUserMap.get(identifier);
+    }
+
+    public void clearForgotPasswordSession(String identifier) {
+        forgotPasswordSessionMap.remove(identifier);
+        forgotPasswordUserMap.remove(identifier);
     }
 }
