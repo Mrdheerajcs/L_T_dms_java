@@ -356,7 +356,6 @@ public class ArchiveServiceImpl implements ArchiveService {
             // UPDATE
             existingRef.setArchivePath(archiveFileName);
             existingRef.setArchiveDate(LocalDateTime.now());
-            existingRef.setLastAccessed(LocalDateTime.now());
             existingRef.setStorageType("PRIMARY");
             existingRef.setRetentionPolicyApplied(false);
             existingRef.setName(namePath);
@@ -369,7 +368,6 @@ public class ArchiveServiceImpl implements ArchiveService {
             archiveRef.setOriginalPath(originalPath.startsWith("ARCHIVED:") ? originalPath.substring(9) : originalPath);
             archiveRef.setArchivePath(archiveFileName);
             archiveRef.setFileName(detail.getDocName());
-            archiveRef.setArchiveDate(LocalDateTime.now());
             archiveRef.setStorageType("PRIMARY");
             archiveRef.setDocumentDetail(detail);
             archiveRef.setAccessCount(0);
@@ -622,7 +620,6 @@ public class ArchiveServiceImpl implements ArchiveService {
                         ;
 
                         // ENHANCED: Update access statistics with proper timestamp
-                        archiveRef.setLastAccessed(LocalDateTime.now());
                         archiveRef.setAccessCount(archiveRef.getAccessCount() + 1);
                         archiveReferenceRepository.save(archiveRef);
 

@@ -35,7 +35,7 @@ public class ArchiveReference {
     @Column(name = "file_size")
     private Long fileSize;
 
-    @Column(name = "archive_date", nullable = false)
+    @Column(name = "archive_date")
     private LocalDateTime archiveDate;
 
     @Column(name = "storage_type", nullable = false)
@@ -68,6 +68,9 @@ public class ArchiveReference {
 
     @Column(name = "last_accessed")
     private LocalDateTime lastAccessed;
+
+    @Column(name = "complete_dt")
+    private  LocalDateTime arCompleted;
 
     @Column(name = "access_count")
     private Integer accessCount = 0;

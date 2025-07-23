@@ -248,13 +248,12 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             newRef.setFileName(document.getDocName());
             newRef.setStatus(ArchiveReference.ArchiveStatus.SCHEDULING);
             newRef.setRetentionPolicyId(policy.getId());
-            // newRef.setArchiveDate(...) — only set when really archived!
             newRef.setStorageType("PRIMARY");
             newRef.setName(generateArchiveName(document));
             newRef.setArchivePath("PENDING_ARCHIVE_PATH");
             newRef.setFileSize(0L);
             newRef.setAccessCount(0);
-            newRef.setLastAccessed(LocalDateTime.now()); // ✅ Only here!
+            newRef.setLastAccessed(LocalDateTime.now()); // Set once on first scheduling
 
             if (document.getDocumentHeader() != null && document.getDocumentHeader().getEmployee() != null) {
                 newRef.setBranch(document.getDocumentHeader().getEmployee().getBranch());
@@ -267,7 +266,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         if (!shouldArchiveDocument(document, policy)) {
             if (archiveRef.getStatus() != ArchiveReference.ArchiveStatus.SCHEDULING) {
                 archiveRef.setStatus(ArchiveReference.ArchiveStatus.SCHEDULING);
-                // ✅ Do NOT touch lastAccessed — keep the original scheduling time
+                archiveRef.setArchiveDate(null); // ✅ Clear archiveDate if re-scheduling
                 archiveReferenceRepository.save(archiveRef);
             }
             return archiveRef;
@@ -286,10 +285,15 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             documentDetailsRepository.save(document);
 
             archiveRef.setStatus(ArchiveReference.ArchiveStatus.ARCHIVED);
+
+            // ✅ Set archiveDate only once if not already set
+            if (archiveRef.getArchiveDate() == null) {
+                archiveRef.setArchiveDate(LocalDateTime.now());
+            }
+
             archiveRef.setArchivePath(archivePath + "/" + targetPath.getFileName());
-            archiveRef.setArchiveDate(LocalDateTime.now()); // ✅ Only set now!
             archiveRef.setFileSize(Files.size(targetPath));
-            // ✅ lastAccessed stays as the original scheduling time!
+
             archiveReferenceRepository.save(archiveRef);
 
             return archiveRef;
@@ -299,7 +303,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
 
             if (archiveRef.getArchivePath() != null && !"PENDING_ARCHIVE_PATH".equals(archiveRef.getArchivePath())) {
                 archiveRef.setStatus(ArchiveReference.ArchiveStatus.FAILED);
-                // ✅ lastAccessed stays untouched!
+                // ✅ Keep archiveDate and lastAccessed unchanged
                 archiveReferenceRepository.save(archiveRef);
             } else {
                 log.warn("Skipping save of FAILED ArchiveReference because archivePath is invalid.");

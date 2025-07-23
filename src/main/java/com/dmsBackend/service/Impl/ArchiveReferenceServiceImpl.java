@@ -115,7 +115,6 @@ public class ArchiveReferenceServiceImpl implements ArchiveReferenceService {
             reference.setStorageType("PRIMARY");
             reference.setAccessCount(0);
             reference.setRetentionPolicyApplied(false);
-            reference.setLastAccessed(LocalDateTime.now());
 
             // Create ZIP archive
             createZipArchive(sourcePath, zipPath, documentDetail.getDocName());
