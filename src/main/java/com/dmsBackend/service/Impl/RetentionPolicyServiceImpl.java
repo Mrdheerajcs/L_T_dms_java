@@ -233,19 +233,15 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         Optional<ArchiveReference> existingRef = archiveReferenceRepository
                 .findTopByDocumentDetailOrderByArchiveDateDesc(document);
 
-        // Skip if already archived
-        if (existingRef.isPresent() &&
-                existingRef.get().getStatus() == ArchiveReference.ArchiveStatus.ARCHIVED) {
+        if (existingRef.isPresent() && existingRef.get().getStatus() == ArchiveReference.ArchiveStatus.ARCHIVED) {
             return existingRef.get();
         }
 
-        // Find applicable policy
         RetentionPolicy policy = findApplicableRetentionPolicy(document, activePolicies);
         if (policy == null) {
             return null;
         }
 
-        // Get or create archive reference
         ArchiveReference archiveRef = existingRef.orElseGet(() -> {
             ArchiveReference newRef = new ArchiveReference();
             newRef.setDocumentDetail(document);
@@ -269,7 +265,6 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             return archiveReferenceRepository.save(newRef);
         });
 
-        // Use the same shouldArchiveDocument method for consistency
         if (!shouldArchiveDocument(document, policy)) {
             if (archiveRef.getStatus() != ArchiveReference.ArchiveStatus.SCHEDULING) {
                 archiveRef.setStatus(ArchiveReference.ArchiveStatus.SCHEDULING);
@@ -279,13 +274,11 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             return archiveRef;
         }
 
-        // Perform archiving
         try {
             Path sourcePath = tryAlternativePathResolution(document);
             String archivePath = buildArchivePathStructure(document);
             Path targetPath = Paths.get(archiveStoragePath).resolve(archivePath)
-                    .resolve(archiveRef.getName() != null ?
-                            archiveRef.getName() : generateArchiveName(document));
+                    .resolve(archiveRef.getName() != null ? archiveRef.getName() : generateArchiveName(document));
 
             Files.createDirectories(targetPath.getParent());
             Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
@@ -304,9 +297,16 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
 
         } catch (Exception e) {
             log.error("Failed to archive document {}: {}", document.getDocName(), e.getMessage());
-            archiveRef.setStatus(ArchiveReference.ArchiveStatus.FAILED);
-            archiveRef.setLastAccessed(LocalDateTime.now());
-            archiveReferenceRepository.save(archiveRef);
+
+            // ✅ Safely only update if archivePath is valid:
+            if (archiveRef.getArchivePath() != null && !"PENDING_ARCHIVE_PATH".equals(archiveRef.getArchivePath())) {
+                archiveRef.setStatus(ArchiveReference.ArchiveStatus.FAILED);
+                archiveRef.setLastAccessed(LocalDateTime.now());
+                archiveReferenceRepository.save(archiveRef);
+            } else {
+                log.warn("Skipping save of FAILED ArchiveReference because archivePath is invalid.");
+            }
+
             throw e;
         }
     }
