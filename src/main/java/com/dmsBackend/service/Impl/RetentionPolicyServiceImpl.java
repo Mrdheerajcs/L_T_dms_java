@@ -249,7 +249,10 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             newRef.setStatus(ArchiveReference.ArchiveStatus.SCHEDULING);
             newRef.setRetentionPolicyId(policy.getId());
             newRef.setStorageType("PRIMARY");
-            newRef.setName(generateArchiveName(document));
+
+            // ✅ Use the original docName instead of generating a new name
+            newRef.setName(document.getDocName());
+
             newRef.setArchivePath("PENDING_ARCHIVE_PATH");
             newRef.setFileSize(0L);
             newRef.setAccessCount(0);
@@ -275,13 +278,16 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         try {
             Path sourcePath = tryAlternativePathResolution(document);
             String archivePath = buildArchivePathStructure(document);
-            Path targetPath = Paths.get(archiveStoragePath).resolve(archivePath)
-                    .resolve(archiveRef.getName() != null ? archiveRef.getName() : generateArchiveName(document));
+
+            // ✅ Always use the original docName for the target file name
+            Path targetPath = Paths.get(archiveStoragePath)
+                    .resolve(archivePath)
+                    .resolve(document.getDocName());
 
             Files.createDirectories(targetPath.getParent());
             Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
 
-            document.setPath("ARCHIVED:" + archivePath + "/" + targetPath.getFileName());
+            document.setPath("ARCHIVED:" + archivePath + "/" + document.getDocName());
             documentDetailsRepository.save(document);
 
             archiveRef.setStatus(ArchiveReference.ArchiveStatus.ARCHIVED);
@@ -291,7 +297,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                 archiveRef.setArchiveDate(LocalDateTime.now());
             }
 
-            archiveRef.setArchivePath(archivePath + "/" + targetPath.getFileName());
+            archiveRef.setArchivePath(archivePath + "/" + document.getDocName());
             archiveRef.setFileSize(Files.size(targetPath));
 
             archiveReferenceRepository.save(archiveRef);
@@ -303,7 +309,6 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
 
             if (archiveRef.getArchivePath() != null && !"PENDING_ARCHIVE_PATH".equals(archiveRef.getArchivePath())) {
                 archiveRef.setStatus(ArchiveReference.ArchiveStatus.FAILED);
-                // ✅ Keep archiveDate and lastAccessed unchanged
                 archiveReferenceRepository.save(archiveRef);
             } else {
                 log.warn("Skipping save of FAILED ArchiveReference because archivePath is invalid.");
@@ -489,13 +494,16 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             String yearName = document.getDocumentHeader().getYearMaster().getName();
             String categoryName = document.getDocumentHeader().getCategoryMaster().getName();
             String version = document.getVersion();
+            String filename =document.getDocName();
 
             return String.format("%s/%s/%s/%s/%s",
                     sanitizePath(branchName),
                     sanitizePath(deptName),
                     sanitizePath(yearName),
                     sanitizePath(categoryName),
-                    sanitizePath(version));
+                    sanitizePath(version),
+                    sanitizePath(filename)
+                    );
         } catch (Exception e) {
             log.error("Error building archive path structure for document {}: {}", document.getId(), e.getMessage());
             return "Unknown/Unknown/Unknown/Unknown/Unknown";
