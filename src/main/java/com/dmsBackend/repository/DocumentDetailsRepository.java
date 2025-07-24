@@ -31,4 +31,24 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     @Query("SELECT d FROM DocumentDetails d WHERE d.path IS NULL OR NOT d.path LIKE CONCAT(:prefix, '%')")
     List<DocumentDetails> findDocumentsNotArchived(@Param("prefix") String prefix);
 
+
+    @Query(value = """
+    SELECT 
+        YEAR(d.created_on) AS year,
+        f.file_type AS fileType,
+        COUNT(*) AS fileCount
+    FROM 
+        document_details d
+    JOIN 
+        file_type_master f 
+        ON LOWER(SUBSTRING_INDEX(d.doc_name, '.', -1)) = LOWER(SUBSTRING_INDEX(f.extension, '.', -1))
+    GROUP BY 
+        year, fileType
+    ORDER BY 
+        year, fileCount DESC
+""", nativeQuery = true)
+    List<Object[]> findAllFileTypeCountsByYear();
+
+
+
 }

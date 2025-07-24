@@ -7,6 +7,7 @@ import com.dmsBackend.repository.DocumentHeaderRepository;
 import com.dmsBackend.repository.FilesTypeMasterRepository;
 import com.dmsBackend.response.DocumentDetailsResponse;
 import com.dmsBackend.response.DocumentSaveRequest;
+import com.dmsBackend.response.FileTypeCountDTO;
 import com.dmsBackend.service.DocumentDetailsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -348,6 +349,32 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     return response;
                 })
                 .collect(Collectors.toList());
+    }
+
+
+
+    @Override
+    public List<FileTypeCountDTO> getTop10FileTypesByYear() {
+        List<Object[]> rawResult = documentDetailsRepository.findAllFileTypeCountsByYear();
+
+        // Map<Year, List<DTO>>
+        Map<Integer, List<FileTypeCountDTO>> groupedByYear = rawResult.stream()
+                .map(obj -> new FileTypeCountDTO(
+                        ((Number) obj[0]).intValue(),
+                        (String) obj[1],
+                        ((Number) obj[2]).longValue()
+                ))
+                .collect(Collectors.groupingBy(FileTypeCountDTO::getYear));
+
+        // Take top 10 per year
+        List<FileTypeCountDTO> top10PerYear = groupedByYear.entrySet().stream()
+                .flatMap(entry -> entry.getValue().stream()
+                        .sorted(Comparator.comparingLong(FileTypeCountDTO::getFileCount).reversed())
+                        .limit(10)
+                )
+                .collect(Collectors.toList());
+
+        return top10PerYear;
     }
 
 

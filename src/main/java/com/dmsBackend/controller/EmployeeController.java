@@ -240,6 +240,12 @@ public class EmployeeController {
         return new ResponseEntity<>(employees, HttpStatus.OK);
     }
 
+    @GetMapping("/status-count-by-year")
+    public ResponseEntity<List<StatusCountByYearDto>> getStatusCountsByYear() {
+        List<StatusCountByYearDto> result = employeeService.getStatusCountsPerYear();
+        return ResponseEntity.ok(result);
+    }
+
     @GetMapping("/role-null/{id}")
     public ResponseEntity<List<Employee>> getEmployeesByRoleIsNullById(@PathVariable Integer id) {
         List<Employee> employees = employeeService.getEmployeesByRoleIsNullById(id);

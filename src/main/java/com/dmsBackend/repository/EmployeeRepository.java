@@ -2,6 +2,7 @@ package com.dmsBackend.repository;
 
 import com.dmsBackend.entity.*;
 import com.dmsBackend.response.AllEmployeeRoleResponse;
+import com.dmsBackend.response.StatusCountByYearDto;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -102,4 +103,18 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
     );
 
     Optional<Employee> findByMobile(String mobile);
+
+    @Query("""
+    SELECT new com.dmsBackend.response.StatusCountByYearDto(
+        YEAR(u.createdOn),
+        SUM(CASE WHEN u.isActive = true THEN 1 ELSE 0 END),
+        SUM(CASE WHEN u.isActive = false THEN 1 ELSE 0 END),
+        SUM(CASE WHEN u.role IS NULL THEN 1 ELSE 0 END)
+    )
+    FROM Employee u
+    GROUP BY YEAR(u.createdOn)
+    ORDER BY YEAR(u.createdOn)
+""")
+    List<StatusCountByYearDto> getStatusCountGroupedByYear();
+
 }

@@ -16,7 +16,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
@@ -829,6 +828,11 @@ public class EmployeeServiceImpl implements EmployeeService {
             e.printStackTrace();
             throw e;
         }
+    }
+
+    @Override
+    public List<StatusCountByYearDto> getStatusCountsPerYear() {
+        return employeeRepository.getStatusCountGroupedByYear();
     }
 
     @Override

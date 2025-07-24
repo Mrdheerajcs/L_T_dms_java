@@ -684,4 +684,9 @@ public class DocumentController {
     }
 
 
+    @GetMapping("/top-file-types")
+    public List<FileTypeCountDTO> getTopFileTypesYearWise() {
+        return documentDetailsService.getTop10FileTypesByYear();
+    }
+
 }

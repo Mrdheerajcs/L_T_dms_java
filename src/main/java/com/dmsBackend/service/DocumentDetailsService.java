@@ -4,6 +4,7 @@ import com.dmsBackend.entity.*;
 import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.DocumentDetailsResponse;
 import com.dmsBackend.response.DocumentSaveRequest;
+import com.dmsBackend.response.FileTypeCountDTO;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -33,4 +34,5 @@ public interface DocumentDetailsService {
     List<DocumentDetailsResponse> findDocumentsByHeaderId(Integer headerId);
 
 
+    List<FileTypeCountDTO> getTop10FileTypesByYear();
 }

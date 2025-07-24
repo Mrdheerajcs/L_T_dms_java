@@ -10,7 +10,7 @@ import java.sql.Timestamp;
 @Getter
 @Setter
 @Entity
-@Table(name = "fileType_master")
+@Table(name = "file_type_master")
 public class FilesTypeMaster {
 
     @Id
