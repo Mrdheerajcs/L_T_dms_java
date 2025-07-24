@@ -7,27 +7,25 @@ import lombok.Setter;
 import java.sql.Timestamp;
 
 
-@Getter
-@Setter
+
 @Entity
 @Table(name = "file_type_master")
+@Getter
+@Setter
 public class FilesTypeMaster {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "id", nullable = false)
     private Integer id;
 
-    @Column(name = "file_type")
-    private String filetype; //image, pdf, word etc
+    @Column(name = "file_type", nullable = false)
+    private String filetype; // pdf, image, etc
 
-    @Column(name = "extension", unique = true)
-    private String extension; //.png, .jpg, .pdf
+    @Column(name = "extension", nullable = false, unique = true)
+    private String extension; // .pdf, .jpg
 
-
-    @Column(name="is_Active")
+    @Column(name = "is_active", nullable = false)
     private int isActive;
-
 
     @Column(name = "created_on", nullable = false, updatable = false)
     private Timestamp createdOn;
@@ -36,10 +34,10 @@ public class FilesTypeMaster {
     private Timestamp updatedOn;
 
     @ManyToOne
-    @JoinColumn(name = "updated_by_id", referencedColumnName = "id", nullable = true)
+    @JoinColumn(name = "updated_by_id", referencedColumnName = "id")
     private Employee updetedBy;
 
     @ManyToOne
-    @JoinColumn(name = "created_by_id", referencedColumnName = "id", nullable = true)
+    @JoinColumn(name = "created_by_id", referencedColumnName = "id")
     private Employee createdBy;
 }
