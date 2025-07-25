@@ -32,5 +32,5 @@ public interface RetentionPolicyRepository extends JpaRepository<RetentionPolicy
     );
 
 
-
+    List<RetentionPolicy> findByBranchIdAndIsActiveTrue(Integer branchId);
 }

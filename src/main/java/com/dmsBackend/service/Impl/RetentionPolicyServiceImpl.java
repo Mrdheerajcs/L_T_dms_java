@@ -23,6 +23,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -154,62 +155,77 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
     // UNIFIED PROCESSING METHOD (for manual checks) - FIXED SERIALIZATION
     private Map<String, Object> processDocuments(boolean isManual) {
         Map<String, Object> result = new HashMap<>();
-        List<Map<String, Object>> processedDocuments = new ArrayList<>(); // Changed to Map list
-        List<Map<String, Object>> waitingDocuments = new ArrayList<>(); // Changed to Map list
+        List<Map<String, Object>> processedDocuments = new ArrayList<>();
+        List<Map<String, Object>> waitingDocuments = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         Map<String, Map<String, Object>> policyResults = new HashMap<>();
 
         try {
             List<DocumentDetails> documentsToProcess = documentDetailsRepository
                     .findDocumentsNotArchived("ARCHIVED:");
-            List<RetentionPolicy> activePolicies = retentionPolicyRepository.findByIsActiveTrue();
 
-            for (DocumentDetails document : documentsToProcess) {
-                try {
-                    ArchiveReference archiveRef = processDocument(document, activePolicies);
-                    if (archiveRef != null) {
-                        RetentionPolicy policy = activePolicies.stream()
-                                .filter(p -> p.getId().equals(archiveRef.getRetentionPolicyId()))
-                                .findFirst()
-                                .orElse(null);
+            // Group documents by their branch
+            Map<Integer, List<DocumentDetails>> documentsByBranch = documentsToProcess.stream()
+                    .filter(doc -> doc.getDocumentHeader() != null &&
+                            doc.getDocumentHeader().getEmployee() != null &&
+                            doc.getDocumentHeader().getEmployee().getBranch() != null)
+                    .collect(Collectors.groupingBy(
+                            doc -> doc.getDocumentHeader().getEmployee().getBranch().getId()));
 
-                        String policyKey = policy != null ? policy.getId().toString() : "unknown";
-                        Map<String, Object> policyData = policyResults.computeIfAbsent(policyKey, k -> {
-                            Map<String, Object> data = new HashMap<>();
-                            if (policy != null) {
-                                data.put("policyType", policy.getPolicyType());
-                                data.put("department", policy.getDepartment() != null ?
-                                        policy.getDepartment().getName() : "N/A");
-                                data.put("category", policy.getCategory() != null ?
-                                        policy.getCategory().getName() : "N/A");
-                                data.put("retentionPeriodValue", policy.getRetentionPeriodValue());
-                                data.put("retentionPeriodUnit", policy.getRetentionPeriodUnit());
-                                data.put("retentionPeriodDays", policy.getRetentionPeriodDays());
+            for (Map.Entry<Integer, List<DocumentDetails>> entry : documentsByBranch.entrySet()) {
+                Integer branchId = entry.getKey();
+                List<DocumentDetails> branchDocuments = entry.getValue();
+
+                // Get only policies for this specific branch
+                List<RetentionPolicy> activePolicies = retentionPolicyRepository.findByBranchIdAndIsActiveTrue(branchId);
+
+                for (DocumentDetails document : branchDocuments) {
+                    try {
+                        ArchiveReference archiveRef = processDocument(document, activePolicies);
+                        if (archiveRef != null) {
+                            RetentionPolicy policy = activePolicies.stream()
+                                    .filter(p -> p.getId().equals(archiveRef.getRetentionPolicyId()))
+                                    .findFirst()
+                                    .orElse(null);
+
+                            String policyKey = policy != null ? policy.getId().toString() : "unknown";
+                            Map<String, Object> policyData = policyResults.computeIfAbsent(policyKey, k -> {
+                                Map<String, Object> data = new HashMap<>();
+                                if (policy != null) {
+                                    data.put("policyType", policy.getPolicyType());
+                                    data.put("branch", policy.getBranch() != null ?
+                                            policy.getBranch().getName() : "N/A");
+                                    data.put("department", policy.getDepartment() != null ?
+                                            policy.getDepartment().getName() : "N/A");
+                                    data.put("retentionPeriodValue", policy.getRetentionPeriodValue());
+                                    data.put("retentionPeriodUnit", policy.getRetentionPeriodUnit());
+                                    data.put("retentionPeriodDays", policy.getRetentionPeriodDays());
+                                }
+                                data.put("movedDocuments", new ArrayList<>());
+                                data.put("notEligibleYet", new ArrayList<>());
+                                return data;
+                            });
+
+                            Map<String, Object> docMap = createDocumentMap(document, archiveRef);
+
+                            if (archiveRef.getStatus() == ArchiveReference.ArchiveStatus.ARCHIVED) {
+                                processedDocuments.add(docMap);
+                                ((List<Map<String, Object>>) policyData.get("movedDocuments")).add(docMap);
+                            } else {
+                                waitingDocuments.add(docMap);
+                                ((List<Map<String, Object>>) policyData.get("notEligibleYet")).add(docMap);
                             }
-                            data.put("movedDocuments", new ArrayList<>());
-                            data.put("notEligibleYet", new ArrayList<>());
-                            return data;
-                        });
-
-                        Map<String, Object> docMap = createDocumentMap(document, archiveRef);
-
-                        if (archiveRef.getStatus() == ArchiveReference.ArchiveStatus.ARCHIVED) {
-                            processedDocuments.add(docMap); // Add map instead of entity
-                            ((List<Map<String, Object>>) policyData.get("movedDocuments")).add(docMap);
-                        } else {
-                            waitingDocuments.add(docMap); // Add map instead of entity
-                            ((List<Map<String, Object>>) policyData.get("notEligibleYet")).add(docMap);
                         }
+                    } catch (Exception e) {
+                        errors.add("Failed to process document " + document.getId() + ": " + e.getMessage());
+                        log.error("Error processing document {}: {}", document.getId(), e.getMessage());
                     }
-                } catch (Exception e) {
-                    errors.add("Failed to process document " + document.getId() + ": " + e.getMessage());
-                    log.error("Error processing document {}: {}", document.getId(), e.getMessage());
                 }
             }
 
             result.put("policyResults", policyResults);
             result.put("processedCount", processedDocuments.size());
-            result.put("processedDocuments", processedDocuments); // Now returns Map list, not entities
+            result.put("processedDocuments", processedDocuments);
             result.put("documentsWithPolicies", waitingDocuments.size());
             result.put("documentsWithoutPolicies",
                     documentsToProcess.size() - processedDocuments.size() - waitingDocuments.size());
@@ -571,37 +587,43 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
     }
 
     private RetentionPolicy findApplicableRetentionPolicy(DocumentDetails document, List<RetentionPolicy> activePolicies) {
-        Integer departmentId = document.getDocumentHeader().getEmployee().getDepartment().getId();
-        Integer categoryId = document.getDocumentHeader().getCategoryMaster().getId();
+        if (document.getDocumentHeader() == null ||
+                document.getDocumentHeader().getEmployee() == null ||
+                document.getDocumentHeader().getEmployee().getBranch() == null) {
+            return null;
+        }
 
-        // Priority 1: Exact match (department + category)
+        // Get document metadata
+        Integer branchId = document.getDocumentHeader().getEmployee().getBranch().getId();
+        Integer departmentId = document.getDocumentHeader().getEmployee().getDepartment() != null ?
+                document.getDocumentHeader().getEmployee().getDepartment().getId() : null;
+        Integer categoryId = document.getDocumentHeader().getCategoryMaster() != null ?
+                document.getDocumentHeader().getCategoryMaster().getId() : null;
+
+        // 1. Try to find exact match (branch + department + category)
         for (RetentionPolicy policy : activePolicies) {
-            if (policy.getDepartment() != null && policy.getCategory() != null &&
-                    policy.getDepartment().getId().equals(departmentId) &&
-                    policy.getCategory().getId().equals(categoryId)) {
+            if (policy.getBranch() != null && policy.getBranch().getId().equals(branchId) &&
+                    (policy.getDepartment() == null ||
+                            (departmentId != null && policy.getDepartment().getId().equals(departmentId))) &&
+                    (policy.getCategory() == null ||
+                            (categoryId != null && policy.getCategory().getId().equals(categoryId)))) {
                 return policy;
             }
         }
 
-        // Priority 2: Department only
+        // 2. Try to find branch + department match
         for (RetentionPolicy policy : activePolicies) {
-            if (policy.getDepartment() != null && policy.getCategory() == null &&
-                    policy.getDepartment().getId().equals(departmentId)) {
+            if (policy.getBranch() != null && policy.getBranch().getId().equals(branchId) &&
+                    (policy.getDepartment() != null &&
+                            (departmentId != null && policy.getDepartment().getId().equals(departmentId)))) {
                 return policy;
             }
         }
 
-        // Priority 3: Category only
+        // 3. Try to find branch-only match
         for (RetentionPolicy policy : activePolicies) {
-            if (policy.getCategory() != null && policy.getDepartment() == null &&
-                    policy.getCategory().getId().equals(categoryId)) {
-                return policy;
-            }
-        }
-
-        // Priority 4: Global policies
-        for (RetentionPolicy policy : activePolicies) {
-            if (policy.getDepartment() == null && policy.getCategory() == null) {
+            if (policy.getBranch() != null && policy.getBranch().getId().equals(branchId) &&
+                    policy.getDepartment() == null && policy.getCategory() == null) {
                 return policy;
             }
         }
@@ -609,7 +631,6 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         return null;
     }
 
-    // Existing CRUD methods remain the same...
     @Override
     @Transactional
     public RetentionPolicy createPolicy(RetentionPolicyRequest request) {
@@ -688,25 +709,29 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
     }
 
     private RetentionPolicy mapToEntity(RetentionPolicy policy, RetentionPolicyRequest req) {
+        // Validate required fields
+        if (req.getBranchId() == null) {
+            throw new IllegalArgumentException("Branch ID is required for retention policy");
+        }
+
+        // Set basic policy information
         policy.setDescription(req.getDescription());
         policy.setRetentionPeriodValue(req.getRetentionPeriodValue());
 
         RetentionPolicy.TimeUnit unit = req.getRetentionPeriodUnit() != null ?
-                req.getRetentionPeriodUnit() : RetentionPolicy.TimeUnit.MINUTES;
+                req.getRetentionPeriodUnit() : RetentionPolicy.TimeUnit.DAYS;
         policy.setRetentionPeriodUnit(unit);
 
         policy.setRetentionPeriodDays(calculateRetentionDays(req.getRetentionPeriodValue(), unit));
         policy.setIsActive(req.getIsActive());
         policy.setPolicyType(req.getPolicyType());
 
-        if (req.getBranchId() != null) {
-            BranchMaster branch = branchMasterRepository.findById(Math.toIntExact(req.getBranchId()))
-                    .orElseThrow(() -> new EntityNotFoundException("Branch not found"));
-            policy.setBranch(branch);
-        } else {
-            policy.setBranch(null);
-        }
+        // Set branch (required)
+        BranchMaster branch = branchMasterRepository.findById(Math.toIntExact(req.getBranchId()))
+                .orElseThrow(() -> new EntityNotFoundException("Branch not found with ID: " + req.getBranchId()));
+        policy.setBranch(branch);
 
+        // Set department (optional)
         if (req.getDepartmentId() != null) {
             DepartmentMaster department = departmentMasterRepository.findById(Math.toIntExact(req.getDepartmentId()))
                     .orElse(null);
@@ -715,8 +740,13 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             policy.setDepartment(null);
         }
 
+        // Category is not set from UI
+        policy.setCategory(null);
+
         return policy;
     }
+
+
 
     private int calculateRetentionDays(Integer value, RetentionPolicy.TimeUnit unit) {
         if (value == null) return 0;
