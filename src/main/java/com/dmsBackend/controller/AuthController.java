@@ -21,6 +21,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Optional;
+
 
 @RestController
 @RequestMapping("/auth")
@@ -137,27 +139,23 @@ public class AuthController {
                 return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email or mobile number is required");
             }
 
-            // Find employee by email or mobile
-            Employee employee;
-            try {
-                employee = employeeService.findByEmailOrMobile(request.getIdentifier());
-            } catch (RuntimeException e) {
-                // Don't reveal if user exists or not for security
-                return ResponseEntity.ok(new AuthResponse(null, "If the provided email/mobile exists, an OTP will be sent.", null, null, null));
+            Optional<Employee> optionalEmployee = employeeService.findByEmailOrMobile(request.getIdentifier());
+
+            if (optionalEmployee.isEmpty()) {
+                return buildErrorResponse(HttpStatus.NOT_FOUND, "You are not registered with this email or mobile.");
             }
+
+            Employee employee = optionalEmployee.get();
 
             if (!employee.isActive()) {
-                return buildErrorResponse(HttpStatus.FORBIDDEN, "Your account is inactive. Contact the administrator.");
+                return buildErrorResponse(HttpStatus.FORBIDDEN, "Your account is inactive. Please contact the administrator.");
             }
 
-            // Determine if identifier is email or mobile
             boolean isEmail = request.getIdentifier().contains("@");
 
             if (isEmail) {
-                // Send OTP via email (you can implement email OTP if needed)
                 return sendOtpViaEmail(employee, request.getIdentifier());
             } else {
-                // Send OTP via SMS
                 return sendOtpViaSms(employee, request.getIdentifier());
             }
 

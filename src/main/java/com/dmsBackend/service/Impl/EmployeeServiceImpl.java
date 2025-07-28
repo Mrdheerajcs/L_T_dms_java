@@ -836,19 +836,20 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     @Override
-    public Employee findByEmailOrMobile(String identifier) {
+    public Optional<Employee> findByEmailOrMobile(String identifier) {
         Optional<Employee> employeeByEmail = employeeRepository.findByEmail(identifier);
         if (employeeByEmail.isPresent()) {
-            return employeeByEmail.get();
+            return employeeByEmail;
         }
 
         Optional<Employee> employeeByMobile = employeeRepository.findByMobile(identifier);
         if (employeeByMobile.isPresent()) {
-            return employeeByMobile.get();
+            return employeeByMobile;
         }
 
-        throw new RuntimeException("Employee not found with email or mobile: " + identifier);
+        return Optional.empty(); // user doesn't exist
     }
+
 
     @Override
     public void resetPassword(String email, String newPassword) {

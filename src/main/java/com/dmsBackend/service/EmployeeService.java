@@ -83,7 +83,8 @@ public interface EmployeeService {
 
     List<StatusCountByYearDto> getStatusCountsPerYear();
 
-    Employee findByEmailOrMobile(String identifier);
+    Optional<Employee> findByEmailOrMobile(String identifier);
+
     void resetPassword(String email, String newPassword);
 
 }

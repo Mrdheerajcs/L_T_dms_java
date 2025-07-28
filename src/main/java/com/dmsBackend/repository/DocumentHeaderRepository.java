@@ -170,25 +170,26 @@ List<DocumentResponse> findFilteredDocuments(
 
 
     @Query("""
-    SELECT new com.dmsBackend.response.DocumentResponse(
-        dh.title, dh.fileNo, dh.subject,
-        cm.name, b.name, d.name,
-        dh.createdOn, dh.approvalStatus, COUNT(dd.id))
-    FROM DocumentHeader dh
-    JOIN dh.documentDetails dd
-    JOIN dh.employee e
-    JOIN dh.categoryMaster cm
-    JOIN e.branch b
-    JOIN e.department d
-    WHERE (:categoryId IS NULL OR dh.categoryMaster.id = :categoryId)
-      AND dh.approvalStatus = :approvalStatus
-      AND dh.createdOn BETWEEN :startDate AND :endDate
-      AND e.branch.id = :branchId
-      AND e.department.id = :departmentId
-      AND e.id = :employeeId
-    GROUP BY dh.title, dh.fileNo, dh.subject, 
-             cm.name, b.name, d.name, 
-             dh.createdOn, dh.approvalStatus
+SELECT new com.dmsBackend.response.DocumentResponse(
+    dh.title, dh.fileNo, dh.subject,
+    cm.name, b.name, d.name,
+    dh.createdOn, dh.approvalStatus, COUNT(DISTINCT dd.id))
+FROM DocumentHeader dh
+JOIN dh.documentDetails dd
+JOIN dh.employee e
+JOIN dh.categoryMaster cm
+JOIN e.branch b
+JOIN e.department d
+WHERE (:categoryId IS NULL OR cm.id = :categoryId)
+  AND (:approvalStatus IS NULL OR dh.approvalStatus = :approvalStatus)
+  AND (:startDate IS NULL OR dh.createdOn >= :startDate)
+  AND (:endDate IS NULL OR dh.createdOn <= :endDate)
+  AND (:branchId IS NULL OR b.id = :branchId)
+  AND (:departmentId IS NULL OR d.id = :departmentId)
+  AND (:employeeId IS NULL OR e.id = :employeeId)
+GROUP BY dh.title, dh.fileNo, dh.subject, 
+         cm.name, b.name, d.name, 
+         dh.createdOn, dh.approvalStatus
 """)
     List<DocumentResponse> findFilteredDocumentsById(
             @Param("categoryId") Integer categoryId,
@@ -199,6 +200,7 @@ List<DocumentResponse> findFilteredDocuments(
             @Param("departmentId") Integer departmentId,
             @Param("employeeId") Integer employeeId
     );
+
 
 
 
