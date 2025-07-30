@@ -33,6 +33,7 @@ import com.itextpdf.kernel.pdf.canvas.PdfCanvas;
 import com.itextpdf.layout.element.Image;
 import com.itextpdf.io.image.ImageDataFactory;
 
+import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -227,13 +228,17 @@ public class PDFGenerator {
         });
     }
 
-    private static void addLogo(Document document) throws Exception {
-        String logoPath = "src/main/resources/static/logo.png";
-        Image logo = new Image(ImageDataFactory.create(logoPath));
-        logo.setWidth(80);
-        logo.setHeight(40);
-        logo.setHorizontalAlignment(HorizontalAlignment.RIGHT);
-        document.add(logo);
+    private void addLogo(Document document) throws Exception {
+        InputStream logoStream = getClass().getClassLoader().getResourceAsStream("static/logo.png");
+        if (logoStream != null) {
+            byte[] logoBytes = logoStream.readAllBytes();
+            Image logo = new Image(ImageDataFactory.create(logoBytes));
+            logo.setWidth(80);
+            logo.setHeight(40);
+            logo.setHorizontalAlignment(HorizontalAlignment.RIGHT);
+            document.add(logo);
+        }
+
     }
 
     private static void addPrintDate(Document document, String printDateTime) throws Exception {
