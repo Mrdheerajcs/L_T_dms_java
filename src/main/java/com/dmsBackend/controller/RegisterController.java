@@ -198,6 +198,12 @@ public class RegisterController {
                 );
             }
 
+            if (employeeRepository.existsByMobile(employee.getMobile())){
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(
+                        new ApiResponse("An employee with the mobile number "+employee.getMobile()+" already exists. Please use a different mobile number.",false)
+                );
+            }
+
             // Validate input fields
             if (result.hasErrors()) {
                 String errors = result.getFieldErrors().stream()
