@@ -50,5 +50,8 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     List<Object[]> findAllFileTypeCountsByYear();
 
 
+    @Query("SELECT dd FROM DocumentDetails dd WHERE dd.path NOT LIKE :archivePrefix AND dd.documentHeader.approvalStatus = 'APPROVED'")
+    List<DocumentDetails> findDocumentsNotArchivedAndApproved(@Param("archivePrefix") String archivePrefix);
+
 
 }

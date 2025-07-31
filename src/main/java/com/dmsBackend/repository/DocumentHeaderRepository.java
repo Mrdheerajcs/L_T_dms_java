@@ -338,6 +338,20 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
     List<DocumentHeader> findByEmployeeDepartmentIdAndCategoryMasterId(Integer departmentId, Integer categoryId);
 
     List<DocumentHeader> findByEmployeeDepartmentId(Integer departmentId);
+
+    @Query("SELECT dh FROM DocumentHeader dh " +
+            "WHERE dh.employee.department.id = :departmentId " +
+            "AND dh.approvalStatus = 'APPROVED'")
+    List<DocumentHeader> findByDepartmentAndApproved(@Param("departmentId") Integer departmentId);
+
+    @Query("SELECT dh FROM DocumentHeader dh " +
+            "WHERE dh.employee.department.id = :departmentId " +
+            "AND dh.approvalStatus = 'APPROVED' " +
+            "AND dh.approvalStatusOn BETWEEN :fromDate AND :toDate")
+    List<DocumentHeader> findByDepartmentAndDateRangeAndApproved(
+            @Param("departmentId") Integer departmentId,
+            @Param("fromDate") Timestamp fromDate,
+            @Param("toDate") Timestamp toDate);
 }
 
 

@@ -30,5 +30,5 @@ public interface ArchiveReferenceService {
 
     List<ArchiveReference> getSecondaryArchiveReferences();
 
-    void processRetentionPolicyForArchives();
+//    void processRetentionPolicyForArchives();
 }

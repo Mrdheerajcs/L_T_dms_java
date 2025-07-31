@@ -579,34 +579,34 @@ public class ArchiveReferenceServiceImpl implements ArchiveReferenceService {
         }
     }
 
-    @Override
-    @Scheduled(cron = "0 0 2 * * ?")
-    @Transactional
-    public void processRetentionPolicyForArchives() {
-        log.info("Starting scheduled retention policy processing for archives");
-
-        List<ArchiveReference> primaryArchives = archiveReferenceRepository
-                .findAllPrimaryArchivesForRetentionCheck();
-
-        int processedCount = 0;
-        int movedCount = 0;
-
-        for (ArchiveReference archiveRef : primaryArchives) {
-            try {
-                if (shouldMoveToSecondaryArchive(archiveRef)) {
-                    moveToSecondaryArchive(archiveRef);
-                    movedCount++;
-                }
-                processedCount++;
-            } catch (Exception e) {
-                log.error("Error processing retention policy for archive {}: {}",
-                        archiveRef.getId(), e.getMessage(), e);
-            }
-        }
-
-        log.info("Scheduled retention policy processing completed. Processed: {}, Moved to secondary: {}",
-                processedCount, movedCount);
-    }
+//    @Override
+//    @Scheduled(cron = "0 0 2 * * ?")
+//    @Transactional
+//    public void processRetentionPolicyForArchives() {
+//        log.info("Starting scheduled retention policy processing for archives");
+//
+//        List<ArchiveReference> primaryArchives = archiveReferenceRepository
+//                .findAllPrimaryArchivesForRetentionCheck();
+//
+//        int processedCount = 0;
+//        int movedCount = 0;
+//
+//        for (ArchiveReference archiveRef : primaryArchives) {
+//            try {
+//                if (shouldMoveToSecondaryArchive(archiveRef)) {
+//                    moveToSecondaryArchive(archiveRef);
+//                    movedCount++;
+//                }
+//                processedCount++;
+//            } catch (Exception e) {
+//                log.error("Error processing retention policy for archive {}: {}",
+//                        archiveRef.getId(), e.getMessage(), e);
+//            }
+//        }
+//
+//        log.info("Scheduled retention policy processing completed. Processed: {}, Moved to secondary: {}",
+//                processedCount, movedCount);
+//    }
 
     @Override
     public List<ArchiveReference> getArchiveReferencesByBranch(Integer branchId) {
@@ -639,25 +639,25 @@ public class ArchiveReferenceServiceImpl implements ArchiveReferenceService {
         return archiveReferenceRepository.findByStorageType("SECONDARY");
     }
 
-    private boolean shouldMoveToSecondaryArchive(ArchiveReference archiveRef) {
-        RetentionPolicy policy = getApplicableRetentionPolicy(archiveRef);
-        if (policy == null || !policy.getIsActive()) {
-            return false;
-        }
-
-        LocalDateTime archiveDate = archiveRef.getArchiveDate();
-        long daysSinceArchival = ChronoUnit.DAYS.between(archiveDate, LocalDateTime.now());
-
-        boolean shouldMove = daysSinceArchival >= policy.getRetentionPeriodDays();
-
-        if (shouldMove) {
-            archiveRef.setRetentionPolicyId(policy.getId());
-            log.info("Document {} should be moved to secondary archive after {} days (policy: {} days)",
-                    archiveRef.getFileName(), daysSinceArchival, policy.getRetentionPeriodDays());
-        }
-
-        return shouldMove;
-    }
+//    private boolean shouldMoveToSecondaryArchive(ArchiveReference archiveRef) {
+//        RetentionPolicy policy = getApplicableRetentionPolicy(archiveRef);
+//        if (policy == null || !policy.getIsActive()) {
+//            return false;
+//        }
+//
+//        LocalDateTime archiveDate = archiveRef.getArchiveDate();
+//        long daysSinceArchival = ChronoUnit.DAYS.between(archiveDate, LocalDateTime.now());
+//
+//        boolean shouldMove = daysSinceArchival >= policy.getRetentionPeriodDays();
+//
+//        if (shouldMove) {
+//            archiveRef.setRetentionPolicyId(policy.getId());
+//            log.info("Document {} should be moved to secondary archive after {} days (policy: {} days)",
+//                    archiveRef.getFileName(), daysSinceArchival, policy.getRetentionPeriodDays());
+//        }
+//
+//        return shouldMove;
+//    }
 
     private RetentionPolicy getApplicableRetentionPolicy(ArchiveReference archiveRef) {
         Integer departmentId = archiveRef.getDepartment() != null ?

@@ -213,9 +213,9 @@ public class RetentionPolicyController {
         res.setDescription(policy.getDescription());
         res.setIsActive(policy.getIsActive());
         res.setPolicyType(policy.getPolicyType());
-        res.setRetentionPeriodValue(policy.getRetentionPeriodValue());
-        res.setRetentionPeriodUnit(policy.getRetentionPeriodUnit());
-        res.setRetentionPeriodDays(policy.getRetentionPeriodDays());
+        res.setRetentionDate(policy.getRetentionDate());
+        res.setRetentionTime(policy.getRetentionTime());
+
         res.setCreatedOn(policy.getCreatedOn());
         res.setUpdatedOn(policy.getUpdatedOn());
 

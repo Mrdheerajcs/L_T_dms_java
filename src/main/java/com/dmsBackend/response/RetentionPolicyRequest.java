@@ -1,17 +1,20 @@
 package com.dmsBackend.response;
 
-
-import com.dmsBackend.entity.RetentionPolicy.PolicyType;
-import com.dmsBackend.entity.RetentionPolicy.TimeUnit;
+import com.dmsBackend.entity.RetentionPolicy;
 import lombok.Data;
+import java.time.LocalDate;
+import java.time.LocalTime;
 
 @Data
 public class RetentionPolicyRequest {
     private String description;
-    private Integer retentionPeriodValue;
-    private TimeUnit retentionPeriodUnit;
+    private LocalDate retentionDate;
+    private LocalTime retentionTime;
     private Boolean isActive;
-    private PolicyType policyType;
+    private RetentionPolicy.PolicyType policyType;
     private Long departmentId;
     private Long branchId;
+    private Long categoryId;
+
+
 }

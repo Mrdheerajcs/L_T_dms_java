@@ -69,7 +69,7 @@ public interface RetentionPolicyService {
      * Runs the retention policy check to identify documents that should be archived
      * @return The number of documents archived
      */
-    public List<DocumentDetails> runRetentionPolicyCheck() ;
+//    public List<DocumentDetails> runRetentionPolicyCheck() ;
 
     List<RetentionPolicy> getAllRetentionPolicies();
 

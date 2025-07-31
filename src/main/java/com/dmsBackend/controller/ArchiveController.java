@@ -220,18 +220,18 @@ public class ArchiveController {
         }
     }
 
-    @PostMapping("/process-retention")
-    public ApiResponse<String> processRetentionPolicy() {
-        try {
-            archiveReferenceService.processRetentionPolicyForArchives();
-            return ResponseUtils.createSuccessResponse("Retention policy processing completed successfully",
-                    new TypeReference<String>() {});
-        } catch (Exception e) {
-            log.error("Error processing retention policy: ", e);
-            return ResponseUtils.createFailureResponse(null, new TypeReference<String>() {},
-                    "Failed to process retention policy: " + e.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR.value());
-        }
-    }
+//    @PostMapping("/process-retention")
+//    public ApiResponse<String> processRetentionPolicy() {
+//        try {
+//            archiveReferenceService.processRetentionPolicyForArchives();
+//            return ResponseUtils.createSuccessResponse("Retention policy processing completed successfully",
+//                    new TypeReference<String>() {});
+//        } catch (Exception e) {
+//            log.error("Error processing retention policy: ", e);
+//            return ResponseUtils.createFailureResponse(null, new TypeReference<String>() {},
+//                    "Failed to process retention policy: " + e.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR.value());
+//        }
+//    }
 
     @PostMapping("/store")
     public ResponseEntity<Map<String, Object>> storeArchive(
@@ -249,13 +249,9 @@ public class ArchiveController {
             log.info("Received archive storage request - branchId: {}, departmentId: {}, fromDate: {}, toDate: {}, fileTypes: {}, allDataRequest: {}",
                     branchId, departmentId, fromDate, toDate, fileTypes, allDataRequest);
 
-            // Convert LocalDate to Timestamp for ArchiveRequestDTO
-            Timestamp parsedFromDate = fromDate != null ?
-                    Timestamp.valueOf(fromDate.atStartOfDay()) : null;
-            Timestamp parsedToDate = toDate != null ?
-                    Timestamp.valueOf(toDate.atTime(23, 59, 59)) : null;
+            Timestamp parsedFromDate = fromDate != null ? Timestamp.valueOf(fromDate.atStartOfDay()) : null;
+            Timestamp parsedToDate = toDate != null ? Timestamp.valueOf(toDate.atTime(23, 59, 59)) : null;
 
-            // Create ArchiveRequestDTO - assuming constructor or setters exist
             ArchiveRequestDTO filterDTO = new ArchiveRequestDTO();
             filterDTO.setBranchId(branchId);
             filterDTO.setDepartmentId(departmentId);
@@ -263,14 +259,8 @@ public class ArchiveController {
             filterDTO.setToDate(parsedToDate);
             filterDTO.setFileTypes(fileTypes);
             filterDTO.setUserRole(userRole);
+            filterDTO.setAllDataRequest(allDataRequest);
 
-            // Set allDataRequest if the setter exists, otherwise handle appropriately
-            // You might need to add this field and setter to your ArchiveRequestDTO class
-            if (hasSetAllDataRequestMethod()) {
-                setAllDataRequestReflectively(filterDTO, allDataRequest);
-            }
-
-            // Store the archive and get the file path
             String archiveFilePath = archiveService.createAndStoreArchive(filterDTO);
 
             response.put("success", true);
@@ -279,16 +269,18 @@ public class ArchiveController {
             response.put("fileName", Paths.get(archiveFilePath).getFileName().toString());
 
             log.info("Archive successfully stored at: {}", archiveFilePath);
-
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
             log.error("Error storing archive: ", e);
+            String reason = e.getMessage() != null ? e.getMessage() : "Unexpected error occurred while creating archive.";
             response.put("success", false);
-            response.put("message", "Failed to create and store archive: " + e.getMessage());
+            response.put("message", reason);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
+
+
 
     @GetMapping("/download-stored/{fileName}")
     public void downloadStoredArchive(@PathVariable String fileName, HttpServletResponse response) throws IOException {

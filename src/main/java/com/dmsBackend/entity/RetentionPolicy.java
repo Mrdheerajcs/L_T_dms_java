@@ -5,6 +5,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.time.LocalTime;
 
 @Entity
 @Table(name = "retention_policies")
@@ -17,20 +19,14 @@ public class RetentionPolicy {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Removed name field - policyType is now the primary identifier
     @Column(length = 1000)
     private String description;
 
-    @Column(nullable = false)
-    private Integer retentionPeriodDays;
+    @Column(name = "retention_date")
+    private LocalDate retentionDate;
 
-    // New fields for enhanced retention period
-    @Column(name = "retention_period_value")
-    private Integer retentionPeriodValue;
-
-    @Column(name = "retention_period_unit")
-    @Enumerated(EnumType.STRING)
-    private TimeUnit retentionPeriodUnit;
+    @Column(name = "retention_time")
+    private LocalTime retentionTime;
 
     @Column(nullable = false)
     private Boolean isActive = true;
@@ -62,13 +58,6 @@ public class RetentionPolicy {
         DATA_RETENTION
     }
 
-    public enum TimeUnit {
-        MINUTES,
-        HOURS,
-        DAYS,
-        MONTHS
-    }
-
     @PrePersist
     protected void onCreate() {
         createdOn = LocalDateTime.now();
@@ -78,5 +67,12 @@ public class RetentionPolicy {
     @PreUpdate
     protected void onUpdate() {
         updatedOn = LocalDateTime.now();
+    }
+
+    public LocalDateTime getRetentionDateTime() {
+        if (retentionDate == null || retentionTime == null) {
+            return null;
+        }
+        return LocalDateTime.of(retentionDate, retentionTime);
     }
 }
