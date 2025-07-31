@@ -79,6 +79,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
     AND (:status IS NULL OR e.isActive = :status)
     AND e.createdOn BETWEEN :startDate AND :endDate
 """)
+
     List<Employee> findByFilters(
             @Param("departmentMasterBranchId") Integer departmentMasterBranchId,
             @Param("departmentMasterId") Integer departmentMasterId,

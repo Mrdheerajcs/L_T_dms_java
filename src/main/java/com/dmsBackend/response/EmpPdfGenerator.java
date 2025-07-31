@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.sql.Timestamp;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -114,14 +115,21 @@ public class EmpPdfGenerator {
     }
 
 
+
     private void addLogo(Document document) throws Exception {
-        String imagePath = "src/main/resources/static/logo.png";
-        Image logo = new Image(ImageDataFactory.create(imagePath));
-        logo.setWidth(100);
-        logo.setHeight(40);
-        logo.setHorizontalAlignment(HorizontalAlignment.RIGHT);
-        document.add(logo);
+        InputStream logoStream = getClass().getClassLoader().getResourceAsStream("static/logo.png");
+        if (logoStream != null) {
+            byte[] logoBytes = logoStream.readAllBytes();
+            Image logo = new Image(ImageDataFactory.create(logoBytes));
+            logo.setWidth(100);
+            logo.setHeight(40);
+            logo.setHorizontalAlignment(HorizontalAlignment.RIGHT);
+            document.add(logo);
+        }
+
     }
+
+
     private static void addPrintDate(Document document, String printDateTime) throws Exception {
         PdfFont font = PdfFontFactory.createFont(StandardFonts.TIMES_BOLD);
         Paragraph date = new Paragraph("Printed on: " + printDateTime)
