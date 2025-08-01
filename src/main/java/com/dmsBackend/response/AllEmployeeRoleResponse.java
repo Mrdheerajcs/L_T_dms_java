@@ -25,6 +25,8 @@ public class AllEmployeeRoleResponse {
         private Integer empId;
         private Integer roleId;
         private String roleName; // Added role name
+
+        private Integer roleCode;
         private boolean isActive;
         private Integer updatedById;
         private String updatedByName; // Added updatedByName
@@ -40,6 +42,7 @@ public class AllEmployeeRoleResponse {
             this.roleId = employeeRole.getRoleId() != null ? employeeRole.getRoleId().getId() : null;
             // Added role name extraction
             this.roleName = employeeRole.getRoleId() != null ? employeeRole.getRoleId().getRole() : null;
+            this.roleCode = employeeRole.getRoleId().getRoleCode();
             this.isActive = employeeRole.isActive();
             this.updatedById = employeeRole.getUpdatedBy() != null ? employeeRole.getUpdatedBy().getId() : null;
             this.updatedByName = employeeRole.getUpdatedBy() != null ? employeeRole.getUpdatedBy().getName() : null; // Set updatedByName

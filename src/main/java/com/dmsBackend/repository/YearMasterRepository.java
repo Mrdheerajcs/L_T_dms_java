@@ -10,6 +10,8 @@ import java.util.Optional;
 public interface YearMasterRepository extends JpaRepository<YearMaster,Integer> {
 
     List<YearMaster> findByIsActive(int isActive);
+    boolean existsByName(String name);
+
 
     Optional<YearMaster> findByName(String yearName);
 }

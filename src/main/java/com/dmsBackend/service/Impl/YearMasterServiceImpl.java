@@ -1,5 +1,6 @@
 package com.dmsBackend.service.Impl;
 
+
 import com.dmsBackend.entity.YearMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.Helper;
@@ -18,9 +19,24 @@ public class YearMasterServiceImpl implements YearMasterService {
 
     @Override
     public YearMaster saveYearMaster(YearMaster yearMaster) {
+        if (!yearMaster.getName().startsWith("20")) {
+            throw new IllegalArgumentException("Year must start with '20'");
+        }
+        int lastTwoDigits = Integer.parseInt(yearMaster.getName().substring(yearMaster.getName().length() - 2));
+        if (lastTwoDigits <= 50) {
+
+        } else {
+            throw new IllegalArgumentException("Year must end with a number less than or equal to 50");
+        }
+
+        if (yearMasterRepository.existsByName(yearMaster.getName())) {
+            throw new IllegalArgumentException("Year name already exists");
+        }
+
         yearMaster.setIsActive(1);
         yearMaster.setCreatedOn(Helper.getCurrentTimeStamp());
         yearMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
+
         return yearMasterRepository.save(yearMaster);
     }
 
@@ -29,13 +45,23 @@ public class YearMasterServiceImpl implements YearMasterService {
         Optional<YearMaster> yearMasterOptional = yearMasterRepository.findById(id);
 
         if (yearMasterOptional.isPresent()) {
-            YearMaster yearMaster1 = yearMasterOptional.get();
-            yearMaster1.setName(yearMaster.getName());
-            yearMaster1.setUpdatedOn(Helper.getCurrentTimeStamp());
+            YearMaster existing = yearMasterOptional.get();
 
-            return yearMasterRepository.save(yearMaster1);
+            if (!yearMaster.getName().startsWith("20")) {
+                throw new IllegalArgumentException("Year name must start with '20'");
+            }
+
+            if (!existing.getName().equals(yearMaster.getName())
+                    && yearMasterRepository.existsByName(yearMaster.getName())) {
+                throw new IllegalArgumentException("Year name already exists");
+            }
+
+            existing.setName(yearMaster.getName());
+            existing.setUpdatedOn(Helper.getCurrentTimeStamp());
+
+            return yearMasterRepository.save(existing);
         } else {
-            throw new ResourceNotFoundException("CategoryMaster not found for ", "Id", id);
+            throw new ResourceNotFoundException("YearMaster not found for", "Id", id);
         }
     }
 

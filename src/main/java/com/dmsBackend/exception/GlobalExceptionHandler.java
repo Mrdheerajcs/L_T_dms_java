@@ -10,6 +10,9 @@ import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @ControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -17,63 +20,51 @@ public class GlobalExceptionHandler {
 
     // Handle DataIntegrityViolationException specifically for duplicate entries
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<String> handleDataIntegrityViolationException(DataIntegrityViolationException ex) {
+    public ResponseEntity<Map<String, String>> handleDataIntegrityViolationException(DataIntegrityViolationException ex) {
         logger.error("Data Integrity Violation", ex);
 
-        // Extract message from the most specific cause
         String message = ex.getMostSpecificCause().getMessage();
         logger.error("Root cause message: {}", message);
 
-        // Handle specific unique constraint violations (for email, in this case)
+        Map<String, String> response = new HashMap<>();
         if (message.contains("UK_fopic1oh5oln2khj8eat6ino0") ||
                 (message.contains("Duplicate entry") && message.contains("email"))) {
-            return ResponseEntity
-                    .status(HttpStatus.CONFLICT)  // 409 Conflict for duplicate email
-                    .body("This email address is already registered. Please use a different email.");
+            response.put("message", "This email address is already registered. Please use a different email.");
+        } else {
+            response.put("message", "Duplicate entry detected. Please check your input.");
         }
 
-        // If the violation is generic
-        return ResponseEntity
-                .status(HttpStatus.CONFLICT)
-                .body("Duplicate entry detected. Please check your input.");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
 
-    // Handle all other exceptions
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleAllExceptions(Exception ex) {
-        logger.error("Unexpected error", ex);
-
-        // If the exception is caused by a rollback, try to get the root cause
-        if (ex instanceof UnexpectedRollbackException) {
-            Throwable rootCause = ex;
-            while (rootCause.getCause() != null) {
-                rootCause = rootCause.getCause();
-            }
-
-            // If the root cause is a data integrity violation related to email, handle it
-            if (rootCause instanceof DataIntegrityViolationException) {
-                String message = rootCause.getMessage();
-                if (message.contains("UK_fopic1oh5oln2khj8eat6ino0") ||
-                        (message.contains("Duplicate entry") && message.contains("email"))) {
-                    return ResponseEntity
-                            .status(HttpStatus.CONFLICT)
-                            .body("This email address is already registered. Please use a different email.");
-                }
-            }
-        }
-
-        // Generic fallback message for unexpected errors
-        return ResponseEntity
-                .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body("An unexpected error occurred. Please try again later.");
-    }
-
-    // Handle Access Denied exceptions (if needed)
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<String> handleAccessDeniedException(AccessDeniedException ex) {
+    public ResponseEntity<Map<String, String>> handleAccessDeniedException(AccessDeniedException ex) {
         logger.error("Access Denied", ex);
-        return ResponseEntity
-                .status(HttpStatus.FORBIDDEN)
-                .body("You do not have permission to access this resource.");
+        Map<String, String> response = new HashMap<>();
+        response.put("message", "You do not have permission to access this resource.");
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> handleIllegalArgumentException(IllegalArgumentException ex) {
+        Map<String, String> response = new HashMap<>();
+        response.put("message", ex.getMessage());
+        return ResponseEntity.badRequest().body(response);
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleResourceNotFound(ResourceNotFoundException ex) {
+        Map<String, String> response = new HashMap<>();
+        response.put("message", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+    }
+
+    // Final fallback for any unhandled exceptions
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, String>> handleException(Exception ex) {
+        logger.error("Unexpected error", ex);
+        Map<String, String> response = new HashMap<>();
+        response.put("message", "Something went wrong: " + ex.getMessage());
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
     }
 }
