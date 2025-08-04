@@ -255,6 +255,13 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
         MessageResponse msg = new MessageResponse();
 
+        // ✅ Check for duplicate fileNo (excluding current document)
+        Optional<DocumentHeader> duplicate = documentHeaderRepository.findByFileNo(documentHeader.getFileNo());
+        if (duplicate.isPresent() && !duplicate.get().getId().equals(documentHeader.getId())) {
+            msg.setMsg("Document with fileNo " + documentHeader.getFileNo() + " already exists");
+            return ResponseUtils.createFailureResponse(msg, new TypeReference<>() {}, "Duplicate fileNo: " + documentHeader.getFileNo(), HttpStatus.CONFLICT.value());
+        }
+
         DocumentHeader existingDocument = documentHeaderRepository.findById(documentHeader.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentHeader.getId()));
 
@@ -278,7 +285,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         existingDocument.setTitle(documentHeader.getTitle());
         existingDocument.setSubject(documentHeader.getSubject());
 
-        // Update file details with the new paths if the category or year has changed
         List<DocumentDetails> updatedFiles = documentDetailsService.updateFileDetails(
                 existingDocument.getCategoryMaster(),
                 existingDocument.getYearMaster(),
@@ -299,6 +305,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             return ResponseUtils.createFailureResponse(msg, new TypeReference<>() {}, ex.getMessage(), HttpStatus.CONFLICT.value());
         }
     }
+
 
 
     //Update Document Active Status (Soft Delete)
