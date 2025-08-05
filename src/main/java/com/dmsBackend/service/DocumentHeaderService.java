@@ -23,6 +23,10 @@ public interface DocumentHeaderService {
 
     DocumentHeader findDocumentHeaderById(Integer id);
 
+    List<DocumentHeader> findDocumentHeaderByBranchId(Integer id);
+
+    List<DocumentHeader> findDocumentHeaderByDepartmentId(Integer id);
+
     List<DocumentHeader> findAllDocumentHeaders();
 
     void deleteByIdDocumentHeader(Integer id);

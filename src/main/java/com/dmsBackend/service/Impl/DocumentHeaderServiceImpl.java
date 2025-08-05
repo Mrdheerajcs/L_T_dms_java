@@ -367,6 +367,15 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 .orElseThrow(() -> new ResourceNotFoundException("DocumentHeader", "id", id));
     }
 
+    @Override
+    public List<DocumentHeader> findDocumentHeaderByBranchId(Integer id) {
+        return documentHeaderRepository.findByBranch(id);
+    }
+
+    @Override
+    public List<DocumentHeader> findDocumentHeaderByDepartmentId(Integer id) {
+        return documentHeaderRepository.findByDepartment(id);
+    }
 
     //Find All Document
     @Override

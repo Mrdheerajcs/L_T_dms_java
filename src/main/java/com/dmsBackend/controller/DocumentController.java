@@ -147,6 +147,31 @@ public class DocumentController {
         }
     }
 
+    @GetMapping("findByBranchId/{id}")
+    public ResponseEntity<?> getDocumentHeaderByBranchId(@PathVariable Integer id) {
+        List<DocumentHeader> documentHeaders = documentHeaderService.findDocumentHeaderByBranchId(id);
+
+        if (documentHeaders == null || documentHeaders.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("No documents found for branch ID: " + id);
+        }
+
+        return ResponseEntity.ok(documentHeaders);
+    }
+
+    @GetMapping("findByDepartmrntId/{id}")
+    public ResponseEntity<?> getDocumentHeaderByDepartmentId(@PathVariable Integer id) {
+        List<DocumentHeader> documentHeaders = documentHeaderService.findDocumentHeaderByDepartmentId(id);
+
+        if (documentHeaders == null || documentHeaders.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("No documents found for Department ID: " + id);
+        }
+
+        return ResponseEntity.ok(documentHeaders);
+    }
+
+
 
     // Find all documents
     @GetMapping("/getAll")
