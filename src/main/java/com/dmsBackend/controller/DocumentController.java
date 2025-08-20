@@ -63,7 +63,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 //@CrossOrigin(origins = "https://happytyagi.github.io/DmsFrontend/")
-@CrossOrigin(origins = "http://localhost:3000")
+//@CrossOrigin(origins = "http://localhost:3000")
 @RestController
 @RequestMapping("/api/documents")
 public class DocumentController {
