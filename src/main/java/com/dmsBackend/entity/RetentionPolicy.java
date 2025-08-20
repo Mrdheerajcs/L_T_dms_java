@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
+
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -21,6 +23,12 @@ public class RetentionPolicy {
 
     @Column(length = 1000)
     private String description;
+
+    @Column(name = "archive_from_dt")
+    private Timestamp fromdate;
+
+    @Column(name = "archive_to_dt")
+    private Timestamp todate;
 
     @Column(name = "retention_date")
     private LocalDate retentionDate;

@@ -3,6 +3,7 @@ package com.dmsBackend.service.Impl;
 import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.*;
+import com.dmsBackend.response.NewRetentionPolicyRequest;
 import com.dmsBackend.response.RetentionPolicyRequest;
 import com.dmsBackend.service.RetentionPolicyService;
 import jakarta.annotation.PostConstruct;
@@ -24,7 +25,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -720,6 +720,13 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
     }
 
     @Override
+    @Transactional
+    public RetentionPolicy NewCreatePolicy(NewRetentionPolicyRequest newRequest) {
+        RetentionPolicy policy = mapToNewEntity(new RetentionPolicy(), newRequest);
+        return retentionPolicyRepository.save(policy);
+    }
+
+    @Override
     public RetentionPolicy updatePolicy(Long id, RetentionPolicyRequest request) {
         RetentionPolicy existing = retentionPolicyRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Policy not found"));
@@ -815,6 +822,40 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         policy.setCategory(null);
         return policy;
     }
+
+
+    private RetentionPolicy mapToNewEntity(RetentionPolicy policy, NewRetentionPolicyRequest req) {
+
+
+        policy.setDescription(req.getDescription());
+        policy.setFromdate(req.getFromdate());
+        policy.setTodate(req.getTodate());
+        policy.setRetentionDate(req.getRetentionDate());
+        policy.setRetentionTime(req.getRetentionTime());
+        policy.setIsActive(req.getIsActive());
+        policy.setPolicyType(req.getPolicyType());
+
+
+        if (req.getBranchId() != null) {
+            BranchMaster branchObj = branchMasterRepository.findById(Math.toIntExact(req.getBranchId()))
+                    .orElse(null);
+            policy.setBranch(branchObj);
+        } else {
+            policy.setBranch(null);
+        }
+
+        if (req.getDepartmentId() != null) {
+            DepartmentMaster department = departmentMasterRepository.findById(Math.toIntExact(req.getDepartmentId()))
+                    .orElse(null);
+            policy.setDepartment(department);
+        } else {
+            policy.setDepartment(null);
+        }
+
+        policy.setCategory(null);
+        return policy;
+    }
+
 
     /**
      * Generates archive reference name in format: Branch_Department_Date_Date_Time

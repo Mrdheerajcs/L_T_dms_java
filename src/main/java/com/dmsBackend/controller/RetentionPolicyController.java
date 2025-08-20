@@ -5,6 +5,7 @@ import com.dmsBackend.repository.ArchiveReferenceRepository;
 import com.dmsBackend.repository.BranchMasterRepository;
 import com.dmsBackend.repository.DepartmentMasterRepository;
 import com.dmsBackend.response.ApiResponse;
+import com.dmsBackend.response.NewRetentionPolicyRequest;
 import com.dmsBackend.response.RetentionPolicyDTO;
 import com.dmsBackend.response.RetentionPolicyRequest;
 import com.dmsBackend.service.RetentionPolicyService;
@@ -48,6 +49,13 @@ public class RetentionPolicyController {
     @PostMapping
     public ResponseEntity<?> createPolicy(@RequestBody RetentionPolicyRequest request) {
         RetentionPolicy saved = retentionPolicyService.createPolicy(request);
+        RetentionPolicyDTO response = toResponse(saved);
+        return ResponseEntity.ok(ResponseUtils.createSuccessResponse(response, new TypeReference<>() {}));
+    }
+
+    @PostMapping("/createNew")
+    public ResponseEntity<?> createNewPolicy(@RequestBody NewRetentionPolicyRequest newRequest) {
+        RetentionPolicy saved = retentionPolicyService.NewCreatePolicy(newRequest);
         RetentionPolicyDTO response = toResponse(saved);
         return ResponseEntity.ok(ResponseUtils.createSuccessResponse(response, new TypeReference<>() {}));
     }
@@ -215,7 +223,8 @@ public class RetentionPolicyController {
         res.setPolicyType(policy.getPolicyType());
         res.setRetentionDate(policy.getRetentionDate());
         res.setRetentionTime(policy.getRetentionTime());
-
+        res.setFromdate(policy.getFromdate());
+        res.setTodate(policy.getTodate());
         res.setCreatedOn(policy.getCreatedOn());
         res.setUpdatedOn(policy.getUpdatedOn());
 

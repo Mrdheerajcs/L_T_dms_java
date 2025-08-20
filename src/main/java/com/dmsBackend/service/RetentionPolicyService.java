@@ -2,7 +2,9 @@ package com.dmsBackend.service;
 
 import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.RetentionPolicy;
+import com.dmsBackend.response.NewRetentionPolicyRequest;
 import com.dmsBackend.response.RetentionPolicyRequest;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -76,6 +78,10 @@ public interface RetentionPolicyService {
     RetentionPolicy updateStatus(Long id, Boolean isActive);
 
     RetentionPolicy createPolicy(RetentionPolicyRequest request);
+
+    @Transactional
+    RetentionPolicy NewCreatePolicy(NewRetentionPolicyRequest newRequest);
+
     RetentionPolicy updatePolicy(Long id, RetentionPolicyRequest request);
     public List<RetentionPolicy> findAll();
     public void automaticRetentionCheck();

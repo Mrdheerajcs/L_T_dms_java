@@ -3,6 +3,8 @@ package com.dmsBackend.response;
 import com.dmsBackend.entity.RetentionPolicy;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.LocalDateTime;
@@ -12,6 +14,8 @@ import java.time.LocalDateTime;
 public class RetentionPolicyDTO {
     private Long id;
     private String description;
+    private Timestamp fromdate;
+    private Timestamp todate;
     private LocalDate retentionDate;
     private LocalTime retentionTime;
     private Boolean isActive;
