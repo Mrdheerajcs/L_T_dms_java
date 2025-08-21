@@ -73,10 +73,10 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
     private final AtomicBoolean isProcessing = new AtomicBoolean(false);
 
     // This runs every day at 12:00 AM (midnight)
-    @Scheduled(cron = "0 0 0 * * *")
+//    @Scheduled(cron = "0 0 0 * * *")
     // This code runs every 60 seconds
     // @Scheduled(fixedRate = 60000)
-//     @Scheduled(fixedRate = 20000) // Runs every 20 seconds
+     @Scheduled(fixedRate = 20000) // Runs every 20 seconds
     @Transactional
     public void automaticRetentionCheck() {
         if (isProcessing.get()) {
