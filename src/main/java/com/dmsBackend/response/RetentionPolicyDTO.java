@@ -14,8 +14,8 @@ import java.time.LocalDateTime;
 public class RetentionPolicyDTO {
     private Long id;
     private String description;
-    private Timestamp fromdate;
-    private Timestamp todate;
+    private LocalDateTime fromdate;
+    private LocalDateTime todate;
     private LocalDate retentionDate;
     private LocalTime retentionTime;
     private Boolean isActive;

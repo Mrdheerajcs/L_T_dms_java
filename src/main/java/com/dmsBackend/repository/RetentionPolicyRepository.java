@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,4 +34,33 @@ public interface RetentionPolicyRepository extends JpaRepository<RetentionPolicy
 
 
     List<RetentionPolicy> findByBranchIdAndIsActiveTrue(Integer branchId);
+
+//    @Query("SELECT r FROM RetentionPolicy r " +
+//            "WHERE (:excludeId IS NULL OR r.id <> :excludeId) " +
+//            "AND r.fromdate <= :toDate " +
+//            "AND r.todate >= :fromDate")
+//    List<RetentionPolicy> findOverlappingPolicies(
+//            @Param("fromDate") LocalDateTime fromDate,
+//            @Param("toDate") LocalDateTime toDate,
+//            @Param("excludeId") Long excludeId
+//    );
+
+    @Query("""
+        SELECT r FROM RetentionPolicy r
+        WHERE (:excludeId IS NULL OR r.id <> :excludeId)
+          AND r.policyType = :policyType
+          AND r.fromdate <= :toDate
+          AND r.todate   >= :fromDate
+          AND ( :reqBranchId IS NULL OR r.branch IS NULL OR r.branch.id = :reqBranchId )
+          AND ( :reqDeptId  IS NULL OR r.department IS NULL OR r.department.id = :reqDeptId )
+    """)
+    List<RetentionPolicy> findOverlappingPolicies(
+            @Param("policyType") RetentionPolicy.PolicyType policyType,
+            @Param("fromDate") LocalDateTime fromDate,
+            @Param("toDate") LocalDateTime toDate,
+            @Param("reqBranchId") Long reqBranchId,
+            @Param("reqDeptId") Long reqDeptId,
+            @Param("excludeId") Long excludeId
+    );
+
 }

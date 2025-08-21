@@ -722,6 +722,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
     @Override
     @Transactional
     public RetentionPolicy NewCreatePolicy(NewRetentionPolicyRequest newRequest) {
+        validatePolicyPeriod(newRequest, null);
         RetentionPolicy policy = mapToNewEntity(new RetentionPolicy(), newRequest);
         return retentionPolicyRepository.save(policy);
     }
@@ -731,6 +732,37 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         RetentionPolicy existing = retentionPolicyRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Policy not found"));
         return retentionPolicyRepository.save(mapToEntity(existing, request));
+    }
+
+
+    @Override
+    @Transactional
+    public RetentionPolicy updateNewPolicy(Long id, NewRetentionPolicyRequest req) {
+        validatePolicyPeriod(req, id);
+        RetentionPolicy existing = retentionPolicyRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Policy not found with id: " + id));
+
+        // normalize and set fields
+        existing.setDescription(req.getDescription());
+        if (req.getFromdate() != null) {
+            existing.setFromdate(req.getFromdate().withHour(0).withMinute(0).withSecond(0).withNano(0));
+        }
+        if (req.getTodate() != null) {
+            existing.setTodate(req.getTodate().withHour(23).withMinute(59).withSecond(59).withNano(0));
+        }
+        existing.setRetentionDate(req.getRetentionDate());
+        existing.setRetentionTime(req.getRetentionTime());
+        existing.setIsActive(req.getIsActive());
+        existing.setPolicyType(req.getPolicyType());
+
+        // set branch/department (null = global)
+        existing.setBranch(req.getBranchId() == null ? null :
+                branchMasterRepository.findById(Math.toIntExact(req.getBranchId())).orElse(null));
+        existing.setDepartment(req.getDepartmentId() == null ? null :
+                departmentMasterRepository.findById(Math.toIntExact(req.getDepartmentId())).orElse(null));
+
+        existing.setUpdatedOn(LocalDateTime.now());
+        return retentionPolicyRepository.save(existing);
     }
 
     @Override
@@ -825,16 +857,24 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
 
 
     private RetentionPolicy mapToNewEntity(RetentionPolicy policy, NewRetentionPolicyRequest req) {
-
-
         policy.setDescription(req.getDescription());
-        policy.setFromdate(req.getFromdate());
-        policy.setTodate(req.getTodate());
+
+        if (req.getFromdate() != null) {
+            LocalDateTime from = req.getFromdate()
+                    .withHour(0).withMinute(0).withSecond(0).withNano(0);
+            policy.setFromdate(from);
+        }
+
+        if (req.getTodate() != null) {
+            LocalDateTime to = req.getTodate()
+                    .withHour(23).withMinute(59).withSecond(59).withNano(0);
+            policy.setTodate(to);
+        }
+
         policy.setRetentionDate(req.getRetentionDate());
         policy.setRetentionTime(req.getRetentionTime());
         policy.setIsActive(req.getIsActive());
         policy.setPolicyType(req.getPolicyType());
-
 
         if (req.getBranchId() != null) {
             BranchMaster branchObj = branchMasterRepository.findById(Math.toIntExact(req.getBranchId()))
@@ -854,6 +894,45 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
 
         policy.setCategory(null);
         return policy;
+    }
+
+
+    private static final DateTimeFormatter PERIOD_FMT =
+            DateTimeFormatter.ofPattern("dd MMMM yyyy 'at' HH:mm");
+
+    private void validatePolicyPeriod(NewRetentionPolicyRequest req, Long excludeId) {
+        // Normalize to day start/end
+        LocalDateTime from = req.getFromdate()
+                .withHour(0).withMinute(0).withSecond(0).withNano(0);
+        LocalDateTime to = req.getTodate()
+                .withHour(23).withMinute(59).withSecond(59).withNano(0);
+
+        List<RetentionPolicy> conflicts = retentionPolicyRepository.findOverlappingPolicies(
+                req.getPolicyType(),
+                from, to,
+                req.getBranchId(),
+                req.getDepartmentId(),
+                excludeId
+        );
+
+        if (!conflicts.isEmpty()) {
+            RetentionPolicy existing = conflicts.get(0); // show first conflict
+            String newPeriod = from.format(PERIOD_FMT) + " TO " + to.format(PERIOD_FMT);
+            String existingPeriod = existing.getFromdate().format(PERIOD_FMT)
+                    + " TO " + existing.getTodate().format(PERIOD_FMT);
+
+            String statusMsg = Boolean.TRUE.equals(existing.getIsActive())
+                    ? "when already archive is on waiting stage"
+                    : "when already archived completed";
+
+            // Example final message:
+            // Something went wrong: In "24 August 2025 at 00:00 TO 10 October 2025 at 23:59"
+            // overlaps with existing "01 September 2025 at 00:00 TO 31 October 2025 at 23:59" period when already archive is on waiting stage
+            throw new IllegalArgumentException(
+                    "Something went wrong: In \"" + newPeriod + "\" overlaps with existing \"" +
+                            existingPeriod + "\" period " + statusMsg
+            );
+        }
     }
 
 

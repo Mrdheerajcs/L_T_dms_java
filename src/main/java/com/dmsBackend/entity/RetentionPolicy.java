@@ -25,10 +25,10 @@ public class RetentionPolicy {
     private String description;
 
     @Column(name = "archive_from_dt")
-    private Timestamp fromdate;
+    private LocalDateTime fromdate;
 
     @Column(name = "archive_to_dt")
-    private Timestamp todate;
+    private LocalDateTime todate;
 
     @Column(name = "retention_date")
     private LocalDate retentionDate;

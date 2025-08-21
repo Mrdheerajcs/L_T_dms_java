@@ -60,6 +60,14 @@ public class RetentionPolicyController {
         return ResponseEntity.ok(ResponseUtils.createSuccessResponse(response, new TypeReference<>() {}));
     }
 
+    @PutMapping("/updateNewPolicy/{id}")
+    public ResponseEntity<RetentionPolicy> updatePolicy(
+            @PathVariable Long id,
+            @RequestBody NewRetentionPolicyRequest req) {
+        RetentionPolicy updatedPolicy = retentionPolicyService.updateNewPolicy(id, req);
+        return ResponseEntity.ok(updatedPolicy);
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<?> updatePolicy(@PathVariable Long id, @RequestBody RetentionPolicyRequest request) {
         RetentionPolicy updated = retentionPolicyService.updatePolicy(id, request);

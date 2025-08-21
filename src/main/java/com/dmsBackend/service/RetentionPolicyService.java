@@ -25,6 +25,9 @@ public interface RetentionPolicyService {
      */
 //    RetentionPolicy updateRetentionPolicy(Long id, RetentionPolicy retentionPolicy);
 
+    @Transactional
+    RetentionPolicy updateNewPolicy(Long id, NewRetentionPolicyRequest req);
+
     /**
      * Gets a retention policy by ID
      * @param id The ID of the retention policy
