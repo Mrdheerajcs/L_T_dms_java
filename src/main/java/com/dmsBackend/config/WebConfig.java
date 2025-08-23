@@ -12,10 +12,10 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
-                .allowedOrigins("http://localhost:3000") // ✅ Only specific origins allowed
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .allowedOriginPatterns("*") // ✅ All origins
+                .allowedMethods("*")        // ✅ All methods
                 .allowedHeaders("*")
                 .exposedHeaders("Content-Disposition")
-                .allowCredentials(true);
+                .allowCredentials(false);   // ❌ No credentials allowed
     }
 }

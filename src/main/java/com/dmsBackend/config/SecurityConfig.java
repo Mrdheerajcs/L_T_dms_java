@@ -29,7 +29,6 @@ public class SecurityConfig {
     }
 
     private static final String[] AUTH_WHITELIST = {
-            // Swagger paths
             "/swagger-resources/**",
             "/swagger-ui.html",
             "/v3/api-docs/**",
@@ -41,19 +40,20 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                .csrf(csrf -> csrf.disable()) // Disable CSRF for stateless JWT usage
-                .cors(cors -> cors.configurationSource(corsConfigurationSource())) // Enable CORS with a configuration source
+                .csrf(csrf -> csrf.disable())
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(AUTH_WHITELIST).permitAll() // Public Swagger paths
-                        .requestMatchers("/", "/auth/login", "/auth/verifyOtp", "/register/newRegister", "/register/save","/auth/forgot-password", "/auth/reset-password", "/auth/verify-forgot-password-otp").permitAll() // Public endpoints including registration
-                        .requestMatchers("/api/change-password", "/api/send-otp").permitAll() // Password and OTP endpoints
-                        .requestMatchers("/api/upload/**").permitAll() // File upload
-                        .requestMatchers("/error").permitAll() // Error endpoint
-                        .anyRequest().authenticated() // Secure all other endpoints
+                        .requestMatchers(AUTH_WHITELIST).permitAll()
+                        .requestMatchers("/", "/auth/login", "/auth/verifyOtp", "/register/newRegister", "/register/save",
+                                "/auth/forgot-password", "/auth/reset-password", "/auth/verify-forgot-password-otp").permitAll()
+                        .requestMatchers("/api/change-password", "/api/send-otp").permitAll()
+                        .requestMatchers("/api/upload/**").permitAll()
+                        .requestMatchers("/error").permitAll()
+                        .anyRequest().authenticated()
                 )
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)) // Stateless sessions
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class) // Add JWT filter
-                .userDetailsService(userDetailsService); // Use custom UserDetailsService
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                .userDetailsService(userDetailsService);
 
         return http.build();
     }
@@ -70,8 +70,8 @@ public class SecurityConfig {
 
     private UrlBasedCorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowCredentials(true);
-        configuration.addAllowedOriginPattern("*"); // Restrict to specific origins for production
+        configuration.setAllowCredentials(false); // ❌ No credentials
+        configuration.addAllowedOriginPattern("*"); // ✅ All origins
         configuration.addAllowedHeader("*");
         configuration.addAllowedMethod("*");
 

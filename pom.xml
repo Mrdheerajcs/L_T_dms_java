@@ -39,11 +39,11 @@
 			<version>3.13.12</version>
 		</dependency>
 
-		<dependency>
-			<groupId>mysql</groupId>
-			<artifactId>mysql-connector-java</artifactId>
-			<version>8.0.33</version>
-		</dependency>
+<!--		<dependency>-->
+<!--			<groupId>mysql</groupId>-->
+<!--			<artifactId>mysql-connector-java</artifactId>-->
+<!--			<version>8.0.33</version>-->
+<!--		</dependency>-->
 		<dependency>
 			<groupId>io.springfox</groupId>
 			<artifactId>springfox-swagger2</artifactId>
@@ -51,12 +51,33 @@
 		</dependency>
 
 
-<!--				<dependency>-->
-<!--					<groupId>org.postgresql</groupId>-->
-<!--					<artifactId>postgresql</artifactId>-->
-<!--					<version>42.6.0</version> &lt;!&ndash; Adjust to the latest version &ndash;&gt;-->
-<!--				</dependency>-->
+				<dependency>
+					<groupId>org.postgresql</groupId>
+					<artifactId>postgresql</artifactId>
+					<version>42.6.0</version> <!-- Adjust to the latest version -->
+				</dependency>
 
+		<!-- For TWAIN (Windows scanners) -->
+<!--		<dependency>-->
+<!--			<groupId>com.github.jai-imageio</groupId>-->
+<!--			<artifactId>jai-imageio-core</artifactId>-->
+<!--			<version>1.4.0</version>-->
+<!--		</dependency>-->
+
+		<!-- For USB communication -->
+<!--		<dependency>-->
+<!--			<groupId>org.usb4java</groupId>-->
+<!--			<artifactId>usb4java</artifactId>-->
+<!--			<version>1.3.0</version>-->
+<!--		</dependency>-->
+
+		<dependency>
+			<groupId>net.sf.jacob-project</groupId>
+			<artifactId>jacob</artifactId>
+			<version>1.21</version>
+			<scope>system</scope>
+			<systemPath>${project.basedir}/lib/jacob-1.21.jar</systemPath>
+		</dependency>
 
 		<dependency>
 			<groupId>org.projectlombok</groupId>
@@ -173,18 +194,54 @@
 
 	<build>
 		<resources>
+			<!-- Include DLLs in the classpath -->
+			<resource>
+				<directory>lib</directory>
+				<targetPath>WEB-INF/classes</targetPath>
+				<includes>
+					<include>*.dll</include>
+				</includes>
+			</resource>
+
+			<!-- Standard resources -->
 			<resource>
 				<directory>src/main/resources</directory>
 				<includes>
-					<include>**/*.png</include>
 					<include>**/*.properties</include>
+					<include>**/*.png</include>
 				</includes>
 			</resource>
 		</resources>
+
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<excludes>
+						<exclude>
+							<groupId>net.sf.jacob-project</groupId>
+							<artifactId>jacob</artifactId>
+						</exclude>
+					</excludes>
+				</configuration>
+			</plugin>
+
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-war-plugin</artifactId>
+				<version>3.3.2</version>
+				<configuration>
+					<webResources>
+						<resource>
+							<directory>lib</directory>
+							<targetPath>WEB-INF/lib</targetPath>
+							<includes>
+								<include>jacob-1.21.jar</include>
+							</includes>
+						</resource>
+					</webResources>
+				</configuration>
 			</plugin>
 		</plugins>
 	</build>
