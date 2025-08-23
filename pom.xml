@@ -39,11 +39,11 @@
 			<version>3.13.12</version>
 		</dependency>
 
-<!--		<dependency>-->
-<!--			<groupId>mysql</groupId>-->
-<!--			<artifactId>mysql-connector-java</artifactId>-->
-<!--			<version>8.0.33</version>-->
-<!--		</dependency>-->
+		<dependency>
+			<groupId>mysql</groupId>
+			<artifactId>mysql-connector-java</artifactId>
+			<version>8.0.33</version>
+		</dependency>
 		<dependency>
 			<groupId>io.springfox</groupId>
 			<artifactId>springfox-swagger2</artifactId>
@@ -51,11 +51,11 @@
 		</dependency>
 
 
-				<dependency>
-					<groupId>org.postgresql</groupId>
-					<artifactId>postgresql</artifactId>
-					<version>42.6.0</version> <!-- Adjust to the latest version -->
-				</dependency>
+<!--				<dependency>-->
+<!--					<groupId>org.postgresql</groupId>-->
+<!--					<artifactId>postgresql</artifactId>-->
+<!--					<version>42.6.0</version> &lt;!&ndash; Adjust to the latest version &ndash;&gt;-->
+<!--				</dependency>-->
 
 		<!-- For TWAIN (Windows scanners) -->
 <!--		<dependency>-->
