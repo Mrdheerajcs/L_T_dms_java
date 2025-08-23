@@ -1,5 +1,6 @@
 package com.dmsBackend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -15,6 +16,7 @@ import java.time.LocalTime;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class RetentionPolicy {
 
     @Id
@@ -35,6 +37,9 @@ public class RetentionPolicy {
 
     @Column(name = "retention_time")
     private LocalTime retentionTime;
+
+    @Column(nullable = false)
+    private String archiveName;
 
     @Column(nullable = false)
     private Boolean isActive = true;

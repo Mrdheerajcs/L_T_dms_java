@@ -1,5 +1,6 @@
 package com.dmsBackend.entity;
 
+import com.dmsBackend.ArchiveCodes.ArchiveJob;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
@@ -55,11 +56,20 @@ public class DocumentHeader {
     @Column(name = "updated_on")
     private Timestamp updatedOn;
 
+    @Column(name = "archive", nullable = false)
+    private boolean archive = false;
+
     @Column(name = "approval_status_on" , nullable = true)  //New Add for Admin
     private Timestamp approvalStatusOn;
 
     @Column(name = "is_active", nullable = false)
     private boolean active;
+
+
+
+    @ManyToOne
+    @JoinColumn(name = "archive_job_id") // foreign key in document_header table
+    private ArchiveJob archiveJob;
 
     @Enumerated(EnumType.STRING)  // Use STRING for better readability in the database
     @Column(name = "approval_status", nullable = false)

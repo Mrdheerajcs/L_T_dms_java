@@ -1,5 +1,6 @@
 package com.dmsBackend.repository;
 
+import com.dmsBackend.ArchiveCodes.ArchiveJob;
 import com.dmsBackend.entity.*;
 import com.dmsBackend.response.DocumentResponse;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -352,6 +353,24 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
             @Param("departmentId") Integer departmentId,
             @Param("fromDate") Timestamp fromDate,
             @Param("toDate") Timestamp toDate);
+
+
+    @Query("SELECT d FROM DocumentHeader d " +
+            "WHERE d.approvalStatus = 'APPROVED' " +
+            "AND d.archive = false " +
+            "AND d.approvalStatusOn BETWEEN :fromDate AND :toDate " +
+            "AND (:branchId IS NULL OR d.employee.branch.id = :branchId) " +
+            "AND (:deptId IS NULL OR d.employee.department.id = :deptId)")
+    List<DocumentHeader> findApprovedDocsWithinPeriod(
+            @Param("fromDate") LocalDateTime fromDate,
+            @Param("toDate") LocalDateTime toDate,
+            @Param("branchId") Integer branchId,
+            @Param("deptId") Integer deptId
+    );
+
+
+
+    List<DocumentHeader> findByArchiveJob(ArchiveJob job);
 }
 
 

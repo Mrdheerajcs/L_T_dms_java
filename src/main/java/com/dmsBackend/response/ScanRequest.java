@@ -5,19 +5,14 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 public class ScanRequest {
-    private int totalPages;
-    private String scanType;
+    private String scannerType; // "usb" or "twain"
 
-    public ScanRequest() {}
-
-    public ScanRequest(int totalPages, String scanType) {
-        this.totalPages = totalPages;
-        this.scanType = scanType;
+    // Getters and setters
+    public String getScannerType() {
+        return scannerType;
     }
 
-    public int getTotalPages() { return totalPages; }
-    public void setTotalPages(int totalPages) { this.totalPages = totalPages; }
-
-    public String getScanType() { return scanType; }
-    public void setScanType(String scanType) { this.scanType = scanType; }
+    public void setScannerType(String scannerType) {
+        this.scannerType = scannerType;
+    }
 }
