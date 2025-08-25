@@ -7,5 +7,5 @@ import java.io.IOException;
 
 public interface ScannerService {
 
-    File scanDocument() throws ScannerException;
+    File scanToPdf(int totalPages, String scanType, String fileName) throws Exception;
 }
