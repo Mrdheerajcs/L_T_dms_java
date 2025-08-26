@@ -23,12 +23,41 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     Optional<DocumentHeader> findByFileNo(String fileNo);
 
     // Find all documents by approval status
-    List<DocumentHeader> findAllByApprovalStatus(DocApprovalStatus approvalStatus);
+    @Query(value = """
+        SELECT *
+        FROM dms.document_header d
+        WHERE d.approval_status = :approvalStatus
+        ORDER BY
+            CASE
+                WHEN CAST(d.is_active AS UNSIGNED) = 1 AND DATE(d.updated_on) = CURDATE() THEN 0
+                WHEN CAST(d.is_active AS UNSIGNED) = 1 THEN 1
+                ELSE 2
+            END ASC,
+            d.updated_on DESC
+        """, nativeQuery = true)
+    List<DocumentHeader> findAllByApprovalStatusOrdered(@Param("approvalStatus") String approvalStatus);
+
 
     List<DocumentHeader> findAllByEmployeeId(Integer employeeId);  // Get all documents for an employee
 
     // Find all documents by employee ID and approval status
-    List<DocumentHeader> findAllByEmployeeIdAndApprovalStatus(Integer employeeId, DocApprovalStatus approvalStatus);
+    @Query(value = """
+        SELECT *
+        FROM dms.document_header d
+        WHERE d.employee_id = :employeeId
+          AND d.approval_status = :approvalStatus
+        ORDER BY
+            CASE
+                WHEN CAST(d.is_active AS UNSIGNED) = 1 AND DATE(d.updated_on) = CURDATE() THEN 0
+                WHEN CAST(d.is_active AS UNSIGNED) = 1 THEN 1
+                ELSE 2
+            END ASC,
+            d.updated_on DESC
+        """, nativeQuery = true)
+    List<DocumentHeader> findAllByEmployeeIdAndApprovalStatus(
+            @Param("employeeId") Integer employeeId,
+            @Param("approvalStatus") String approvalStatus   // <-- use String
+    );
 
     // Find documents by employee ID, approval status, and a date range
     List<DocumentHeader> findAllByEmployeeIdAndApprovalStatusAndUpdatedOnBetween(
@@ -70,12 +99,35 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
     List<DocumentHeader> findByEmployeeByIdAndApprovalStatus(Integer employeeId, DocApprovalStatus approvalStatus);
 
-    @Query("SELECT d FROM DocumentHeader d WHERE d.employee.branch = :branch AND d.approvalStatus = :approvalStatus")
-    List<DocumentHeader> findAllApprovedInBranch(
+    @Query("""
+    SELECT d FROM DocumentHeader d
+    WHERE d.employee.branch = :branch
+      AND d.approvalStatus = :approvalStatus
+    ORDER BY
+        CASE
+            WHEN d.isActive = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
+            WHEN d.isActive = true THEN 1
+            ELSE 2
+        END,
+        d.updatedOn DESC
+    """)
+    List<DocumentHeader> findAllApprovedInBranchOrdered(
             @Param("branch") BranchMaster branch,
             @Param("approvalStatus") DocApprovalStatus approvalStatus);
 
-    @Query("SELECT d FROM DocumentHeader d WHERE d.employee.branch = :branch AND d.approvalStatus = :approvalStatus")
+
+    @Query("""
+    SELECT d FROM DocumentHeader d
+    WHERE d.employee.branch = :branch
+      AND d.approvalStatus = :approvalStatus
+    ORDER BY
+        CASE
+            WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
+            WHEN d.active = true THEN 1
+            ELSE 2
+        END,
+        d.updatedOn DESC
+""")
     List<DocumentHeader> findAllRejectedByBranch(
             @Param("branch") BranchMaster branch,
             @Param("approvalStatus") DocApprovalStatus approvalStatus);
@@ -88,15 +140,40 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
     Long countByEmployee_BranchIdAndApprovalStatus(Integer branch, DocApprovalStatus approvalStatus);
 
-    @Query("SELECT d FROM DocumentHeader d WHERE d.employee.department = :department AND d.approvalStatus = :approvalStatus")
-    List<DocumentHeader> findAllApprovedInDepartment(
+    @Query("""
+    SELECT d FROM DocumentHeader d
+    WHERE d.employee.department = :department
+      AND d.approvalStatus = :approvalStatus
+    ORDER BY
+        CASE
+            WHEN d.isActive = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
+            WHEN d.isActive = true THEN 1
+            ELSE 2
+        END,
+        d.updatedOn DESC
+    """)
+    List<DocumentHeader> findAllApprovedInDepartmentOrdered(
             @Param("department") DepartmentMaster department,
             @Param("approvalStatus") DocApprovalStatus approvalStatus);
 
-    @Query("SELECT d FROM DocumentHeader d WHERE d.employee.department = :department AND d.approvalStatus = :approvalStatus")
+
+    @Query("""
+    SELECT d FROM DocumentHeader d
+    WHERE d.employee.department = :department
+      AND d.approvalStatus = :approvalStatus
+    ORDER BY
+        CASE
+            WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
+            WHEN d.active = true THEN 1
+            ELSE 2
+        END,
+        d.updatedOn DESC
+""")
     List<DocumentHeader> findAllRejectedByDepartment(
             @Param("department") DepartmentMaster department,
             @Param("approvalStatus") DocApprovalStatus approvalStatus);
+
+
 
 
     /**
@@ -371,6 +448,20 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
 
 
     List<DocumentHeader> findByArchiveJob(ArchiveJob job);
+
+    @Query(value = """
+        SELECT *
+        FROM dms.document_header d
+        ORDER BY
+            CASE
+                WHEN CAST(d.is_active AS UNSIGNED) = 1 AND DATE(d.updated_on) = CURDATE() THEN 0
+                WHEN CAST(d.is_active AS UNSIGNED) = 1 THEN 1
+                ELSE 2
+            END ASC,
+            d.updated_on DESC
+        """, nativeQuery = true)
+    List<DocumentHeader> findAllDocumentHeadersOrdered();
+
 }
 
 

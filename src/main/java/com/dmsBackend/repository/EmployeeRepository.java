@@ -23,12 +23,38 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
     boolean existsByMobile(String mobile);
     Optional<Employee> findByRoleAndBranch(RoleMaster role, BranchMaster branch);
 
-    List<Employee> findByBranch(BranchMaster branchId);
+    @Query(value = """
+    SELECT *
+    FROM dms.employee e
+    WHERE e.department_master_branch_master_id = :#{#branch.id}
+    ORDER BY
+        CASE
+            WHEN CAST(e.is_active AS UNSIGNED) = 1 AND DATE(e.updated_on) = CURDATE() THEN 0
+            WHEN CAST(e.is_active AS UNSIGNED) = 1 THEN 1
+            ELSE 2
+        END ASC,
+        e.updated_on DESC
+    """, nativeQuery = true)
+    List<Employee> findByBranchOrdered(@Param("branch") BranchMaster branch);
+
+
 
     List<Employee>findEmployeesByCreatedBy(Employee employee);
 
     // Find employees who have no role (role is null)
-    List<Employee> findByRoleIsNull();
+    @Query(value = """
+        SELECT *
+        FROM dms.employee e
+        WHERE e.role_id IS NULL
+        ORDER BY
+            CASE
+                WHEN CAST(e.is_active AS UNSIGNED) = 1 AND DATE(e.updated_on) = CURDATE() THEN 0
+                WHEN CAST(e.is_active AS UNSIGNED) = 1 THEN 1
+                ELSE 2
+            END ASC,
+            e.updated_on DESC
+        """, nativeQuery = true)
+    List<Employee> findByRoleIsNullOrdered();
 
     // Find an employee by ID and check if the role is null
     List<Employee> findByIdAndRoleIsNull(Integer id);
@@ -55,16 +81,55 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
 
     long countByBranchId(Integer branchId);
 
-    List<Employee> findByRoleIsNullAndBranch(BranchMaster branch);
+    @Query(value = """
+        SELECT *
+        FROM dms.employee e
+        WHERE e.role_id IS NULL
+          AND e.department_master_branch_master_id = :#{#branch.id}
+        ORDER BY
+            CASE
+                WHEN CAST(e.is_active AS UNSIGNED) = 1 AND DATE(e.updated_on) = CURDATE() THEN 0
+                WHEN CAST(e.is_active AS UNSIGNED) = 1 THEN 1
+                ELSE 2
+            END ASC,
+            e.updated_on DESC
+        """, nativeQuery = true)
+    List<Employee> findByRoleIsNullAndBranchOrdered(@Param("branch") BranchMaster branch);
 
 
     long countByBranchIdAndRoleIsNull(Integer branchId);
 
     Optional<Employee> findByRoleAndDepartment(RoleMaster newRole, DepartmentMaster department);
 
-    List<Employee> findByDepartment(DepartmentMaster department);
+    @Query(value = """
+    SELECT *
+    FROM dms.employee e
+    WHERE e.department_master_id = :#{#department.id}
+    ORDER BY
+        CASE
+            WHEN CAST(e.is_active AS UNSIGNED) = 1 AND DATE(e.updated_on) = CURDATE() THEN 0
+            WHEN CAST(e.is_active AS UNSIGNED) = 1 THEN 1
+            ELSE 2
+        END ASC,
+        e.updated_on DESC
+    """, nativeQuery = true)
+    List<Employee> findByDepartmentOrdered(@Param("department") DepartmentMaster department);
 
-    List<Employee> findByRoleIsNullAndDepartment(DepartmentMaster department);
+
+    @Query(value = """
+    SELECT *
+    FROM dms.employee e
+    WHERE e.role_id IS NULL
+      AND e.department_master_id = :#{#department.id}
+    ORDER BY
+        CASE
+            WHEN CAST(e.is_active AS UNSIGNED) = 1 AND DATE(e.updated_on) = CURDATE() THEN 0
+            WHEN CAST(e.is_active AS UNSIGNED) = 1 THEN 1
+            ELSE 2
+        END ASC,
+        e.updated_on DESC
+    """, nativeQuery = true)
+    List<Employee> findByRoleIsNullAndDepartmentOrdered(@Param("department") DepartmentMaster department);
 
     long countByDepartmentId(Integer departmentId);
 
@@ -119,5 +184,19 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
     ORDER BY YEAR(u.createdOn)
 """)
     List<StatusCountByYearDto> getStatusCountGroupedByYear();
+
+
+
+    @Query(value = "SELECT * " +
+            "FROM dms.employee e " +
+            "ORDER BY " +
+            "   CASE " +
+            "       WHEN e.is_active = 1 AND DATE(e.updated_on) = CURDATE() THEN 0 " +
+            "       WHEN e.is_active = 1 THEN 1 " +
+            "       ELSE 2 " +
+            "   END ASC, " +
+            "   e.updated_on DESC",
+            nativeQuery = true)
+    List<Employee> findEmployeesOrdered();
 
 }

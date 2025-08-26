@@ -20,4 +20,17 @@ public interface FilesTypeMasterRepository extends JpaRepository<FilesTypeMaster
     List<FilesTypeMaster> findActiveFileType();
 
 
+    @Query(value = """
+        SELECT *
+        FROM dms.files_type_master f
+        ORDER BY
+            CASE
+                WHEN CAST(f.is_active AS UNSIGNED) = 1 AND DATE(f.updated_on) = CURDATE() THEN 0
+                WHEN CAST(f.is_active AS UNSIGNED) = 1 THEN 1
+                ELSE 2
+            END ASC,
+            f.updated_on DESC
+        """, nativeQuery = true)
+    List<FilesTypeMaster> findAllFilesTypeMasterOrdered();
+
 }

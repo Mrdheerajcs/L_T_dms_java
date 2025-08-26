@@ -66,7 +66,7 @@ public class DepartmentMasterServiceImpl implements DepartmentMasterService {
     @Override
     public List<DepartmentResponse> findAllDepartmentMaster() {
 
-        List<DepartmentMaster> departmentMasterList = departmentMasterRepository.findAll();
+        List<DepartmentMaster> departmentMasterList = departmentMasterRepository.findAllDepartmentMasterOrdered();
         List<DepartmentResponse> mainResponse = new ArrayList<>();
 
         for (DepartmentMaster department : departmentMasterList) {

@@ -233,8 +233,10 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public List<Employee> findAllEmployee() {
-        return employeeRepository.findAll();
+//        return employeeRepository.findAll();
+        return employeeRepository.findEmployeesOrdered();
     }
+
 
     @Override
     public Employee findById(Integer id) {
@@ -367,9 +369,9 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public List<EmployeeDTO> findEmployeesByBranch(BranchMaster branch) {
-        List<Employee> employees = employeeRepository.findByBranch(branch);
+        List<Employee> employees = employeeRepository.findByBranchOrdered(branch);
         return employees.stream()
-                .map(this::mapToDTO) // Assuming `mapToDTO` method exists in the service
+                .map(this::mapToDTO)
                 .toList();
     }
 
@@ -381,7 +383,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public List<Employee> getEmployeesByRoleIsNull() {
-        return employeeRepository.findByRoleIsNull();
+        return employeeRepository.findByRoleIsNullOrdered();
     }
 
     @Override
@@ -479,7 +481,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public List<Employee> findEmployeesWithNullRoleByBranch(BranchMaster branch) {
-        return employeeRepository.findByRoleIsNullAndBranch(branch);
+        return employeeRepository.findByRoleIsNullAndBranchOrdered(branch);
     }
 
     @Override
@@ -521,7 +523,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public List<Employee> findEmployeesWithNullRole() {
-        return employeeRepository.findByRoleIsNull();
+        return employeeRepository.findByRoleIsNullOrdered();
     }
 
     @Override
@@ -531,7 +533,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
 
         // Fetch the list of employees
-        List<Employee> employeeList = employeeRepository.findByDepartment(department);
+        List<Employee> employeeList = employeeRepository.findByDepartmentOrdered(department);
 
         // Map Employee entities to EmployeeDTOs
         List<EmployeeDTO> resp = employeeList.stream()
@@ -556,7 +558,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public List<Employee> findEmployeesWithNullRoleByDepartment(DepartmentMaster department) {
-        return employeeRepository.findByRoleIsNullAndDepartment(department);
+        return employeeRepository.findByRoleIsNullAndDepartmentOrdered(department);
     }
 
     @Override

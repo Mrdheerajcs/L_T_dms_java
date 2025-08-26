@@ -46,8 +46,9 @@ public class CategoryMasterServiceImpl implements CategoryMasterService {
 
     @Override
     public List<CategoryMaster> findAllCategoryMaster() {
-        return categoryMasterRepository.findAll();
+        return categoryMasterRepository.findAllCategoryMasterOrdered();
     }
+
 
     @Override
     public List<CategoryMaster> findAllActiveCategoryMaster(boolean active) {
