@@ -15,4 +15,19 @@ public interface CategoryMasterRepository extends JpaRepository<CategoryMaster,I
     Optional<String> findNameById(@Param("id") Integer id);
 
     Optional<CategoryMaster> findByName(String categoryName);
+
+    @Query(value = """
+        SELECT *
+        FROM dms.category_master c
+        ORDER BY
+            CASE
+                WHEN CAST(c.is_active AS UNSIGNED) = 1 AND DATE(c.updated_on) = CURDATE() THEN 0
+                WHEN CAST(c.is_active AS UNSIGNED) = 1 THEN 1
+                ELSE 2
+            END ASC,
+            c.updated_on DESC
+        """, nativeQuery = true)
+    List<CategoryMaster> findAllCategoryMasterOrdered();
+
+
 }

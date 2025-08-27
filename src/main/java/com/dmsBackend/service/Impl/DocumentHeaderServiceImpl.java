@@ -380,26 +380,27 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     //Find All Document
     @Override
     public List<DocumentHeader> findAllDocumentHeaders() {
-        return documentHeaderRepository.findAll();
+        return documentHeaderRepository.findAllDocumentHeadersOrdered();
     }
+
 
     //Find All Approved Document
     @Override
     public List<DocumentHeader> getAllApproved() {
-        return documentHeaderRepository.findAllByApprovalStatus(DocApprovalStatus.APPROVED);
+        return documentHeaderRepository.findAllByApprovalStatusOrdered(DocApprovalStatus.APPROVED.name());
     }
 
     //Find All Reject Document
     @Override
     public List<DocumentHeader> getAllRejected() {
-        return documentHeaderRepository.findAllByApprovalStatus(DocApprovalStatus.REJECTED);
+        return documentHeaderRepository.findAllByApprovalStatusOrdered(DocApprovalStatus.REJECTED.name());
     }
 
     //Find All Pending Document
     @Override
     public List<DocumentHeader> getAllPending() {
         try {
-            return documentHeaderRepository.findAllByApprovalStatus(DocApprovalStatus.PENDING);
+            return documentHeaderRepository.findAllByApprovalStatusOrdered(DocApprovalStatus.PENDING.name());
         } catch (Exception e) {
             // Log the error for debugging
             throw new RuntimeException("Failed to fetch pending documents", e);
@@ -417,19 +418,19 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     //Find All Approved Document For User
     @Override
     public List<DocumentHeader> getAllApprovedByEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.findAllByEmployeeIdAndApprovalStatus(employeeId, DocApprovalStatus.APPROVED);
+        return documentHeaderRepository.findAllByEmployeeIdAndApprovalStatus(employeeId, DocApprovalStatus.APPROVED.name());
     }
 
     //Find All Reject Document For User
     @Override
     public List<DocumentHeader> getAllRejectedByEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.findAllByEmployeeIdAndApprovalStatus(employeeId, DocApprovalStatus.REJECTED);
+        return documentHeaderRepository.findAllByEmployeeIdAndApprovalStatus(employeeId, DocApprovalStatus.REJECTED.name());
     }
 
     //Find All Pending Document For User
     @Override
     public List<DocumentHeader> getAllPendingByEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.findAllByEmployeeIdAndApprovalStatus(employeeId, DocApprovalStatus.PENDING);
+        return documentHeaderRepository.findAllByEmployeeIdAndApprovalStatus(employeeId, DocApprovalStatus.PENDING.name());
     }
 
     //========================================== ADMIN ==========================================
@@ -443,7 +444,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         // Check the employee's role to determine document access
         if (employee.getRole().getRole().equalsIgnoreCase("ADMIN")) {
             // If Admin, fetch all rejected documents
-            return documentHeaderRepository.findAllByApprovalStatus(DocApprovalStatus.REJECTED);
+            return documentHeaderRepository.findAllByApprovalStatusOrdered(DocApprovalStatus.REJECTED.name());
         } else if (employee.getRole().getRole().equalsIgnoreCase("BRANCH ADMIN")) {
             // If Branch Admin, fetch rejected documents in the branch
             return documentHeaderRepository.findAllRejectedByBranch(employee.getBranch(), DocApprovalStatus.REJECTED);
@@ -462,11 +463,11 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 .orElseThrow(() -> new IllegalArgumentException("Employee not found with ID: " + employeeId));
 
         if ("ADMIN".equalsIgnoreCase(employee.getRole().getRole())) {
-            return documentHeaderRepository.findAllByApprovalStatus(DocApprovalStatus.APPROVED);
+            return documentHeaderRepository.findAllByApprovalStatusOrdered(DocApprovalStatus.APPROVED.name());
         } else if ("BRANCH ADMIN".equalsIgnoreCase(employee.getRole().getRole())) {
-            return documentHeaderRepository.findAllApprovedInBranch(employee.getBranch(), DocApprovalStatus.APPROVED);
+            return documentHeaderRepository.findAllApprovedInBranchOrdered(employee.getBranch(), DocApprovalStatus.APPROVED);
         } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(employee.getRole().getRole())) {
-            return documentHeaderRepository.findAllApprovedInDepartment(employee.getDepartment(), DocApprovalStatus.APPROVED);
+            return documentHeaderRepository.findAllApprovedInDepartmentOrdered(employee.getDepartment(), DocApprovalStatus.APPROVED);
         } else {
             throw new IllegalArgumentException("Unauthorized role for fetching approved documents.");
         }
@@ -599,7 +600,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     @Override
     public List<DocumentHeader> getAllPendingDocuments() {
         // Pass the enum value here
-        return documentHeaderRepository.findAllByApprovalStatus(DocApprovalStatus.PENDING);
+        return documentHeaderRepository.findAllByApprovalStatusOrdered(DocApprovalStatus.PENDING.name());
     }
 
 //    @Override

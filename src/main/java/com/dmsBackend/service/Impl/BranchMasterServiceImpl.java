@@ -50,8 +50,9 @@ public class BranchMasterServiceImpl implements BranchMasterService {
 
     @Override
     public List<BranchMaster> findAllBranchMaster() {
-        return branchMasterRepository.findAll();
+        return branchMasterRepository.findAllBranchMasterOrdered();
     }
+
 
     @Override
     public List<BranchMaster> findAllActiveBranchMaster(Integer isActive) {

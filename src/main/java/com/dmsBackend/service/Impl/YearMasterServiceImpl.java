@@ -76,8 +76,9 @@ public class YearMasterServiceImpl implements YearMasterService {
 
     @Override
     public List<YearMaster> findAllYearMaster() {
-        return yearMasterRepository.findAll();
+        return yearMasterRepository.findAllYearMasterOrdered();
     }
+
 
     @Override
     public Optional<YearMaster> findYearMasterById(Integer id) {

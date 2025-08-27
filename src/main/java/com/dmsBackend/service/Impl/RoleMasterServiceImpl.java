@@ -51,8 +51,9 @@ public class RoleMasterServiceImpl implements RoleMasterService {
 
     @Override
     public List<RoleMaster> findAllRoleMaster() {
-        return roleMasterRepository.findAll();
+        return roleMasterRepository.findAllRoleMasterOrdered();
     }
+
 
     @Override
     public Optional<RoleMaster> findRoleMasterById(Integer id) {

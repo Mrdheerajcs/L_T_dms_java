@@ -38,12 +38,14 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
     @Override
     public ApiResponse<List<FilesTypeMaster>> getAllFilesTypeMaster() {
         logger.debug("Fetching all fileType from the database.");
-        List<FilesTypeMaster> filesTypeMasters=filesTypeMasterRepository.findAll();
+        List<FilesTypeMaster> filesTypeMasters = filesTypeMasterRepository.findAllFilesTypeMasterOrdered();
         if (filesTypeMasters.isEmpty()) {
             return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "RECORD NOT FOUND", 400);
         }
-        return  ResponseUtils.createSuccessResponse(filesTypeMasters, new TypeReference<>() {});
+        return ResponseUtils.createSuccessResponse(filesTypeMasters, new TypeReference<>() {});
     }
+
+
 
     @Override
     public ApiResponse<List<FilesTypeMaster>> getAllActiveFilesTypeMaster() {
