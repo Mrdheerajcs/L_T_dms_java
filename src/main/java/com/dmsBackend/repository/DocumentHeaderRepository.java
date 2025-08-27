@@ -105,15 +105,16 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
       AND d.approvalStatus = :approvalStatus
     ORDER BY
         CASE
-            WHEN d.isActive = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
-            WHEN d.isActive = true THEN 1
+            WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
+            WHEN d.active = true THEN 1
             ELSE 2
         END,
         d.updatedOn DESC
-    """)
+""")
     List<DocumentHeader> findAllApprovedInBranchOrdered(
             @Param("branch") BranchMaster branch,
             @Param("approvalStatus") DocApprovalStatus approvalStatus);
+
 
 
     @Query("""
@@ -146,8 +147,8 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
       AND d.approvalStatus = :approvalStatus
     ORDER BY
         CASE
-            WHEN d.isActive = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
-            WHEN d.isActive = true THEN 1
+            WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
+            WHEN d.active = true THEN 1
             ELSE 2
         END,
         d.updatedOn DESC
