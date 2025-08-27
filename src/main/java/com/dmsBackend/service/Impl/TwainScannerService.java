@@ -5,6 +5,7 @@ import com.jacob.activeX.ActiveXComponent;
 import com.jacob.com.ComFailException;
 import com.jacob.com.Dispatch;
 import com.jacob.com.Variant;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Service
+@Slf4j
 public class TwainScannerService implements ScannerService {
 
     // WIA constants we need
@@ -40,41 +42,80 @@ public class TwainScannerService implements ScannerService {
      * @param scanType   oneByOne | multiple
      * @param fileName   desired pdf base name (without extension)
      */
+
     @Override
     public File scanToPdf(int totalPages, String scanType, String fileName) throws Exception {
-        if (totalPages < 1) throw new IllegalArgumentException("totalPages must be >= 1");
+        long t0 = System.nanoTime();
+        log.info("🖨️ scanToPdf() called | totalPages={}, scanType='{}', fileName='{}'", totalPages, scanType, fileName);
+
+        if (totalPages < 1) {
+            log.error("❌ Invalid totalPages: {} (must be >= 1)", totalPages);
+            throw new IllegalArgumentException("totalPages must be >= 1");
+        }
 
         String safeBaseName = sanitizeFilename(fileName);
+        log.debug("🔐 Using safeBaseName='{}' for outputs", safeBaseName);
+
         List<File> scannedImages;
 
-        if ("multiple".equalsIgnoreCase(scanType)) {
-            // No UI, loop pages. Works best with ADF/feeder.
-            scannedImages = scanFeederNoUI(totalPages, safeBaseName + "_p", WIA_FORMAT_JPEG);
-        } else if ("oneByOne".equalsIgnoreCase(scanType)) {
-            // Show UI for each page (user clicks Scan each time).
-            scannedImages = new ArrayList<>();
-            for (int i = 1; i <= totalPages; i++) {
-                File f = scanSingleWithUI(
-                        safeBaseName + "_p" + i + ".jpg",
-                        WIA_FORMAT_JPEG
-                );
-                scannedImages.add(f);
+        try {
+            if ("multiple".equalsIgnoreCase(scanType)) {
+                log.info("📄 Mode: 'multiple' (ADF/feeder, no UI). Starting feeder scan for {} page(s) as JPEG…", totalPages);
+                scannedImages = scanFeederNoUI(totalPages, safeBaseName + "_p", WIA_FORMAT_JPEG);
+                log.info("📥 Feeder scan completed. Images received: {}", scannedImages.size());
+            } else if ("oneByOne".equalsIgnoreCase(scanType)) {
+                log.info("🧑‍💻 Mode: 'oneByOne' (UI per page). Scanning {} page(s)…", totalPages);
+                scannedImages = new ArrayList<>();
+                for (int i = 1; i <= totalPages; i++) {
+                    String outName = safeBaseName + "_p" + i + ".jpg";
+                    log.info("  ▶️ Page {}/{}: opening scanner UI… (output: {})", i, totalPages, outName);
+                    File f = scanSingleWithUI(outName, WIA_FORMAT_JPEG);
+                    long size = Files.size(f.toPath());
+                    log.info("  ✅ Page {}/{} scanned → {} ({} bytes)", i, totalPages, f.getAbsolutePath(), size);
+                    scannedImages.add(f);
+                }
+                log.info("📥 One-by-one scan completed. Images received: {}", scannedImages.size());
+            } else {
+                log.error("❌ Invalid scanType: '{}'", scanType);
+                throw new IllegalArgumentException("Invalid scanType: " + scanType);
             }
-        } else {
-            throw new IllegalArgumentException("Invalid scanType: " + scanType);
+
+            if (scannedImages.isEmpty()) {
+                log.warn("⚠️ No images were produced by the scanner.");
+            } else if (scannedImages.size() != totalPages) {
+                log.warn("⚠️ Image count ({}) differs from requested totalPages ({})", scannedImages.size(), totalPages);
+            }
+
+            // Build PDF
+            File pdfFile = new File(System.getProperty("java.io.tmpdir"), safeBaseName + ".pdf");
+            log.info("🧩 Creating PDF at {}", pdfFile.getAbsolutePath());
+            createPdfFromImages(scannedImages, pdfFile);
+            long pdfSize = Files.size(pdfFile.toPath());
+            log.info("📄 PDF created: {} ({} bytes)", pdfFile.getAbsolutePath(), pdfSize);
+
+            // (optional) clean up temp images
+            log.info("🧹 Cleaning up {} temporary image(s)…", scannedImages.size());
+            for (File f : scannedImages) {
+                try {
+                    boolean deleted = Files.deleteIfExists(f.toPath());
+                    log.debug("   🗑️ {} {}", deleted ? "Deleted" : "Not found", f.getAbsolutePath());
+                } catch (Exception ex) {
+                    log.warn("   ⚠️ Failed to delete temp file: {} ({})", f.getAbsolutePath(), ex.toString());
+                }
+            }
+
+            long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
+            log.info("✅ scanToPdf() finished | totalPages={}, scanType='{}' → {} ({} bytes) in {} ms",
+                    totalPages, scanType, pdfFile.getName(), pdfSize, elapsedMs);
+
+            return pdfFile;
+
+        } catch (Exception e) {
+            long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
+            log.error("💥 scanToPdf() failed after {} ms | totalPages={}, scanType='{}', fileName='{}'",
+                    elapsedMs, totalPages, scanType, fileName, e);
+            throw e;
         }
-
-        // Build PDF
-        File pdfFile = new File(System.getProperty("java.io.tmpdir"),
-                safeBaseName + ".pdf");
-        createPdfFromImages(scannedImages, pdfFile);
-
-        // (optional) clean up temp images
-        for (File f : scannedImages) {
-            try { Files.deleteIfExists(f.toPath()); } catch (Exception ignore) {}
-        }
-
-        return pdfFile;
     }
 
     /**
