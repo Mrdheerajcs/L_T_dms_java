@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.IOException;
 import java.nio.file.*;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -80,8 +81,21 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
 
     @Override
     public List<RetentionPolicy> findAll() {
-        return retentionPolicyRepository.findAll();
+        List<RetentionPolicy> policies = retentionPolicyRepository.findAll();
+
+        LocalDateTime now = LocalDateTime.now();
+
+        return policies.stream()
+                .sorted(Comparator
+                        .comparing((RetentionPolicy r) -> !r.getIsActive())
+                        .thenComparing(r -> {
+                            LocalDateTime dt = r.getRetentionDateTime();
+                            return dt == null ? Long.MAX_VALUE : Math.abs(Duration.between(now, dt).toMillis());
+                        })
+                )
+                .toList();
     }
+
 
     @Override
     @Transactional

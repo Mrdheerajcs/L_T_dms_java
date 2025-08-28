@@ -58,6 +58,21 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
 
     List<Employee> findAllByRoleIsNotNull();
 
+    @Query(value = """
+    SELECT *
+    FROM employee e
+    WHERE e.role_id IS NOT NULL
+            ORDER BY
+        CASE
+            WHEN e.is_active = TRUE AND DATE(e.updated_on) = CURRENT_DATE THEN 0
+            WHEN e.is_active = TRUE THEN 1
+            ELSE 2
+        END ASC,
+        e.updated_on DESC
+    """, nativeQuery = true)
+    List<Employee> findByRoleIsNotNullOrdered();
+
+
     List<Employee> findAllByRoleIsNotNullAndBranch(BranchMaster branchId);
 
     List<Employee> findAllByRoleIsNotNullAndDepartment(DepartmentMaster department);

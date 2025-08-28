@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -180,10 +181,10 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
     @Override
     public List<AllEmployeeRoleResponse> getAllEmployeesWithRoles() {
-        // Fetch all employees
-        List<Employee> employees = employeeRepository.findAllByRoleIsNotNull();
+        // Fetch all employees (already roughly ordered from DB)
+        List<Employee> employees = employeeRepository.findByRoleIsNotNullOrdered();
 
-        // Transform employees to AllEmployeeRoleResponse
+        // Transform and sort by updatedOn desc
         return employees.stream()
                 .map(employee -> {
                     // Fetch all EmployeeRole records for this employee
@@ -196,23 +197,24 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                             employee.getBranch() != null ? employee.getBranch().getName() : null,
                             employee.getDepartment() != null ? employee.getDepartment().getName() : null,
                             employee.getRole() != null ? employee.getRole().getRole() : null,
-                            null, // Placeholder for employeeRoles, will be set later
+                            null, // placeholder for employeeRoles
                             employee.isActive() ? "Active" : "Inactive",
                             employee.getCreatedOn(),
                             employee.getUpdatedOn(),
                             employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
-                            employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null, // Added createdByName
+                            employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null,
                             employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
-                            employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null, // Added updatedByName
+                            employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null,
                             employee.getMobile(),
                             employee.getEmail()
                     );
 
-                    // Set the EmployeeRole records
+                    // Set roles
                     response.setEmployeeRoles(employeeRoles);
 
                     return response;
                 })
+                .sorted(Comparator.comparing(AllEmployeeRoleResponse::getUpdatedOn).reversed())
                 .collect(Collectors.toList());
     }
 

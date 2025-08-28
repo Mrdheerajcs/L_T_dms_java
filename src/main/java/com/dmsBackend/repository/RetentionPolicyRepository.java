@@ -67,4 +67,21 @@ public interface RetentionPolicyRepository extends JpaRepository<RetentionPolicy
     );
 
 
+    @Query(value = """
+    SELECT *
+    FROM retention_policy r
+    ORDER BY
+        CASE WHEN r.is_active = true THEN 0 ELSE 1 END,
+        ABS(EXTRACT(EPOCH FROM (make_timestamp(
+            EXTRACT(YEAR FROM r.retention_date),
+            EXTRACT(MONTH FROM r.retention_date),
+            EXTRACT(DAY FROM r.retention_date),
+            EXTRACT(HOUR FROM r.retention_time),
+            EXTRACT(MINUTE FROM r.retention_time),
+            EXTRACT(SECOND FROM r.retention_time)
+        ) - CURRENT_TIMESTAMP)))
+    """, nativeQuery = true)
+    List<RetentionPolicy> findAllOrderByRetention();
+
+
 }
