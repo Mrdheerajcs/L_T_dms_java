@@ -25,15 +25,16 @@ public interface DepartmentMasterRepository extends JpaRepository<DepartmentMast
 
     @Query(value = """
         SELECT *
-        FROM dms.department_master d
+        FROM department_master d
         ORDER BY
             CASE
-                WHEN CAST(d.is_active AS UNSIGNED) = 1 AND DATE(d.updated_on) = CURDATE() THEN 0
-                WHEN CAST(d.is_active AS UNSIGNED) = 1 THEN 1
+                WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+                WHEN d.is_active = TRUE THEN 1
                 ELSE 2
             END ASC,
             d.updated_on DESC
         """, nativeQuery = true)
     List<DepartmentMaster> findAllDepartmentMasterOrdered();
+
 
 }

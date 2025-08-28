@@ -18,15 +18,16 @@ public interface YearMasterRepository extends JpaRepository<YearMaster,Integer> 
 
     @Query(value = """
         SELECT *
-        FROM dms.year_master y
+        FROM year_master y
         ORDER BY
             CASE
-                WHEN CAST(y.is_active AS UNSIGNED) = 1 AND DATE(y.updated_on) = CURDATE() THEN 0
-                WHEN CAST(y.is_active AS UNSIGNED) = 1 THEN 1
+                WHEN y.is_active = TRUE AND DATE(y.updated_on) = CURRENT_DATE THEN 0
+                WHEN y.is_active = TRUE THEN 1
                 ELSE 2
             END ASC,
             y.updated_on DESC
         """, nativeQuery = true)
     List<YearMaster> findAllYearMasterOrdered();
+
 
 }

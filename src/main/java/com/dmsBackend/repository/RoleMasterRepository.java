@@ -15,18 +15,19 @@ public interface RoleMasterRepository extends JpaRepository<RoleMaster, Integer>
 
 
 
-        @Query(value = """
+    @Query(value = """
         SELECT *
-        FROM dms.role_master r
+        FROM role_master r
         ORDER BY
             CASE
-                WHEN CAST(r.is_active AS UNSIGNED) = 1 AND DATE(r.updated_on) = CURDATE() THEN 0
-                WHEN CAST(r.is_active AS UNSIGNED) = 1 THEN 1
+                WHEN r.is_active = TRUE AND DATE(r.updated_on) = CURRENT_DATE THEN 0
+                WHEN r.is_active = TRUE THEN 1
                 ELSE 2
             END ASC,
             r.updated_on DESC
         """, nativeQuery = true)
-        List<RoleMaster> findAllRoleMasterOrdered();
+    List<RoleMaster> findAllRoleMasterOrdered();
+
 
 
 }

@@ -21,16 +21,17 @@ public interface BranchMasterRepository extends JpaRepository<BranchMaster,Integ
 
     @Query(value = """
         SELECT *
-        FROM dms.branch_master b
+        FROM branch_master b
         ORDER BY
             CASE
-                WHEN CAST(b.is_active AS UNSIGNED) = 1 AND DATE(b.updated_on) = CURDATE() THEN 0
-                WHEN CAST(b.is_active AS UNSIGNED) = 1 THEN 1
+                WHEN b.is_active = TRUE AND DATE(b.updated_on) = CURRENT_DATE THEN 0
+                WHEN b.is_active = TRUE THEN 1
                 ELSE 2
             END ASC,
             b.updated_on DESC
         """, nativeQuery = true)
     List<BranchMaster> findAllBranchMasterOrdered();
+
 
 
 }
