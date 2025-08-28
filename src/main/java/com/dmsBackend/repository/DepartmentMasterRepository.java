@@ -24,17 +24,18 @@ public interface DepartmentMasterRepository extends JpaRepository<DepartmentMast
     Optional<DepartmentMaster> findByNameAndBranch(String deptName, BranchMaster branch);
 
     @Query(value = """
-        SELECT *
-        FROM department_master d
-        ORDER BY
-            CASE
-                WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
-                WHEN d.is_active = TRUE THEN 1
-                ELSE 2
-            END ASC,
-            d.updated_on DESC
-        """, nativeQuery = true)
+    SELECT *
+    FROM department_master d
+    ORDER BY
+        CASE
+            WHEN d.is_active = 1 AND CAST(d.updated_on AS DATE) = CURRENT_DATE THEN 0
+            WHEN d.is_active = 1 THEN 1
+            ELSE 2
+        END ASC,
+        d.updated_on DESC
+    """, nativeQuery = true)
     List<DepartmentMaster> findAllDepartmentMasterOrdered();
+
 
 
 }
