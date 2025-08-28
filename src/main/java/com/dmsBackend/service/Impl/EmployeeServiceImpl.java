@@ -200,24 +200,25 @@ public class EmployeeServiceImpl implements EmployeeService {
             changedFields.put("department", true);
         }
 
+        // Update the timestamp
+        employee.setUpdatedOn(new java.sql.Timestamp(System.currentTimeMillis()));
+
         // Save the updated employee details
         employee = employeeRepository.save(employee);
 
-        // Create notification
+        // Create notification if any field changed
         if (!changedFields.isEmpty()) {
-            // Make sure only valid boolean values are stored
+            // Ensure valid boolean values
             for (Map.Entry<String, Boolean> entry : changedFields.entrySet()) {
                 if (entry.getValue() == null) {
-                    entry.setValue(false); // Default to false if null
+                    entry.setValue(false);
                 }
             }
             notificationService.createEmployeeUpdateNotification(employee, "PROFILE_UPDATE", changedFields);
         }
 
-
         return ResponseUtils.createSuccessResponse(employee, new TypeReference<>() {});
     }
-
 
 
     @Override
