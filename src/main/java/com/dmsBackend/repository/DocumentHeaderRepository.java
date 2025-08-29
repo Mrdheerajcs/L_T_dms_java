@@ -25,7 +25,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     // Find all documents by approval status
     @Query(value = """
         SELECT *
-        FROM dms.document_header d
+        FROM document_header d
         WHERE d.approval_status = :approvalStatus
         ORDER BY
             CASE
@@ -43,7 +43,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     // Find all documents by employee ID and approval status
     @Query(value = """
         SELECT *
-        FROM dms.document_header d
+        FROM document_header d
         WHERE d.employee_id = :employeeId
           AND d.approval_status = :approvalStatus
         ORDER BY
@@ -452,7 +452,7 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
 
     @Query(value = """
         SELECT *
-        FROM dms.document_header d
+        FROM document_header d
         ORDER BY
             CASE
                 WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
