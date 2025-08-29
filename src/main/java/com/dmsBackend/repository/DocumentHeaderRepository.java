@@ -29,8 +29,8 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
         WHERE d.approval_status = :approvalStatus
         ORDER BY
             CASE
-                WHEN CAST(d.is_active AS UNSIGNED) = 1 AND DATE(d.updated_on) = CURDATE() THEN 0
-                WHEN CAST(d.is_active AS UNSIGNED) = 1 THEN 1
+                WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+                WHEN d.is_active = TRUE THEN 1
                 ELSE 2
             END ASC,
             d.updated_on DESC
@@ -48,8 +48,8 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
           AND d.approval_status = :approvalStatus
         ORDER BY
             CASE
-                WHEN CAST(d.is_active AS UNSIGNED) = 1 AND DATE(d.updated_on) = CURDATE() THEN 0
-                WHEN CAST(d.is_active AS UNSIGNED) = 1 THEN 1
+                WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+                WHEN d.is_active = TRUE THEN 1
                 ELSE 2
             END ASC,
             d.updated_on DESC
@@ -214,8 +214,8 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     List<DocumentHeader> findPendingByDepartment(@Param("departmentId") Integer departmentId);
 
 
-//for download report
-@Query("""
+    //for download report
+    @Query("""
     SELECT new com.dmsBackend.response.DocumentResponse(
         dh.title, dh.fileNo, dh.subject,
         cm.name, b.name, d.name,
@@ -235,14 +235,14 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
              cm.name, b.name, d.name, 
              dh.createdOn, dh.approvalStatus
 """)
-List<DocumentResponse> findFilteredDocuments(
-        @Param("categoryId") Integer categoryId,
-        @Param("approvalStatus") DocApprovalStatus approvalStatus,
-        @Param("startDate") Timestamp startDate,
-        @Param("endDate") Timestamp endDate,
-        @Param("branchId") Integer branchId,
-        @Param("departmentId") Integer departmentId
-);
+    List<DocumentResponse> findFilteredDocuments(
+            @Param("categoryId") Integer categoryId,
+            @Param("approvalStatus") DocApprovalStatus approvalStatus,
+            @Param("startDate") Timestamp startDate,
+            @Param("endDate") Timestamp endDate,
+            @Param("branchId") Integer branchId,
+            @Param("departmentId") Integer departmentId
+    );
 
 
 
@@ -357,7 +357,7 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
 
 
 
-//    top 10 brach
+    //    top 10 brach
     @Query("""
     SELECT dh.employee.branch.name AS branchName,
            dh.approvalStatus AS status,
@@ -455,8 +455,8 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
         FROM dms.document_header d
         ORDER BY
             CASE
-                WHEN CAST(d.is_active AS UNSIGNED) = 1 AND DATE(d.updated_on) = CURDATE() THEN 0
-                WHEN CAST(d.is_active AS UNSIGNED) = 1 THEN 1
+                WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+                WHEN d.is_active = TRUE THEN 1
                 ELSE 2
             END ASC,
             d.updated_on DESC
@@ -464,6 +464,3 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
     List<DocumentHeader> findAllDocumentHeadersOrdered();
 
 }
-
-
-
