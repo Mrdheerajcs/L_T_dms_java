@@ -94,7 +94,10 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
             @Param("employeeId") Integer employeeId,
             @Param("approvalStatus") DocApprovalStatus approvalStatus);
 
-    @Query("SELECT dh FROM DocumentHeader dh WHERE dh.employee.branch.id = :branchId AND dh.approvalStatus = 'PENDING'")
+    @Query("SELECT dh FROM DocumentHeader dh " +
+            "WHERE dh.employee.branch.id = :branchId " +
+            "AND dh.approvalStatus = 'PENDING' " +
+            "ORDER BY dh.updatedOn DESC, dh.createdOn DESC")
     List<DocumentHeader> findPendingByBranch(@Param("branchId") Integer branchId);
 
     List<DocumentHeader> findByEmployeeByIdAndApprovalStatus(Integer employeeId, DocApprovalStatus approvalStatus);
@@ -210,9 +213,14 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     );
 
 
-    @Query("SELECT dh FROM DocumentHeader dh WHERE dh.employee.department.id = :departmentId AND dh.approvalStatus = 'PENDING'")
-    List<DocumentHeader> findPendingByDepartment(@Param("departmentId") Integer departmentId);
 
+
+    // Pending documents by Department - ordered with most recently updated first
+    @Query("SELECT dh FROM DocumentHeader dh " +
+            "WHERE dh.employee.department.id = :departmentId " +
+            "AND dh.approvalStatus = 'PENDING' " +
+            "ORDER BY dh.updatedOn DESC, dh.createdOn DESC")
+    List<DocumentHeader> findPendingByDepartment(@Param("departmentId") Integer departmentId);
 
     //for download report
     @Query("""
