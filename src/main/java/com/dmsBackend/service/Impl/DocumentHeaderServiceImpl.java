@@ -13,17 +13,30 @@ import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.awt.*;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.Paths;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.*;
+import java.util.List;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +52,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Autowired
     private PDFGenerator pdfGenerator;
+    private final String basePath = "C:/DMSData/";
 
     @Autowired
     private NotificationService notificationService;
@@ -962,7 +976,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 .orElseThrow(() -> new RuntimeException("Document not found with fileNo: " + fileNo));
 
         List<DocumentResponse2.FileInfo> fileInfos = header.getDocumentDetails().stream()
-                .map(d -> new DocumentResponse2.FileInfo(d.getDocName(), d.getVersion(),d.getPath()))
+                .map(d -> new DocumentResponse2.FileInfo(d.getDocName(), d.getVersion(),d.getPath(),d.getId()))
                 .collect(Collectors.toList());
 
         return new DocumentResponse2(
@@ -972,7 +986,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 fileInfos
         );
     }
-
 
 
 

@@ -28,5 +28,6 @@ public class DocumentResponse2 {
         private String fileName;
         private String version;
         private String path;
+        private Integer detailsId;
     }
 }
