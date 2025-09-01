@@ -49,20 +49,22 @@ public interface RetentionPolicyRepository extends JpaRepository<RetentionPolicy
 //    );
 
     @Query("""
-    SELECT r FROM RetentionPolicy r
-    WHERE (:excludeId IS NULL OR r.id <> :excludeId)
-      AND r.policyType = :policyType
-      AND r.fromdate <= :toDate
-      AND r.todate   >= :fromDate
-      AND (:reqBranchId IS NULL OR r.branch IS NULL OR r.branch.id = :reqBranchId)
-      AND (:reqDeptId  IS NULL OR r.department IS NULL OR r.department.id = :reqDeptId)
-""")
+        SELECT r FROM RetentionPolicy r
+        WHERE (:excludeId IS NULL OR r.id <> :excludeId)
+          AND r.policyType = :policyType
+          AND r.fromdate <= :toDate
+          AND r.todate   >= :fromDate
+          AND (:reqBranchId IS NULL OR r.branch IS NULL OR r.branch.id = :reqBranchId)
+          AND (:reqDeptId  IS NULL OR r.department IS NULL OR r.department.id = :reqDeptId)
+          AND (:reqCatId   IS NULL OR r.category IS NULL OR r.category.id = :reqCatId)
+    """)
     List<RetentionPolicy> findOverlappingPolicies(
             @Param("policyType") RetentionPolicy.PolicyType policyType,
             @Param("fromDate") LocalDateTime fromDate,
             @Param("toDate") LocalDateTime toDate,
             @Param("reqBranchId") Long reqBranchId,
             @Param("reqDeptId") Long reqDeptId,
+            @Param("reqCatId") Long reqCatId,
             @Param("excludeId") Long excludeId
     );
 

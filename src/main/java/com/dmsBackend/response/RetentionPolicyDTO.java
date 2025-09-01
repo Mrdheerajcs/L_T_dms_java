@@ -22,6 +22,7 @@ public class RetentionPolicyDTO {
     private RetentionPolicy.PolicyType policyType;
     private Integer departmentId;
     private Integer branchId;
+    private Integer categoryId;
     private LocalDateTime createdOn;
     private LocalDateTime updatedOn;
 

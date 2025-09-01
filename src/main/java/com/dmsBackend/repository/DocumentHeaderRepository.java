@@ -446,13 +446,16 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
             "AND d.archive = false " +
             "AND d.approvalStatusOn BETWEEN :fromDate AND :toDate " +
             "AND (:branchId IS NULL OR d.employee.branch.id = :branchId) " +
-            "AND (:deptId IS NULL OR d.employee.department.id = :deptId)")
+            "AND (:deptId IS NULL OR d.employee.department.id = :deptId) " +
+            "AND (:categoryId IS NULL OR d.categoryMaster.id = :categoryId)")
     List<DocumentHeader> findApprovedDocsWithinPeriod(
             @Param("fromDate") LocalDateTime fromDate,
             @Param("toDate") LocalDateTime toDate,
             @Param("branchId") Integer branchId,
-            @Param("deptId") Integer deptId
+            @Param("deptId") Integer deptId,
+            @Param("categoryId") Integer categoryId
     );
+
 
 
 

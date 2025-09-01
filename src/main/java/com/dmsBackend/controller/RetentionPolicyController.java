@@ -66,6 +66,7 @@ public class RetentionPolicyController {
 
         res.setBranchId(policy.getBranch() != null ? policy.getBranch().getId() : null);
         res.setDepartmentId(policy.getDepartment() != null ? policy.getDepartment().getId() : null);
+        res.setCategoryId(policy.getCategory() != null ? policy.getCategory().getId() : null);
 
         // Add names for display purposes
 //        res.setBranchName(policy.getBranch() != null ? policy.getBranch().getName() : null);

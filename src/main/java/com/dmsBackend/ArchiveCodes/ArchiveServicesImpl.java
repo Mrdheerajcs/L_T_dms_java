@@ -1,39 +1,67 @@
 package com.dmsBackend.ArchiveCodes;
 
-import com.dmsBackend.entity.DocApprovalStatus;
-import com.dmsBackend.entity.DocumentDetails;
-import com.dmsBackend.entity.DocumentHeader;
-import com.dmsBackend.entity.RetentionPolicy;
+import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.*;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.*;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestTemplate;
 
-import java.io.*;
-import java.nio.file.*;
+import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class ArchiveServicesImpl implements ArchiveService {
 
+
     private final RetentionPolicyRepository retentionPolicyRepository;
     private final ArchiveJobRepository archiveJobRepository;
     private final DocumentHeaderRepository documentHeaderRepository;
     private final DocumentDetailsRepository documentDetailsRepository;
+    private final DocumentArchiveRepository documentArchiveRepository;
+    private final RestTemplate restTemplate;
+
+    @Value("${archive.api.login-url}")
+    private String loginUrl;
+
+    @Value("${archive.api.archive-url}")
+    private String archiveUrl;
+
+    @Value("${archive.api.username}")
+    private String apiUsername;
+
+    @Value("${archive.api.password}")
+    private String apiPassword;
+
+    @Value("${archive.api.media}")
+    private String media;
+
+    @Value("${archive.api.priority}")
+    private Integer priority;
+
+    @Value("${archive.api.qos}")
+    private Integer qos;
+
+    @Value("${archive.api.source-server}")
+    private String sourceServer;
+
+    @Value("${archive.api.options}")
+    private String options;
 
     @Value("${document.storage.path}")
     private String storagePath;
 
-    @Value("${document.archive.path}")
-    private String archivePath;
+    private String authToken;
+    private LocalDateTime tokenExpiry;
 
 
     @Override
@@ -43,160 +71,229 @@ public class ArchiveServicesImpl implements ArchiveService {
         log.info("Found {} active policies", policies.size());
 
         for (RetentionPolicy policy : policies) {
-            log.info("➡️ Checking Policy ID={} retentionDateTime={}",
-                    policy.getId(), policy.getRetentionDateTime());
+            try {
+                LocalDateTime retentionDateTime = policy.getRetentionDateTime();
+                if (retentionDateTime != null && retentionDateTime.isBefore(LocalDateTime.now())) {
+                    log.info("✅ Policy {} is due for archiving", policy.getId());
 
-            LocalDateTime retentionDateTime = policy.getRetentionDateTime();
-            if (retentionDateTime != null && retentionDateTime.isBefore(LocalDateTime.now())) {
-                log.info("✅ Policy {} is due for archiving", policy.getId());
-
-                Optional<ArchiveJob> jobOpt = archiveJobRepository.findByRetentionPolicy(policy);
-
-                if (jobOpt.isPresent()) {
-                    ArchiveJob job = jobOpt.get();
-                    try {
-                        processArchive(policy, job);
-                    } catch (Exception e) {
-                        log.error("❌ Archiving failed for Policy {} - {}", policy.getId(), e.getMessage(), e);
-                        job.setStatus(ArchiveJob.Status.FAILED);
-                        job.setFailedReason(e.getMessage());
-                        archiveJobRepository.save(job);
+                    Optional<ArchiveJob> jobOpt = archiveJobRepository.findByRetentionPolicy(policy);
+                    if (jobOpt.isPresent()) {
+                        processArchive(policy, jobOpt.get());
+                    } else {
+                        log.warn("⚠️ No ArchiveJob found for Policy {}", policy.getId());
                     }
-                } else {
-                    log.warn("⚠️ No ArchiveJob found for Policy {}", policy.getId());
                 }
-            } else {
-                log.info("⏳ Policy {} not yet due", policy.getId());
+            } catch (Exception e) {
+                log.error("❌ Error processing policy {}: {}", policy.getId(), e.getMessage(), e);
             }
         }
     }
 
-
-    /**
-     * Process archive for a single policy
-     */
-    private void processArchive(RetentionPolicy policy, ArchiveJob job) throws Exception {
-        job.setStatus(ArchiveJob.Status.IN_PROGRESS);
-        archiveJobRepository.save(job);
-
-        Integer branchId = (policy.getBranch() != null) ? policy.getBranch().getId() : null;
-        Integer deptId   = (policy.getDepartment() != null) ? policy.getDepartment().getId() : null;
-
-        List<DocumentHeader> headers = documentHeaderRepository.findApprovedDocsWithinPeriod(
-                policy.getFromdate(),
-                policy.getTodate(),
-                branchId,
-                deptId
-        );
-
-        int totalFiles = 0, archivedFiles = 0, failedFiles = 0;
-        List<Path> movedFiles = new java.util.ArrayList<>();
-
+    private void processArchive(RetentionPolicy policy, ArchiveJob job) {
         try {
-            for (DocumentHeader header : headers) {
-                // ✅ Only process if APPROVED and NOT already archived
-                if (header.getApprovalStatus() != DocApprovalStatus.APPROVED || header.isArchive()) {
-                    continue;
-                }
+            job.setStatus(ArchiveJob.Status.IN_PROGRESS);
+            archiveJobRepository.save(job);
 
-                header.setArchiveJob(job);
-                header.setArchive(true); // mark as archived
-                documentHeaderRepository.save(header);
+            Integer branchId = (policy.getBranch() != null) ? policy.getBranch().getId() : null;
+            Integer deptId = (policy.getDepartment() != null) ? policy.getDepartment().getId() : null;
+            Integer categoryId = (policy.getCategory() != null) ? policy.getCategory().getId() : null;
 
-                for (DocumentDetails details : header.getDocumentDetails()) {
-                    totalFiles++;
-                    Path sourceFile = Paths.get(storagePath, details.getPath());
-                    Path targetFile = Paths.get(archivePath, details.getPath());
+            List<DocumentHeader> headers = documentHeaderRepository.findApprovedDocsWithinPeriod(
+                    policy.getFromdate(), policy.getTodate(), branchId, deptId, categoryId);
 
-                    try {
-                        Files.createDirectories(targetFile.getParent());
-                        Files.move(sourceFile, targetFile, StandardCopyOption.REPLACE_EXISTING);
+            // Filter out already archived documents
+            headers = headers.stream()
+                    .filter(header -> !header.isArchive() &&
+                            header.getApprovalStatus() == DocApprovalStatus.APPROVED)
+                    .collect(Collectors.toList());
 
-                        // ✅ update path relative to archive root
-                        details.setPath(details.getPath());
-                        documentDetailsRepository.save(details);
-
-                        movedFiles.add(targetFile);
-                        archivedFiles++;
-                    } catch (Exception e) {
-                        log.error("❌ Failed to move file {} : {}", sourceFile, e.getMessage());
-                        failedFiles++;
-                    }
-                }
+            if (headers.isEmpty()) {
+                log.info("No documents to archive for policy {}", policy.getId());
+                job.setStatus(ArchiveJob.Status.ARCHIVED);
+                job.setArchivedOn(LocalDateTime.now());
+                archiveJobRepository.save(job);
+                return;
             }
 
-            job.setStatus(failedFiles > 0 ? ArchiveJob.Status.FAILED : ArchiveJob.Status.ARCHIVED);
-            job.setTotalFiles(totalFiles);
-            job.setArchivedFiles(archivedFiles);
-            job.setFailedFiles(failedFiles);
+            job.setTotalFiles(headers.size());
+            job.setArchivedFiles(0);
+            job.setFailedFiles(0);
+            archiveJobRepository.save(job);
+
+            // Ensure we have a valid token
+            ensureValidToken();
+
+            int archivedCount = 0;
+            int failedCount = 0;
+            List<String> failureReasons = new ArrayList<>();
+
+            for (DocumentHeader header : headers) {
+                try {
+                    boolean success = processSingleHeader(header, job);
+                    if (success) {
+                        archivedCount++;
+                    } else {
+                        failedCount++;
+                        failureReasons.add("Failed to archive header: " + header.getId());
+                    }
+                } catch (Exception e) {
+                    failedCount++;
+                    failureReasons.add("Error archiving header " + header.getId() + ": " + e.getMessage());
+                    log.error("❌ Failed to archive header {}: {}", header.getId(), e.getMessage(), e);
+                }
+
+                // Update counts after each header
+                job.setArchivedFiles(archivedCount);
+                job.setFailedFiles(failedCount);
+                archiveJobRepository.save(job);
+            }
+
+            // Update final job status
+            if (failedCount == 0 && archivedCount > 0) {
+                job.setStatus(ArchiveJob.Status.ARCHIVED);
+                policy.setIsActive(false);
+                retentionPolicyRepository.save(policy);
+                log.info("✅ Successfully archived {} documents for policy {}", archivedCount, policy.getId());
+            } else if (archivedCount > 0) {
+                job.setStatus(ArchiveJob.Status.PARTIAL_SUCCESS);
+                job.setFailedReason(String.join("; ", failureReasons.subList(0, Math.min(5, failureReasons.size()))));
+                log.warn("⚠️ Partially archived {} out of {} documents for policy {}", archivedCount, headers.size(), policy.getId());
+            } else {
+                job.setStatus(ArchiveJob.Status.FAILED);
+                job.setFailedReason(String.join("; ", failureReasons.subList(0, Math.min(5, failureReasons.size()))));
+                log.error("❌ Failed to archive any documents for policy {}", policy.getId());
+            }
+
             job.setArchivedOn(LocalDateTime.now());
             archiveJobRepository.save(job);
 
-            if (failedFiles == 0) {
-                policy.setIsActive(false);
-                retentionPolicyRepository.save(policy);
-            }
-
         } catch (Exception e) {
-            log.error("⚠️ Rolling back archive for Policy {}", policy.getId(), e);
-            rollbackFiles(movedFiles, storagePath);
-            throw e;
+            log.error("❌ Archiving failed for Policy {}: {}", policy.getId(), e.getMessage(), e);
+            job.setStatus(ArchiveJob.Status.FAILED);
+            job.setFailedReason(e.getMessage());
+            archiveJobRepository.save(job);
         }
     }
 
-    /**
-     * Rollback only moved files
-     */
-    private void rollbackFiles(List<Path> movedFiles, String storageRoot) {
-        for (Path archivedFile : movedFiles) {
-            try {
-                Path relative = Paths.get(archivePath).relativize(archivedFile);
-                Path restorePath = Paths.get(storageRoot).resolve(relative);
-                Files.createDirectories(restorePath.getParent());
-                Files.move(archivedFile, restorePath, StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException ex) {
-                log.error("Rollback failed for file {} : {}", archivedFile, ex.getMessage());
-            }
-        }
-    }
+    private boolean processSingleHeader(DocumentHeader header, ArchiveJob job) {
+        try {
+            // Create DocumentArchive entry
+            DocumentArchive archive = new DocumentArchive();
+            archive.setDocumentHeader(header);
+            archive.setCollectionName(header.getCategoryMaster().getName());
+            archive.setDocName(header.getTitle());
+            archive.setObjectName(header.getFileNo());
+            archive.setCreatedAt(LocalDateTime.now());
+            archive.setStatus("PENDING");
+            archive.setArchiveJob(job);
+            documentArchiveRepository.save(archive);
 
-    /**
-     * Create zip for a given ArchiveJob (user download)
-     */
-    @Override
-    public File generateArchiveZip(Long jobId) throws IOException {
-        ArchiveJob job = archiveJobRepository.findById(jobId)
-                .orElseThrow(() -> new RuntimeException("ArchiveJob not found"));
+            // Build complete file paths
+            List<String> filePaths = header.getDocumentDetails().stream()
+                    .map(detail -> Paths.get(storagePath, detail.getPath()).toString())
+                    .collect(Collectors.toList());
 
-        List<DocumentHeader> headers = documentHeaderRepository.findByArchiveJob(job);
-        if (headers.isEmpty()) {
-            throw new FileNotFoundException("No documents archived for this job");
-        }
+            // Prepare API request
+            DocumentArchiveRequest request = DocumentArchiveRequest.builder()
+                    .collectionName(header.getCategoryMaster().getName())
+                    .comments(header.getTitle())
+                    .components(filePaths)
+                    .filePathRoot(storagePath)
+                    .media(media)
+                    .objectName(header.getFileNo())
+                    .options(options)
+                    .priority(priority)
+                    .qos(qos)
+                    .sourceServer(sourceServer)
+                    .build();
 
-        String archiveName = job.getArchiveName();
-        if (archiveName == null || archiveName.isBlank()) {
-            archiveName = "archive_job_" + jobId;
-        }
+            HttpHeaders httpHeaders = new HttpHeaders();
+            httpHeaders.setContentType(MediaType.APPLICATION_JSON);
+            httpHeaders.set("Authorization", getValidToken());
 
-        archiveName = archiveName.replaceAll("_[0-9]+$", "");
+            HttpEntity<DocumentArchiveRequest> entity = new HttpEntity<>(request, httpHeaders);
 
-        File zipFile = new File(System.getProperty("java.io.tmpdir"), archiveName + ".zip");
+            log.info("Sending archive request for header {}: {}", header.getId(), request);
 
-        try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zipFile))) {
-            for (DocumentHeader header : headers) {
-                for (DocumentDetails details : header.getDocumentDetails()) {
-                    Path filePath = Paths.get(archivePath, details.getPath());
-                    if (Files.exists(filePath)) {
-                        ZipEntry entry = new ZipEntry(details.getPath());
-                        zos.putNextEntry(entry);
-                        Files.copy(filePath, zos);
-                        zos.closeEntry();
+            ResponseEntity<DocumentArchiveResponse> response = restTemplate.exchange(
+                    archiveUrl, HttpMethod.POST, entity, DocumentArchiveResponse.class);
+
+            log.info("Archive API response for header {}: {}", header.getId(), response.getBody());
+
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                DocumentArchiveResponse archiveResponse = response.getBody();
+
+                // Check for "ok" status instead of "success"
+                if ("ok".equalsIgnoreCase(archiveResponse.getStatusName())) {
+                    // Update archive record
+                    archive.setStatus("ARCHIVED");
+                    archive.setRequestId(archiveResponse.getRequestId());
+                    documentArchiveRepository.save(archive);
+
+                    // Update document status
+                    header.setArchive(true);
+                    header.setArchiveJob(job);
+                    documentHeaderRepository.save(header);
+
+                    for (DocumentDetails detail : header.getDocumentDetails()) {
+                        detail.setArchive(true);
                     }
-                }
-            }
-        }
+                    documentDetailsRepository.saveAll(header.getDocumentDetails());
 
-        return zipFile;
+                    return true;
+                } else {
+                    String errorMsg = archiveResponse.getStatusDescription();
+                    log.error("API returned error for header {}: {}", header.getId(), errorMsg);
+                    archive.setStatus("FAILED");
+                    archive.setFailedReason(errorMsg);
+                    documentArchiveRepository.save(archive);
+                    return false;
+                }
+            } else {
+                String errorMsg = "HTTP Status: " + response.getStatusCode();
+                log.error("API call failed for header {}: {}", header.getId(), errorMsg);
+                archive.setStatus("FAILED");
+                archive.setFailedReason(errorMsg);
+                documentArchiveRepository.save(archive);
+                return false;
+            }
+        } catch (Exception e) {
+            log.error("❌ API call failed for header {}: {}", header.getId(), e.getMessage(), e);
+            return false;
+        }
+    }
+
+    private synchronized String getValidToken() {
+        if (authToken == null || tokenExpiry == null || tokenExpiry.isBefore(LocalDateTime.now().minusMinutes(5))) {
+            loginAndFetchToken();
+        }
+        return authToken;
+    }
+
+    private synchronized void ensureValidToken() {
+        if (authToken == null || tokenExpiry == null || tokenExpiry.isBefore(LocalDateTime.now().minusMinutes(5))) {
+            loginAndFetchToken();
+        }
+    }
+
+    private void loginAndFetchToken() {
+        try {
+            LoginRequest loginRequest = new LoginRequest(apiUsername, apiPassword);
+            ResponseEntity<LoginResponse> response = restTemplate.postForEntity(
+                    loginUrl, loginRequest, LoginResponse.class);
+
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                this.authToken = response.getBody().getToken();
+                // The API already returns "Bearer " prefix, so we don't need to add it
+                this.tokenExpiry = LocalDateTime.now().plusHours(1);
+                log.info("✅ Successfully obtained API token");
+            } else {
+                throw new RuntimeException("Login failed with status: " + response.getStatusCode());
+            }
+        } catch (Exception e) {
+            log.error("❌ API login failed: {}", e.getMessage(), e);
+            throw new RuntimeException("API authentication failed", e);
+        }
     }
 
 

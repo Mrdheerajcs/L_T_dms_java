@@ -76,6 +76,6 @@ public class ArchiveJob {
     }
 
     public enum Status {
-        WAITING, IN_PROGRESS, ARCHIVED, FAILED
+        WAITING, IN_PROGRESS, ARCHIVED, FAILED,PARTIAL_SUCCESS
     }
 }

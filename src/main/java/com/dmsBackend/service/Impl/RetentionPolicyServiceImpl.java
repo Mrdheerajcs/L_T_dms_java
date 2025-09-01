@@ -3,31 +3,18 @@ package com.dmsBackend.service.Impl;
 import com.dmsBackend.ArchiveCodes.ArchiveJob;
 import com.dmsBackend.ArchiveCodes.ArchiveJobRepository;
 import com.dmsBackend.entity.*;
-import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.NewRetentionPolicyRequest;
-import com.dmsBackend.response.RetentionPolicyRequest;
 import com.dmsBackend.service.RetentionPolicyService;
-import jakarta.annotation.PostConstruct;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.ApplicationContext;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.IOException;
-import java.nio.file.*;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 @Slf4j
@@ -42,6 +29,9 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
     @Autowired
     private DepartmentMasterRepository departmentMasterRepository;
 
+    @Autowired
+    private CategoryMasterRepository categoryMasterRepository; // ✅ added
+
     public RetentionPolicyServiceImpl(
             RetentionPolicyRepository retentionPolicyRepository,
             ArchiveJobRepository archiveJobRepository) {
@@ -51,7 +41,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         log.info("RetentionPolicyServiceImpl initialized - Automatic scheduling should be active");
     }
 
-
+    // ---------------- CREATE POLICY ----------------
     @Override
     @Transactional
     public RetentionPolicy NewCreatePolicy(NewRetentionPolicyRequest newRequest) {
@@ -79,6 +69,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         return savedPolicy;
     }
 
+    // ---------------- FIND ALL ----------------
     @Override
     public List<RetentionPolicy> findAll() {
         List<RetentionPolicy> policies = retentionPolicyRepository.findAll();
@@ -96,7 +87,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                 .toList();
     }
 
-
+    // ---------------- UPDATE POLICY ----------------
     @Override
     @Transactional
     public RetentionPolicy updateNewPolicy(Long id, NewRetentionPolicyRequest req) {
@@ -123,11 +114,14 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                 branchMasterRepository.findById(Math.toIntExact(req.getBranchId())).orElse(null));
         existing.setDepartment(req.getDepartmentId() == null ? null :
                 departmentMasterRepository.findById(Math.toIntExact(req.getDepartmentId())).orElse(null));
+        existing.setCategory(req.getCategoryId() == null ? null :
+                categoryMasterRepository.findById(Math.toIntExact(req.getCategoryId())).orElse(null));
 
         existing.setUpdatedOn(LocalDateTime.now());
 
         RetentionPolicy updatedPolicy = retentionPolicyRepository.save(existing);
 
+        // Update ArchiveJob as well
         ArchiveJob job = archiveJobRepository.findByRetentionPolicyId(updatedPolicy.getId());
         if (job != null) {
             job.setPolicyType(updatedPolicy.getPolicyType().name());
@@ -144,13 +138,12 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         return updatedPolicy;
     }
 
-
+    // ---------------- NAME GENERATION ----------------
     private String generateRetentionName(NewRetentionPolicyRequest req) {
         String period = "";
         if (req.getFromdate() != null && req.getTodate() != null) {
             DateTimeFormatter startFmt = DateTimeFormatter.ofPattern("ddMMMyyyy");
             DateTimeFormatter endFmt   = DateTimeFormatter.ofPattern("ddMMMyyyy");
-
             period = req.getFromdate().format(startFmt) + "-" + req.getTodate().format(endFmt);
         } else if (req.getFromdate() != null) {
             period = req.getFromdate().format(DateTimeFormatter.ofPattern("ddMMMyyyy"));
@@ -176,9 +169,19 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             }
         }
 
-        return "ARCH_" + period + "_" + branchName + "_" + deptName;
+        String categoryName = "AllCat";
+        if (req.getCategoryId() != null) {
+            CategoryMaster cat = categoryMasterRepository.findById(Math.toIntExact(req.getCategoryId()))
+                    .orElse(null);
+            if (cat != null && cat.getName() != null) {
+                categoryName = cat.getName().replaceAll("\\s+", "");
+            }
+        }
+
+        return "ARCH_" + period + "_" + branchName + "_" + deptName + "_" + categoryName;
     }
 
+    // ---------------- ENTITY MAPPING ----------------
     private RetentionPolicy mapToNewEntity(RetentionPolicy policy, NewRetentionPolicyRequest req) {
         policy.setDescription(req.getDescription());
 
@@ -215,13 +218,20 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             policy.setDepartment(null);
         }
 
-        policy.setCategory(null);
+        if (req.getCategoryId() != null) {
+            CategoryMaster category = categoryMasterRepository.findById(Math.toIntExact(req.getCategoryId()))
+                    .orElse(null);
+            policy.setCategory(category);
+        } else {
+            policy.setCategory(null);
+        }
 
         String generatedName = generateRetentionName(req);
         policy.setArchiveName(generatedName);
         return policy;
     }
 
+    // ---------------- VALIDATION ----------------
     private static final DateTimeFormatter PERIOD_FMT =
             DateTimeFormatter.ofPattern("dd MMMM yyyy 'at' HH:mm");
 
@@ -237,6 +247,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                 from, to,
                 req.getBranchId(),
                 req.getDepartmentId(),
+                req.getCategoryId(),
                 excludeId
         );
 
@@ -256,6 +267,4 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             );
         }
     }
-
-
 }

@@ -33,6 +33,9 @@ public class DocumentDetails {
     @Column(name = "updated_on")
     private Timestamp updatedOn;
 
+    @Column(name = "archive", nullable = false)
+    private Boolean archive = false;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "document_header_id", nullable = false)
     @JsonIgnoreProperties({"documentDetails"})

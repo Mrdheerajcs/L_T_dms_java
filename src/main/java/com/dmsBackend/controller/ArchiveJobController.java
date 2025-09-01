@@ -29,20 +29,20 @@ public class ArchiveJobController {
         this.archiveService = archiveService;
     }
 
-    @GetMapping("/download/{jobId}")
-    public ResponseEntity<Resource> downloadArchive(@PathVariable("jobId") Long jobId) throws IOException {
-        ArchiveJob arobj = archiveJobRepository.findByRetentionPolicyId(jobId);
-        File zipFile = archiveService.generateArchiveZip(arobj.getId());
-
-        InputStreamResource resource = new InputStreamResource(new FileInputStream(zipFile));
-
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + zipFile.getName())
-                .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Disposition")
-                .contentLength(zipFile.length())
-                .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .body(resource);
-    }
+//    @GetMapping("/download/{jobId}")
+//    public ResponseEntity<Resource> downloadArchive(@PathVariable("jobId") Long jobId) throws IOException {
+//        ArchiveJob arobj = archiveJobRepository.findByRetentionPolicyId(jobId);
+//        File zipFile = archiveService.generateArchiveZip(arobj.getId());
+//
+//        InputStreamResource resource = new InputStreamResource(new FileInputStream(zipFile));
+//
+//        return ResponseEntity.ok()
+//                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + zipFile.getName())
+//                .header(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Disposition")
+//                .contentLength(zipFile.length())
+//                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+//                .body(resource);
+//    }
 
 
     @GetMapping("/getALL/DhashboardData")

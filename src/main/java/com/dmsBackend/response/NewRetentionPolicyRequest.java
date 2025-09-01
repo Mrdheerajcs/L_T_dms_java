@@ -19,5 +19,6 @@ public class NewRetentionPolicyRequest {
     private RetentionPolicy.PolicyType policyType;
     private Long departmentId;
     private Long branchId;
+    private Long categoryId;
 
 }
