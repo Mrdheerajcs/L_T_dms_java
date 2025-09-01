@@ -35,6 +35,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     private final DocumentHeaderRepository documentHeaderRepository;
     private final CategoryMasterRepository categoryMasterRepository;
 
+
+
     @Autowired
     private PDFGenerator pdfGenerator;
 
@@ -54,6 +56,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     private final DocumentDetailsRepository documentDetailsRepository;
     private final DepartmentMasterRepository departmentMasterRepository;
     private final BranchMasterRepository branchMasterRepository;
+
+
 
     @Autowired
     private QRCodeGenerator qrCodeGenerator;
@@ -951,6 +955,24 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         // You can log or return the filename for debugging or further use
         System.out.println("Generated file: " + fileName);
     }
+
+    @Override
+    public DocumentResponse2 getDocumentsByFileNo(String fileNo) {
+        DocumentHeader header = documentHeaderRepository.findByFileNo(fileNo)
+                .orElseThrow(() -> new RuntimeException("Document not found with fileNo: " + fileNo));
+
+        List<DocumentResponse2.FileInfo> fileInfos = header.getDocumentDetails().stream()
+                .map(d -> new DocumentResponse2.FileInfo(d.getDocName(), d.getVersion(),d.getPath()))
+                .collect(Collectors.toList());
+
+        return new DocumentResponse2(
+                header.getFileNo(),
+                header.getTitle(),
+                header.getSubject(),
+                fileInfos
+        );
+    }
+
 
 
 

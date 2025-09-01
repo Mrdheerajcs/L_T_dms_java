@@ -714,4 +714,9 @@ public class DocumentController {
         return documentDetailsService.getTop10FileTypesByYear();
     }
 
+    @GetMapping("/getFile/{fileNo}")
+    public ResponseEntity<DocumentResponse2> getDocuments(@PathVariable String fileNo) {
+        return ResponseEntity.ok(documentHeaderService.getDocumentsByFileNo(fileNo));
+    }
+
 }

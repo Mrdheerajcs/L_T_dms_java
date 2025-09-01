@@ -148,4 +148,5 @@ public interface DocumentHeaderService {
     ApiResponse<DocumentHeader> findProjectByDocName(String docName);
     void exportDocumentsById(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception;
 
+    DocumentResponse2 getDocumentsByFileNo(String fileNo);
 }

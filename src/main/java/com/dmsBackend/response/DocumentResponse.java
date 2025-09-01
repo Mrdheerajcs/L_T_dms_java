@@ -5,6 +5,7 @@ import lombok.Data;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 public class DocumentResponse {
@@ -61,6 +62,8 @@ public class DocumentResponse {
         this.approvalStatus = approvalStatus.getDisplayName(); // Map enum to display name
         this.documentDetailsLength = documentDetailsLength;
     }
+
+
 
     public void setApprovalStatus(DocApprovalStatus approvalStatus) {
         this.approvalStatus = approvalStatus.getDisplayName(); // Map Enum to Display Name
