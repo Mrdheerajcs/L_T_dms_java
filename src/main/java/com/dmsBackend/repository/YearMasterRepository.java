@@ -21,13 +21,15 @@ public interface YearMasterRepository extends JpaRepository<YearMaster,Integer> 
         FROM year_master y
         ORDER BY
             CASE
-                WHEN y.is_active = TRUE AND DATE(y.updated_on) = CURRENT_DATE THEN 0
-                WHEN y.is_active = TRUE THEN 1
+                WHEN y.is_active = 1 AND DATE(y.updated_on) = CURRENT_DATE THEN 0
+                WHEN y.is_active = 1 THEN 1
                 ELSE 2
             END ASC,
             y.updated_on DESC
         """, nativeQuery = true)
     List<YearMaster> findAllYearMasterOrdered();
+
+
 
 
 }

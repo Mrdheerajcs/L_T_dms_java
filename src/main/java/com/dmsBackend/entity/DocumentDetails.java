@@ -36,6 +36,8 @@ public class DocumentDetails {
     @Column(name = "archive", nullable = false)
     private Boolean archive = false;
 
+    @Column(name = "archive_requestId")
+    private Long requestId;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "document_header_id", nullable = false)
     @JsonIgnoreProperties({"documentDetails"})

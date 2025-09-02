@@ -101,7 +101,6 @@ public class ArchiveServicesImpl implements ArchiveService {
             List<DocumentHeader> headers = documentHeaderRepository.findApprovedDocsWithinPeriod(
                     policy.getFromdate(), policy.getTodate(), branchId, deptId, categoryId);
 
-            // Filter out already archived documents
             headers = headers.stream()
                     .filter(header -> !header.isArchive() &&
                             header.getApprovalStatus() == DocApprovalStatus.APPROVED)
@@ -115,53 +114,73 @@ public class ArchiveServicesImpl implements ArchiveService {
                 return;
             }
 
+            // initialize header + details counts
             job.setTotalFiles(headers.size());
             job.setArchivedFiles(0);
             job.setFailedFiles(0);
+
+            int totalDocs = headers.stream()
+                    .mapToInt(h -> h.getDocumentDetails().size())
+                    .sum();
+            job.setTotalDocuments(totalDocs);
+            job.setArchivedDocuments(0);
+            job.setFailedDocuments(0);
+
             archiveJobRepository.save(job);
 
-            // Ensure we have a valid token
             ensureValidToken();
 
-            int archivedCount = 0;
-            int failedCount = 0;
+            int archivedHeaders = 0;
+            int failedHeaders = 0;
+            int archivedDocs = 0;
+            int failedDocs = 0;
             List<String> failureReasons = new ArrayList<>();
 
             for (DocumentHeader header : headers) {
                 try {
-                    boolean success = processSingleHeader(header, job);
-                    if (success) {
-                        archivedCount++;
+                    ArchiveResult result = processSingleHeader(header, job);
+
+                    if (result.headerArchived) {
+                        archivedHeaders++;
+                        archivedDocs += result.archivedDocs;
                     } else {
-                        failedCount++;
+                        failedHeaders++;
+                        failedDocs += result.failedDocs;
                         failureReasons.add("Failed to archive header: " + header.getId());
                     }
                 } catch (Exception e) {
-                    failedCount++;
+                    failedHeaders++;
+                    failedDocs += header.getDocumentDetails().size();
                     failureReasons.add("Error archiving header " + header.getId() + ": " + e.getMessage());
                     log.error("❌ Failed to archive header {}: {}", header.getId(), e.getMessage(), e);
                 }
 
-                // Update counts after each header
-                job.setArchivedFiles(archivedCount);
-                job.setFailedFiles(failedCount);
+                // update counts progressively
+                job.setArchivedFiles(archivedHeaders);
+                job.setFailedFiles(failedHeaders);
+                job.setArchivedDocuments(archivedDocs);
+                job.setFailedDocuments(failedDocs);
                 archiveJobRepository.save(job);
             }
 
-            // Update final job status
-            if (failedCount == 0 && archivedCount > 0) {
+            // final status
+            if (failedHeaders == 0 && archivedHeaders > 0) {
                 job.setStatus(ArchiveJob.Status.ARCHIVED);
                 policy.setIsActive(false);
                 retentionPolicyRepository.save(policy);
-                log.info("✅ Successfully archived {} documents for policy {}", archivedCount, policy.getId());
-            } else if (archivedCount > 0) {
+                log.info("✅ Successfully archived {} headers and {} documents for policy {}",
+                        archivedHeaders, archivedDocs, policy.getId());
+            } else if (archivedHeaders > 0) {
                 job.setStatus(ArchiveJob.Status.PARTIAL_SUCCESS);
-                job.setFailedReason(String.join("; ", failureReasons.subList(0, Math.min(5, failureReasons.size()))));
-                log.warn("⚠️ Partially archived {} out of {} documents for policy {}", archivedCount, headers.size(), policy.getId());
+                job.setFailedReason(String.join("; ",
+                        failureReasons.subList(0, Math.min(5, failureReasons.size()))));
+                log.warn("⚠️ Partially archived {} out of {} headers for policy {}",
+                        archivedHeaders, headers.size(), policy.getId());
             } else {
                 job.setStatus(ArchiveJob.Status.FAILED);
-                job.setFailedReason(String.join("; ", failureReasons.subList(0, Math.min(5, failureReasons.size()))));
-                log.error("❌ Failed to archive any documents for policy {}", policy.getId());
+                job.setFailedReason(String.join("; ",
+                        failureReasons.subList(0, Math.min(5, failureReasons.size()))));
+                log.error("❌ Failed to archive any headers for policy {}", policy.getId());
             }
 
             job.setArchivedOn(LocalDateTime.now());
@@ -175,9 +194,15 @@ public class ArchiveServicesImpl implements ArchiveService {
         }
     }
 
-    private boolean processSingleHeader(DocumentHeader header, ArchiveJob job) {
+    private static class ArchiveResult {
+        boolean headerArchived;
+        int archivedDocs;
+        int failedDocs;
+    }
+
+    private ArchiveResult processSingleHeader(DocumentHeader header, ArchiveJob job) {
+        ArchiveResult result = new ArchiveResult();
         try {
-            // Create DocumentArchive entry
             DocumentArchive archive = new DocumentArchive();
             archive.setDocumentHeader(header);
             archive.setCollectionName(header.getCategoryMaster().getName());
@@ -188,12 +213,10 @@ public class ArchiveServicesImpl implements ArchiveService {
             archive.setArchiveJob(job);
             documentArchiveRepository.save(archive);
 
-            // Build complete file paths
             List<String> filePaths = header.getDocumentDetails().stream()
                     .map(detail -> Paths.get(storagePath, detail.getPath()).toString())
                     .collect(Collectors.toList());
 
-            // Prepare API request
             DocumentArchiveRequest request = DocumentArchiveRequest.builder()
                     .collectionName(header.getCategoryMaster().getName())
                     .comments(header.getTitle())
@@ -223,44 +246,54 @@ public class ArchiveServicesImpl implements ArchiveService {
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 DocumentArchiveResponse archiveResponse = response.getBody();
 
-                // Check for "ok" status instead of "success"
                 if ("ok".equalsIgnoreCase(archiveResponse.getStatusName())) {
-                    // Update archive record
+                    // ✅ success
+                    result.headerArchived = true;
+                    result.archivedDocs = header.getDocumentDetails().size();
+                    result.failedDocs = 0;
+
                     archive.setStatus("ARCHIVED");
                     archive.setRequestId(archiveResponse.getRequestId());
                     documentArchiveRepository.save(archive);
 
-                    // Update document status
+                    header.setRequestId(Long.valueOf(archiveResponse.getRequestId()));
                     header.setArchive(true);
                     header.setArchiveJob(job);
                     documentHeaderRepository.save(header);
 
                     for (DocumentDetails detail : header.getDocumentDetails()) {
                         detail.setArchive(true);
+                        detail.setRequestId(Long.valueOf(archiveResponse.getRequestId()));
                     }
                     documentDetailsRepository.saveAll(header.getDocumentDetails());
 
-                    return true;
                 } else {
-                    String errorMsg = archiveResponse.getStatusDescription();
-                    log.error("API returned error for header {}: {}", header.getId(), errorMsg);
+                    // ❌ failed
+                    result.headerArchived = false;
+                    result.archivedDocs = 0;
+                    result.failedDocs = header.getDocumentDetails().size();
+
                     archive.setStatus("FAILED");
-                    archive.setFailedReason(errorMsg);
+                    archive.setFailedReason(archiveResponse.getStatusDescription());
                     documentArchiveRepository.save(archive);
-                    return false;
                 }
             } else {
-                String errorMsg = "HTTP Status: " + response.getStatusCode();
-                log.error("API call failed for header {}: {}", header.getId(), errorMsg);
+                // ❌ HTTP failure
+                result.headerArchived = false;
+                result.archivedDocs = 0;
+                result.failedDocs = header.getDocumentDetails().size();
+
                 archive.setStatus("FAILED");
-                archive.setFailedReason(errorMsg);
+                archive.setFailedReason("HTTP Status: " + response.getStatusCode());
                 documentArchiveRepository.save(archive);
-                return false;
             }
         } catch (Exception e) {
+            result.headerArchived = false;
+            result.archivedDocs = 0;
+            result.failedDocs = header.getDocumentDetails().size();
             log.error("❌ API call failed for header {}: {}", header.getId(), e.getMessage(), e);
-            return false;
         }
+        return result;
     }
 
     private synchronized String getValidToken() {

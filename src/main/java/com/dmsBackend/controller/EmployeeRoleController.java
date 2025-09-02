@@ -58,6 +58,16 @@ public class EmployeeRoleController {
 
 
 
+    @PostMapping("/assign")
+    public ResponseEntity<EmployeeRole> assignRole(
+            @RequestParam Integer empId,
+            @RequestParam Integer roleId
+            ) {
+
+        EmployeeRole result = employeeRoleService.createOrUpdateEmployeeRole(empId, roleId);
+        return ResponseEntity.ok(result);
+    }
+
     @GetMapping("/employee/{employeeId}")
     public EmployeeRoleResponse getEmployeeWithRoles(@PathVariable Integer employeeId) {
         try {

@@ -12,13 +12,13 @@ import com.dmsBackend.response.EmployeeRoleResponse;
 import com.dmsBackend.service.EmployeeRoleService;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.RoleMasterService;
-import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
-import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -79,6 +79,37 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
         }
         return employeeRoleRepository.save(employeeRole);
 
+    }
+
+
+    @Override
+    @Transactional
+    public EmployeeRole createOrUpdateEmployeeRole(Integer empId, Integer roleId) {
+        Employee emp = employeeRepository.findById(empId)
+                .orElseThrow(() -> new RuntimeException("Employee not found with id " + empId));
+        RoleMaster role = roleMasterRepository.findById(roleId)
+                .orElseThrow(() -> new RuntimeException("Role not found with id " + roleId));
+
+        User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
+
+
+        return employeeRoleRepository.findByEmpId_IdAndRoleId_Id(empId, roleId)
+                .map(existing -> {
+                    existing.setActive(true);
+                    existing.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+                    existing.setUpdatedBy(currentEmployee);
+                    return employeeRoleRepository.save(existing);
+                })
+                .orElseGet(() -> {
+                    EmployeeRole newRole = new EmployeeRole();
+                    newRole.setEmpId(emp);
+                    newRole.setRoleId(role);
+                    newRole.setActive(true);
+                    newRole.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+                    newRole.setCreatedBy(currentEmployee);
+                    return employeeRoleRepository.save(newRole);
+                });
     }
 
     @Override

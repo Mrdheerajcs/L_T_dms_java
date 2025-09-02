@@ -58,9 +58,15 @@ public class ArchiveJob {
     @Enumerated(EnumType.STRING)
     private Status status = Status.WAITING;
 
+    //headers
     private Integer totalFiles = 0;
     private Integer archivedFiles = 0;
     private Integer failedFiles = 0;
+
+    //details
+    private Integer totalDocuments = 0;
+    private Integer archivedDocuments = 0;
+    private Integer failedDocuments = 0;
 
     private String failedReason;
 

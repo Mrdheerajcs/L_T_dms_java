@@ -7,6 +7,8 @@ import com.dmsBackend.response.AllEmployeeRoleResponse;
 import com.dmsBackend.response.EmployeeResponse;
 import com.dmsBackend.response.EmployeeRoleResponse;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.util.List;
 
 @Service
@@ -17,6 +19,9 @@ public interface EmployeeRoleService {
 
    // public String deactivateEmployeeRole(Integer empId, Integer roleId);
 
+
+    @Transactional
+    EmployeeRole createOrUpdateEmployeeRole(Integer empId, Integer roleId);
 
     List<EmployeeRole> findAll();
 

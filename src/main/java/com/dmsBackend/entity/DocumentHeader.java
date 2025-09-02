@@ -65,7 +65,8 @@ public class DocumentHeader {
     @Column(name = "is_active", nullable = false)
     private boolean active;
 
-
+    @Column(name = "archive_requestId")
+    private Long requestId;
 
     @ManyToOne
     @JoinColumn(name = "archive_job_id") // foreign key in document_header table
