@@ -9,7 +9,17 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Entity
-@Table(name = "document_archive")
+@Table(
+        name = "document_archive",
+        indexes = {
+                @Index(name = "idx_docarchive_docid", columnList = "docid"),
+                @Index(name = "idx_docarchive_archivejob", columnList = "archiveJobId"),
+                @Index(name = "idx_docarchive_docname", columnList = "docname"),
+                @Index(name = "idx_docarchive_version", columnList = "version"),
+                @Index(name = "idx_docarchive_status", columnList = "status"),
+                @Index(name = "idx_docarchive_requestid", columnList = "requestid")
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor

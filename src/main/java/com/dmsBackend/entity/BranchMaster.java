@@ -15,7 +15,10 @@ import java.util.List;
 @Getter
 @Setter
 @Entity
-@Table(name = "branch_master")
+@Table(name = "branch_master", indexes = {
+        @Index(name = "idx_branch_name", columnList = "name"),
+        @Index(name = "idx_branch_active", columnList = "is_Active")
+})
 public class BranchMaster {
 
     @Id

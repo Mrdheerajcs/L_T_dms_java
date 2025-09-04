@@ -12,6 +12,15 @@ import java.sql.Timestamp;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@Table(
+        name = "notification",
+        indexes = {
+                @Index(name = "idx_notif_employee", columnList = "employee_id"),
+                @Index(name = "idx_notif_type", columnList = "type"),
+                @Index(name = "idx_notif_isread", columnList = "isRead"),
+                @Index(name = "idx_notif_reference", columnList = "reference_id, reference_type")
+        }
+)
 public class Notification {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

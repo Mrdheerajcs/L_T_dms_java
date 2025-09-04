@@ -14,7 +14,16 @@ import java.sql.Timestamp;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "EmpRole")
+@Table(
+        name = "EmpRole",
+        indexes = {
+                @Index(name = "idx_emplo_empid", columnList = "emp_id"),
+                @Index(name = "idx_emplo_roleid", columnList = "role_id"),
+                @Index(name = "idx_emplo_isactive", columnList = "isActive"),
+                @Index(name = "idx_emplo_updatedby", columnList = "updatedById"),
+                @Index(name = "idx_emplo_createdby", columnList = "createdById")
+        }
+)
 public class EmployeeRole {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -15,6 +15,16 @@ import java.util.List;
 @Getter
 @Setter
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
+@Table(name = "document_header", indexes = {
+        @Index(name = "idx_file_no", columnList = "file_no"),
+        @Index(name = "idx_title", columnList = "title"),
+        @Index(name = "idx_subject", columnList = "subject"),
+        @Index(name = "idx_category_id", columnList = "category_id"),
+        @Index(name = "idx_year_id", columnList = "year_id"),
+        @Index(name = "idx_employee_id", columnList = "employee_id"),
+        @Index(name = "idx_archive", columnList = "archive"),
+        @Index(name = "idx_approval_status", columnList = "approval_status")
+})
 public class DocumentHeader {
 
     @Id

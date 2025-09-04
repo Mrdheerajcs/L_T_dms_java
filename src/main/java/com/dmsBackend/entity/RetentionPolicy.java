@@ -12,7 +12,18 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 
 @Entity
-@Table(name = "retention_policies")
+@Table(
+        name = "retention_policies",
+        indexes = {
+                @Index(name = "idx_retention_department", columnList = "department_id"),
+                @Index(name = "idx_retention_branch", columnList = "branch_id"),
+                @Index(name = "idx_retention_category", columnList = "category_id"),
+                @Index(name = "idx_retention_archivename", columnList = "archiveName"),
+                @Index(name = "idx_retention_isactive", columnList = "isActive"),
+                @Index(name = "idx_retention_policytype", columnList = "policyType"),
+                @Index(name = "idx_retention_date", columnList = "retention_date")
+        }
+)
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

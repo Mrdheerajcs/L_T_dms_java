@@ -11,6 +11,13 @@ import java.sql.Timestamp;
 @Entity
 @Getter
 @Setter
+@Table(name = "document_details", indexes = {
+        @Index(name = "idx_doc_name", columnList = "docName"),
+        @Index(name = "idx_doc_path", columnList = "path"),
+        @Index(name = "idx_doc_version", columnList = "version"),
+        @Index(name = "idx_doc_archive", columnList = "archive"),
+        @Index(name = "idx_doc_header_id", columnList = "document_header_id")
+})
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class DocumentDetails {
 

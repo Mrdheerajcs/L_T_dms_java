@@ -9,7 +9,10 @@ import java.sql.Timestamp;
 
 
 @Entity
-@Table(name = "file_type_master")
+@Table(name = "file_type_master", indexes = {
+        @Index(name = "idx_file_type", columnList = "file_type"),
+        @Index(name = "idx_extension", columnList = "extension")
+})
 @Getter
 @Setter
 public class FilesTypeMaster {

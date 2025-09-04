@@ -11,6 +11,10 @@ import java.sql.Timestamp;
 @Entity
 @Getter
 @Setter
+@Table(name = "category_master", indexes = {
+        @Index(name = "idx_category_name", columnList = "name"),
+        @Index(name = "idx_category_active", columnList = "is_active")
+})
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class CategoryMaster {
     @Id

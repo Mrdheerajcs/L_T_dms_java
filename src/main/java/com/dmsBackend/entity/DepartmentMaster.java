@@ -13,6 +13,10 @@ import java.util.List;
 @Entity
 @Getter
 @Setter
+@Table(name = "department_master", indexes = {
+        @Index(name = "idx_department_name", columnList = "name"),
+        @Index(name = "idx_department_branch", columnList = "branch_master_id")
+})
 public class DepartmentMaster {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

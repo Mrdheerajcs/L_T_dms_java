@@ -10,6 +10,10 @@ import java.sql.Timestamp;
 @Entity
 @Getter
 @Setter
+@Table(name = "year_master", indexes = {
+        @Index(name = "idx_year_name", columnList = "name"),
+        @Index(name = "idx_year_active", columnList = "is_Active")
+})
 public class YearMaster {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
