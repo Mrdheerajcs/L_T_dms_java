@@ -54,4 +54,6 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     List<DocumentDetails> findDocumentsNotArchivedAndApproved(@Param("archivePrefix") String archivePrefix);
 
 
+    @Query("SELECT d FROM DocumentDetails d WHERE d.path = :filePath")
+    DocumentDetails findByFilePath(@Param("filePath") String filePath);
 }

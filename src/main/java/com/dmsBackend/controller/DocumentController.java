@@ -719,4 +719,13 @@ public class DocumentController {
         return ResponseEntity.ok(documentHeaderService.getDocumentsByFileNo(fileNo));
     }
 
+
+    @PostMapping("/compare")
+    public ResponseEntity<ApiResponse<FileCompareResponse>> compareFiles(@RequestBody FileCompareRequest request) {
+        logger.info("Comparing files with IDs: {} vs {}", request.getFirstFileId(), request.getSecondFileId());
+        ApiResponse<FileCompareResponse> response = documentDetailsService.compareFiles(request);
+        return ResponseEntity.status(response.getStatus()).body(response);
+    }
+
+
 }

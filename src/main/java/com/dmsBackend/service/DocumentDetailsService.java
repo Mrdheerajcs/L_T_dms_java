@@ -1,10 +1,7 @@
 package com.dmsBackend.service;
 
 import com.dmsBackend.entity.*;
-import com.dmsBackend.response.ApiResponse;
-import com.dmsBackend.response.DocumentDetailsResponse;
-import com.dmsBackend.response.DocumentSaveRequest;
-import com.dmsBackend.response.FileTypeCountDTO;
+import com.dmsBackend.response.*;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -35,4 +32,8 @@ public interface DocumentDetailsService {
 
 
     List<FileTypeCountDTO> getTop10FileTypesByYear();
+
+    ApiResponse<FileCompareResponse> compareFiles(FileCompareRequest request);
+
+
 }
