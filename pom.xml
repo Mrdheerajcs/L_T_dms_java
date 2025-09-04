@@ -99,12 +99,12 @@
 		</dependency>
 
 		<!-- JACOB (provided, not packaged) -->
-		<dependency>
-			<groupId>net.sf.jacob-project</groupId>
-			<artifactId>jacob</artifactId>
-			<version>1.21</version>
-			<scope>provided</scope>
-		</dependency>
+<!--		<dependency>-->
+<!--			<groupId>net.sf.jacob-project</groupId>-->
+<!--			<artifactId>jacob</artifactId>-->
+<!--			<version>1.21</version>-->
+<!--			<scope>provided</scope>-->
+<!--		</dependency>-->
 
 		<!-- Servlet/JAXB -->
 		<dependency>
