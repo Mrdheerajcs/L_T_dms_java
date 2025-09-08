@@ -10,7 +10,7 @@ public class FileCompareResponse {
     private double similarityPercentage;
     private List<DifferenceHighlight> differences;
     private FileComparisonResult comparisonResult;
-    private String diffImagePath; // ✅ for image differences
+    private String diffImagePath;
 
     public FileCompareResponse() {}
 
@@ -20,7 +20,6 @@ public class FileCompareResponse {
         this.similarityPercentage = similarityPercentage;
     }
 
-    // ✅ static inner class
     @Data
     public static class FileComparisonResult {
         private FileContent leftFile;
@@ -39,7 +38,6 @@ public class FileCompareResponse {
         }
     }
 
-    // ✅ static inner class
     @Data
     public static class FileContent {
         private String fileName;
@@ -47,24 +45,37 @@ public class FileCompareResponse {
         private String filePath;
         private List<String> lines;
         private String fileType;
+        private String content;           // Full text content
+        private String highlightedContent; // Content with HTML highlighting
 
         public FileContent() {}
 
-        public FileContent(String fileName, String version, String filePath, List<String> lines, String fileType) {
+        public FileContent(String fileName, String version, String filePath,
+                           List<String> lines, String fileType) {
             this.fileName = fileName;
             this.version = version;
             this.filePath = filePath;
             this.lines = lines;
             this.fileType = fileType;
+            this.content = lines != null ? String.join("\n", lines) : "";
+        }
+
+        public FileContent(String fileName, String version, String filePath,
+                           List<String> lines, String fileType, String content) {
+            this.fileName = fileName;
+            this.version = version;
+            this.filePath = filePath;
+            this.lines = lines;
+            this.fileType = fileType;
+            this.content = content;
         }
     }
 
-    // ✅ static inner class
     @Data
     public static class DifferenceHighlight {
         private int leftLineNumber;
         private int rightLineNumber;
-        private String type; // ADDED, DELETED, MODIFIED, IMAGE_DIFF
+        private String type;
         private String leftContent;
         private String rightContent;
         private String color;
@@ -82,7 +93,6 @@ public class FileCompareResponse {
         }
     }
 
-    // ✅ static inner class
     @Data
     public static class ComparisonSummary {
         private int totalLinesAdded;

@@ -12,6 +12,12 @@ import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.poi.hwpf.HWPFDocument;
+import org.apache.poi.hwpf.extractor.WordExtractor;
+import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.tika.Tika;
 
 import org.slf4j.Logger;
@@ -27,12 +33,15 @@ import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.sql.Timestamp;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -378,6 +387,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     }
 
     // ===================== COMPARE FILES =====================
+
     @Override
     public ApiResponse<FileCompareResponse> compareFiles(FileCompareRequest request) {
         Optional<DocumentDetails> file1Opt = documentDetailsRepository.findById(request.getFirstFileId());
@@ -406,13 +416,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             String mime2 = tika.detect(p2);
 
             logger.info("Detected MIME types -> file1: {} | file2: {}", mime1, mime2);
-            logger.info("File1 name: '{}'", file1.getDocName());
-            logger.info("File2 name: '{}'", file2.getDocName());
 
             String fileType1 = getFileTypeFromName(file1.getDocName());
             String fileType2 = getFileTypeFromName(file2.getDocName());
-
-            logger.info("File1 type (ext): '{}' | File2 type (ext): '{}'", fileType1, fileType2);
 
             List<FileCompareResponse.DifferenceHighlight> differences = new ArrayList<>();
             FileCompareResponse.ComparisonSummary summary;
@@ -451,35 +457,42 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
                 return ResponseUtils.createSuccessResponse(compareResponse, new TypeReference<FileCompareResponse>() {});
             }
-            // DOCUMENT/PDF branch
-            else {
-                String content1 = tika.parseToString(p1);
-                String content2 = tika.parseToString(p2);
 
-                List<String> lines1 = Arrays.asList(content1.split("\\R"));
-                List<String> lines2 = Arrays.asList(content2.split("\\R"));
+            // TEXT-BASED FILES branch (PDF, Word, DOCX, TXT, etc.)
+            else if (isTextBasedFile(mime1, file1.getDocName()) && isTextBasedFile(mime2, file2.getDocName())) {
+                ComparisonResult textResult = generateTextBasedComparisonWithHighlighting(
+                        p1, p2, mime1, mime2, differences);
 
-                identical = content1.equals(content2);
-                similarity = calculateSimilarity(content1, content2);
-                summary = generateDetailedComparison(lines1, lines2, differences);
-                summary.setSimilarityPercentage(similarity);
+                identical = textResult.summary.getSimilarityPercentage() == 100.0;
+                similarity = textResult.summary.getSimilarityPercentage();
 
                 leftFile = new FileCompareResponse.FileContent(
                         file1.getDocName(), nv(file1.getVersion(), "1"),
-                        file1.getPath(), lines1, fileType1);
+                        file1.getPath(), Collections.emptyList(), fileType1);
+                leftFile.setContent(textResult.leftHighlightedContent); // Set the full highlighted content
+                leftFile.setHighlightedContent(textResult.leftHighlightedContent);
+
                 rightFile = new FileCompareResponse.FileContent(
                         file2.getDocName(), nv(file2.getVersion(), "1"),
-                        file2.getPath(), lines2, fileType2);
+                        file2.getPath(), Collections.emptyList(), fileType2);
+                rightFile.setContent(textResult.rightHighlightedContent); // Set the full highlighted content
+                rightFile.setHighlightedContent(textResult.rightHighlightedContent);
 
-                FileCompareResponse.FileComparisonResult comparisonResult =
-                        new FileCompareResponse.FileComparisonResult(leftFile, rightFile, differences, summary);
+                FileCompareResponse.FileComparisonResult fileComparisonResult =
+                        new FileCompareResponse.FileComparisonResult(leftFile, rightFile, differences, textResult.summary);
 
                 compareResponse = new FileCompareResponse(
                         identical, identical ? "Files are identical" : "Files are different", similarity);
-                compareResponse.setComparisonResult(comparisonResult);
+                compareResponse.setComparisonResult(fileComparisonResult);
                 compareResponse.setDifferences(differences);
 
                 return ResponseUtils.createSuccessResponse(compareResponse, new TypeReference<FileCompareResponse>() {});
+            }
+            else {
+                return ResponseUtils.createFailureResponse(
+                        null, new TypeReference<FileCompareResponse>() {},
+                        "Unsupported file types for comparison: " + mime1 + " and " + mime2,
+                        HttpStatus.BAD_REQUEST.value());
             }
 
         } catch (Exception e) {
@@ -491,15 +504,226 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         }
     }
 
-    private String sanitizeStoredPath(String p) {
-        if (p == null) return "";
-        String cleaned = p.trim();
-        if (cleaned.startsWith("ARCHIVED:")) {
-            cleaned = cleaned.substring("ARCHIVED:".length());
+    private boolean isTextBasedFile(String mimeType, String fileName) {
+        String lowerFileName = fileName.toLowerCase();
+        return mimeType.contains("text") ||
+                mimeType.contains("pdf") ||
+                mimeType.contains("word") ||
+                mimeType.contains("msword") ||
+                mimeType.contains("wordprocessingml") ||
+                lowerFileName.endsWith(".txt") ||
+                lowerFileName.endsWith(".pdf") ||
+                lowerFileName.endsWith(".doc") ||
+                lowerFileName.endsWith(".docx") ||
+                lowerFileName.endsWith(".rtf") ||
+                lowerFileName.endsWith(".odt");
+    }
+
+    private ComparisonResult generateTextBasedComparisonWithHighlighting(
+            Path filePath1, Path filePath2, String mimeType1, String mimeType2,
+            List<FileCompareResponse.DifferenceHighlight> differences) throws IOException {
+
+        // Extract text content based on file type
+        String content1 = extractTextFromFile(filePath1, mimeType1);
+        String content2 = extractTextFromFile(filePath2, mimeType2);
+
+        List<String> lines1 = Arrays.asList(content1.split("\\r?\\n"));
+        List<String> lines2 = Arrays.asList(content2.split("\\r?\\n"));
+
+        int totalLinesAdded = 0;
+        int totalLinesDeleted = 0;
+        int totalLinesModified = 0;
+        int maxLines = Math.max(lines1.size(), lines2.size());
+
+        // Track which lines are different
+        Set<Integer> addedLineNumbers = new HashSet<>();
+        Set<Integer> deletedLineNumbers = new HashSet<>();
+        Set<Integer> modifiedLineNumbers = new HashSet<>();
+
+        for (int i = 0; i < maxLines; i++) {
+            String line1 = i < lines1.size() ? lines1.get(i) : null;
+            String line2 = i < lines2.size() ? lines2.get(i) : null;
+
+            if (line1 == null && line2 != null) {
+                differences.add(new FileCompareResponse.DifferenceHighlight(-1, i + 1, "ADDED", "", line2, "#d4f6d4"));
+                addedLineNumbers.add(i + 1);
+                totalLinesAdded++;
+            } else if (line1 != null && line2 == null) {
+                differences.add(new FileCompareResponse.DifferenceHighlight(i + 1, -1, "DELETED", line1, "", "#f6d4d4"));
+                deletedLineNumbers.add(i + 1);
+                totalLinesDeleted++;
+            } else if (line1 != null && line2 != null && !line1.equals(line2)) {
+                differences.add(new FileCompareResponse.DifferenceHighlight(i + 1, i + 1, "MODIFIED", line1, line2, "#fff2d4"));
+                modifiedLineNumbers.add(i + 1);
+                totalLinesModified++;
+            }
         }
-        cleaned = cleaned.replace("\\", "/");
-        while (cleaned.startsWith("/")) cleaned = cleaned.substring(1);
-        return cleaned;
+
+        // Generate FULL content with highlighting - not just the differences
+        String leftHighlighted = generateFullDocumentWithHighlighting(content1, deletedLineNumbers, modifiedLineNumbers, true);
+        String rightHighlighted = generateFullDocumentWithHighlighting(content2, addedLineNumbers, modifiedLineNumbers, false);
+
+        double similarity = calculateSimilarity(content1, content2);
+
+        FileCompareResponse.ComparisonSummary summary = new FileCompareResponse.ComparisonSummary(
+                totalLinesAdded, totalLinesDeleted, totalLinesModified, differences.size(), similarity);
+
+        ComparisonResult result = new ComparisonResult();
+        result.summary = summary;
+        result.leftHighlightedContent = leftHighlighted;
+        result.rightHighlightedContent = rightHighlighted;
+
+        return result;
+    }
+
+    private String generateFullDocumentWithHighlighting(String content, Set<Integer> changedLineNumbers,
+                                                        Set<Integer> modifiedLineNumbers, boolean isLeftFile) {
+
+        if (content == null || content.trim().isEmpty()) {
+            return "<div class='no-content'>No content available</div>";
+        }
+
+        StringBuilder html = new StringBuilder();
+        html.append("<div class='full-document-content'>");
+
+        String[] contentLines = content.split("\\r?\\n", -1);
+
+        for (int i = 0; i < contentLines.length; i++) {
+            int lineNumber = i + 1;
+            String line = contentLines[i];
+
+            if (line.trim().isEmpty()) {
+                html.append("<div class='document-line empty-line'>&nbsp;</div>");
+                continue;
+            }
+
+            String escapedLine = escapeHtml(line);
+
+            // Apply highlighting based on change type
+            if (modifiedLineNumbers.contains(lineNumber)) {
+                // Modified lines (present in both files but different)
+                html.append("<div class='document-line modified'>").append(escapedLine).append("</div>");
+            } else if (changedLineNumbers.contains(lineNumber)) {
+                // Added or deleted lines
+                String cssClass = isLeftFile ? "deleted" : "added";
+                html.append("<div class='document-line ").append(cssClass).append("'>").append(escapedLine).append("</div>");
+            } else {
+                // Unchanged lines
+                html.append("<div class='document-line'>").append(escapedLine).append("</div>");
+            }
+        }
+
+        html.append("</div>");
+        return html.toString();
+    }
+
+
+
+
+
+    private String extractTextFromFile(Path filePath, String mimeType) throws IOException {
+        if (mimeType.contains("pdf") || filePath.toString().toLowerCase().endsWith(".pdf")) {
+            return extractTextFromPdf(filePath);
+        } else if (mimeType.contains("word") || mimeType.contains("msword") ||
+                filePath.toString().toLowerCase().endsWith(".doc")) {
+            return extractTextFromDoc(filePath);
+        } else if (mimeType.contains("wordprocessingml") ||
+                filePath.toString().toLowerCase().endsWith(".docx")) {
+            return extractTextFromDocx(filePath);
+        } else {
+            // For txt, csv, and other text files
+            return new String(Files.readAllBytes(filePath), StandardCharsets.UTF_8);
+        }
+    }
+
+    private String extractTextFromPdf(Path pdfPath) throws IOException {
+        try (PDDocument document = PDDocument.load(pdfPath.toFile())) {
+            PDFTextStripper stripper = new PDFTextStripper();
+            return stripper.getText(document);
+        }
+    }
+
+    private String extractTextFromDoc(Path docPath) throws IOException {
+        try (FileInputStream fis = new FileInputStream(docPath.toFile());
+             HWPFDocument document = new HWPFDocument(fis);
+             WordExtractor extractor = new WordExtractor(document)) {
+            return extractor.getText();
+        }
+    }
+
+    private String extractTextFromDocx(Path docxPath) throws IOException {
+        try (FileInputStream fis = new FileInputStream(docxPath.toFile());
+             XWPFDocument document = new XWPFDocument(fis);
+             XWPFWordExtractor extractor = new XWPFWordExtractor(document)) {
+            return extractor.getText();
+        }
+    }
+
+    private String generateDocumentHtmlContent(String content, List<String> lines,
+                                               Map<Integer, String> singleLines,
+                                               Map<Integer, String[]> modifiedLines,
+                                               boolean isLeftFile) {
+
+        if (content == null || content.trim().isEmpty()) {
+            return "<div class='no-content'>No content available</div>";
+        }
+
+        StringBuilder html = new StringBuilder();
+        html.append("<div class='document-content'>");
+
+        String[] contentLines = content.split("\\r?\\n", -1);
+
+        for (int i = 0; i < contentLines.length; i++) {
+            int lineNumber = i + 1;
+            String line = contentLines[i];
+
+            if (line.trim().isEmpty()) {
+                html.append("<div class='document-line empty-line'>&nbsp;</div>");
+                continue;
+            }
+
+            String escapedLine = escapeHtml(line);
+
+            if (modifiedLines.containsKey(lineNumber)) {
+                String[] modifiedPair = modifiedLines.get(lineNumber);
+                String relevantLine = isLeftFile ? modifiedPair[0] : modifiedPair[1];
+
+                if (line.trim().equals(relevantLine.trim())) {
+                    html.append("<div class='document-line modified'>").append(escapedLine).append("</div>");
+                    continue;
+                }
+            }
+
+            if (singleLines.containsKey(lineNumber)) {
+                String relevantLine = singleLines.get(lineNumber);
+                if (line.trim().equals(relevantLine.trim())) {
+                    String cssClass = isLeftFile ? "deleted" : "added";
+                    html.append("<div class='document-line ").append(cssClass).append("'>").append(escapedLine).append("</div>");
+                    continue;
+                }
+            }
+
+            html.append("<div class='document-line'>").append(escapedLine).append("</div>");
+        }
+
+        html.append("</div>");
+        return html.toString();
+    }
+
+    private String escapeHtml(String text) {
+        if (text == null) return "";
+        return text
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#039;");
+    }
+
+    private static class ComparisonResult {
+        FileCompareResponse.ComparisonSummary summary;
+        String leftHighlightedContent;
+        String rightHighlightedContent;
     }
 
     private boolean isImage(String mime) {
@@ -534,36 +758,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             extension = extension.substring(0, extension.indexOf("#"));
         }
         return extension.isEmpty() || extension.length() > 10 ? "unknown" : extension;
-    }
-
-    private FileCompareResponse.ComparisonSummary generateDetailedComparison(
-            List<String> lines1,
-            List<String> lines2,
-            List<FileCompareResponse.DifferenceHighlight> differences) {
-
-        int totalLinesAdded = 0;
-        int totalLinesDeleted = 0;
-        int totalLinesModified = 0;
-        int maxLines = Math.max(lines1.size(), lines2.size());
-
-        for (int i = 0; i < maxLines; i++) {
-            String line1 = i < lines1.size() ? lines1.get(i) : null;
-            String line2 = i < lines2.size() ? lines2.get(i) : null;
-
-            if (line1 == null && line2 != null) {
-                differences.add(new FileCompareResponse.DifferenceHighlight(-1, i + 1, "ADDED", "", line2, "#d4f6d4"));
-                totalLinesAdded++;
-            } else if (line1 != null && line2 == null) {
-                differences.add(new FileCompareResponse.DifferenceHighlight(i + 1, -1, "DELETED", line1, "", "#f6d4d4"));
-                totalLinesDeleted++;
-            } else if (line1 != null && line2 != null && !line1.equals(line2)) {
-                differences.add(new FileCompareResponse.DifferenceHighlight(i + 1, i + 1, "MODIFIED", line1, line2, "#fff2d4"));
-                totalLinesModified++;
-            }
-        }
-
-        return new FileCompareResponse.ComparisonSummary(
-                totalLinesAdded, totalLinesDeleted, totalLinesModified, differences.size(), 0.0);
     }
 
     private double calculateSimilarity(String s1, String s2) {
@@ -669,4 +863,17 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         logger.warn("File not found in both storage and archive: {}", cleaned);
         return primary;
     }
+
+    private String sanitizeStoredPath(String p) {
+        if (p == null) return "";
+        String cleaned = p.trim();
+        if (cleaned.startsWith("ARCHIVED:")) {
+            cleaned = cleaned.substring("ARCHIVED:".length());
+        }
+        cleaned = cleaned.replace("\\", "/");
+        while (cleaned.startsWith("/")) cleaned = cleaned.substring(1);
+        return cleaned;
+    }
+
+
 }
