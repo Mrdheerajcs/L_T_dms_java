@@ -1,8 +1,11 @@
 package com.dmsBackend.entity;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -10,14 +13,7 @@ import java.util.Map;
 @Entity
 @Getter
 @Setter
-@Table(name = "audit_log", indexes = {
-        @Index(name = "idx_branch_id", columnList = "branch_id"),
-        @Index(name = "idx_department_id", columnList = "department_id"),
-        @Index(name = "idx_employee_id", columnList = "employee_id"),
-        @Index(name = "idx_document_id", columnList = "document_id"),
-        @Index(name = "idx_document_details_id", columnList = "document_details_id"),
-        @Index(name = "idx_created_at", columnList = "created_at")
-})
+@Table(name = "audit_log")
 public class DocumentsAuditLog {
 
     @Id
@@ -58,14 +54,16 @@ public class DocumentsAuditLog {
     @Column(name = "status", length = 20)
     private String status; // Success / Failure
 
-    @Column(name = "details", columnDefinition = "json")
-    @Convert(converter = com.dmsBackend.utils.JsonConverter.class)
-    private Map<String, Object> details;
+    @JdbcTypeCode(SqlTypes.JSON)   // ✅ Hibernate 6+ में JSON mapping
+    @Column(name = "details", columnDefinition = "jsonb")
+    private Map<String, Object> detailsJson;
 
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     @Column(name = "created_at", updatable = false, insertable = false,
             columnDefinition = "TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
     private LocalDateTime createdAt;
 
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     @Column(name = "login_at")
     private LocalDateTime loginAt;
 }

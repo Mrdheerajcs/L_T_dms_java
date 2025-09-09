@@ -6,6 +6,7 @@ import java.io.File;
 
 import com.dmsBackend.repository.BranchMasterRepository;
 import com.dmsBackend.repository.DepartmentMasterRepository;
+import com.dmsBackend.service.*;
 import com.dmsBackend.utils.ResponseUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +20,7 @@ import java.nio.file.Files;
 import java.sql.Timestamp;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import com.dmsBackend.repository.DocumentHeaderRepository;
@@ -32,10 +34,6 @@ import org.springframework.format.annotation.DateTimeFormat;
 import com.dmsBackend.exception.ResourceConflictException;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.CategoryMasterRepository;
-import com.dmsBackend.service.BranchMasterService;
-import com.dmsBackend.service.DocumentDetailsService;
-import com.dmsBackend.service.DocumentHeaderService;
-import com.dmsBackend.service.EmployeeService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -100,6 +98,9 @@ public class DocumentController {
 
     @Value("${document.archive.path}")
     private String documentArchivePath;
+
+    @Autowired
+    DocumentsAuditLogService documentsAuditLogService;
 
 
     private static final Logger logger = LoggerFactory.getLogger(DocumentController.class);
@@ -733,5 +734,28 @@ public class DocumentController {
         return ResponseEntity.status(response.getStatus()).body(response);
     }
 
+
+    @GetMapping("/getAllDocumentsAuditLog")
+    public ResponseEntity<List<DocumentsAuditLog>> getAllDocumentsAuditLog() {
+        List<DocumentsAuditLog> documentsAuditLog = documentsAuditLogService.findAllDocumentsAuditLog();
+        return new ResponseEntity<>(documentsAuditLog, HttpStatus.OK);
+    }
+
+    @PostMapping("/createDocumentsAuditLog")
+    public ResponseEntity<ApiResponse<DocumentsAuditLog>> compareFiles(@RequestBody DocumentsAuditLogRequest  request) {
+        ApiResponse<DocumentsAuditLog> response = documentsAuditLogService.createLog(request);
+        return ResponseEntity.status(response.getStatus()).body(response);
+    }
+
+    @GetMapping("/dateRangeBetween/{start}/{end}")
+    public ResponseEntity<ApiResponse<List<DocumentsAuditLog>>> getLogsBetween(
+            @PathVariable("start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
+            @PathVariable("end") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+
+        LocalDateTime startDateTime = start.atStartOfDay();
+        LocalDateTime endDateTime = end.plusDays(1).atStartOfDay().minusNanos(1);
+        ApiResponse<List<DocumentsAuditLog>> response = documentsAuditLogService.getLogsBetweenDates(startDateTime, endDateTime);
+        return ResponseEntity.ok(response);
+    }
 
 }
