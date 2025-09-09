@@ -3,6 +3,7 @@ package com.dmsBackend.service;
 import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.DocumentHeader;
 import com.dmsBackend.entity.DocApprovalStatus;
+import com.dmsBackend.entity.Employee;
 import com.dmsBackend.response.*;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.transaction.Transactional;
@@ -28,6 +29,8 @@ public interface DocumentHeaderService {
     List<DocumentHeader> findDocumentHeaderByDepartmentId(Integer id);
 
     List<DocumentHeader> findAllDocumentHeaders();
+
+    public List<DocumentHeader> findAllFilterDocumentHeaders();
 
     void deleteByIdDocumentHeader(Integer id);
 

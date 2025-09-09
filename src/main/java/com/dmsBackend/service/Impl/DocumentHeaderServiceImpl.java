@@ -9,6 +9,7 @@ import com.dmsBackend.service.BranchMasterService;
 import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentHeaderService;
 import com.dmsBackend.service.NotificationService;
+import com.dmsBackend.utils.CurrentUser;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.transaction.Transactional;
@@ -64,6 +65,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     private final EmployeeRepository employeeRepository;
     @Autowired
     private BranchMasterService branchMasterService;
+    @Autowired
+    private CurrentUser currentUser;
 
 
     private final DocumentDetailsService documentDetailsService;
@@ -401,6 +404,22 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         return documentHeaderRepository.findAllDocumentHeadersOrdered();
     }
 
+    @Override
+    public List<DocumentHeader> findAllFilterDocumentHeaders() {
+        Employee currentEmployee = currentUser.getCurrentEmployeeOrThrow();
+
+        Integer branchId = null;
+        Integer departmentId = null;
+        Integer employeeId = null;
+
+        if (!"ADMIN".equalsIgnoreCase(currentEmployee.getRole().getRole())) {
+            branchId = currentEmployee.getBranch() != null ? currentEmployee.getBranch().getId() : null;
+            departmentId = currentEmployee.getDepartment() != null ? currentEmployee.getDepartment().getId() : null;
+            employeeId = currentEmployee.getId();
+        }
+
+        return documentHeaderRepository.findFilteredDocuments(branchId, departmentId, employeeId);
+    }
 
     //Find All Approved Document
     @Override

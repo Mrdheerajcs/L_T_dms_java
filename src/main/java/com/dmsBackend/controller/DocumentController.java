@@ -719,6 +719,12 @@ public class DocumentController {
         return ResponseEntity.ok(documentHeaderService.getDocumentsByFileNo(fileNo));
     }
 
+    @GetMapping("/getAllDocument")
+    public ResponseEntity<List<DocumentHeader>> getAllDocumentHeaders(@AuthenticationPrincipal Employee currentEmployee) {
+        List<DocumentHeader> documentHeaders = documentHeaderService.findAllFilterDocumentHeaders();
+        return new ResponseEntity<>(documentHeaders, HttpStatus.OK);
+    }
+
 
     @PostMapping("/compare")
     public ResponseEntity<ApiResponse<FileCompareResponse>> compareFiles(@RequestBody FileCompareRequest request) {

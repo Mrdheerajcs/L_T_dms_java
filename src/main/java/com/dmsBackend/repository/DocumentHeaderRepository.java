@@ -474,4 +474,15 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
         """, nativeQuery = true)
     List<DocumentHeader> findAllDocumentHeadersOrdered();
 
+
+    @Query("SELECT d FROM DocumentHeader d " +
+            "JOIN d.employee e " +
+            "WHERE (:branchId IS NULL OR e.branch.id = :branchId) " +
+            "AND (:departmentId IS NULL OR e.department.id = :departmentId) " +
+            "AND (:employeeId IS NULL OR e.id = :employeeId) " +
+            "ORDER BY d.createdOn DESC")
+    List<DocumentHeader> findFilteredDocuments(@Param("branchId") Integer branchId,
+                                               @Param("departmentId") Integer departmentId,
+                                               @Param("employeeId") Integer employeeId);
+
 }
