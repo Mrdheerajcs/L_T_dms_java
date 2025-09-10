@@ -39,7 +39,7 @@ public class BranchMasterServiceImpl implements BranchMasterService {
                     "Branches",
                     "Create",
                     "Success",
-                    savedBranch.getId(),                  // mapped to documentId
+                    savedBranch.getId(),
                     savedBranch.getName(),
                     savedBranch.getId(),
                     Map.of("address", savedBranch.getAddress(),"name",savedBranch.getName()),
@@ -69,20 +69,58 @@ public class BranchMasterServiceImpl implements BranchMasterService {
 
 
     @Override
-    public BranchMaster updateBranchMaster(BranchMaster branchMaster, Integer id) {
+    public BranchMaster updateBranchMaster(BranchMaster branchMaster, Integer id, HttpServletRequest request) {
         Optional<BranchMaster> branchMasterOptional = branchMasterRepository.findById(id);
 
         if (branchMasterOptional.isPresent()) {
-            BranchMaster branchMaster1 = branchMasterOptional.get();
-            branchMaster1.setName(branchMaster.getName());
-            branchMaster1.setAddress(branchMaster.getAddress());
-            branchMaster1.setUpdatedOn(Helper.getCurrentTimeStamp());
+            BranchMaster existingBranch = branchMasterOptional.get();
 
-            return branchMasterRepository.save(branchMaster1);
-        }else {
-            throw new ResourceNotFoundException("BranchMaster not found for ","Id" ,id);
+            // 🔹 Capture previous data before update
+            Map<String, Object> previousData = Map.of(
+                    "name", existingBranch.getName(),
+                    "address", existingBranch.getAddress()
+            );
+
+            // 🔹 Update fields
+            existingBranch.setName(branchMaster.getName());
+            existingBranch.setAddress(branchMaster.getAddress());
+            existingBranch.setUpdatedOn(Helper.getCurrentTimeStamp());
+
+            BranchMaster updatedBranch = branchMasterRepository.save(existingBranch);
+
+            // 🔹 Audit log (entity log, not document log)
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
+                    "Branches",                              // form/page name
+                    "Update",                                  // activity
+                    "Success",                                 // status
+                    updatedBranch.getId(),                     // entityId
+                    updatedBranch.getName(),                   // entityName
+                    updatedBranch.getId(),                     // uniqueId (you can also pass null if not needed)
+                    previousData,                              // previous branch data
+                    request
+            );
+
+            return updatedBranch;
+        } else {
+            // ❌ Failure case
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "BranchPage",
+                    "Update",
+                    "Failure",
+                    id,
+                    null,
+                    id,
+                    Map.of("error", "BranchMaster not found"),
+                    request
+            );
+            throw new ResourceNotFoundException("BranchMaster not found for ", "Id", id);
         }
     }
+
+
+
     @Override
     public void deleteByIdBranchMaster(Integer id) {
        branchMasterRepository.deleteById(id);
@@ -110,12 +148,50 @@ public class BranchMasterServiceImpl implements BranchMasterService {
     }
 
     @Override
-    public BranchMaster updateStatus(Integer id, Integer isActive) {
+    public BranchMaster updateStatus(Integer id, Integer isActive, HttpServletRequest request) {
         BranchMaster branchMaster = branchMasterRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Type", "id", id));
+                .orElseThrow(() -> {
+                    // 🔹 Failure log
+                    auditLogUtil.logAction(
+                            currentUser.getCurrentEmployeeOrThrow(),
+                            "BranchPage",
+                            "StatusUpdate",
+                            "Failure",
+                            id,
+                            null,
+                            id,
+                            Map.of("error", "BranchMaster not found"),
+                            request
+                    );
+                    return new ResourceNotFoundException("BranchMaster", "id", id);
+                });
 
+        // 🔹 Capture previous data
+        Map<String, Object> previousData = Map.of(
+
+                "isActive", branchMaster.getIsActive()
+        );
+
+        // 🔹 Update fields
         branchMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
         branchMaster.setIsActive(isActive);
-        return branchMasterRepository.save(branchMaster);
+
+        BranchMaster updatedBranch = branchMasterRepository.save(branchMaster);
+
+        // 🔹 Audit log (success)
+        auditLogUtil.logAction(
+                currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
+                "Branches",                              // form/page
+                "StatusUpdate",                            // activity
+                "Success",                                 // status
+                updatedBranch.getId(),                     // entityId
+                updatedBranch.getName(),                   // entityName
+                updatedBranch.getId(),                     // uniqueId (or null if not needed)
+                previousData,                              // previous data
+                request
+        );
+
+        return updatedBranch;
     }
+
 }

@@ -29,9 +29,9 @@ public class BranchMasterController {
     }
 
     @PutMapping("update/{id}")
-    public ResponseEntity<BranchMaster> updateBranch(@PathVariable Integer id, @RequestBody BranchMaster branchMaster) {
+    public ResponseEntity<BranchMaster> updateBranch(@PathVariable Integer id, @RequestBody BranchMaster branchMaster,HttpServletRequest request) {
         try {
-            BranchMaster updatedBranch = branchMasterService.updateBranchMaster(branchMaster, id);
+            BranchMaster updatedBranch = branchMasterService.updateBranchMaster(branchMaster, id,request);
             return new ResponseEntity<>(updatedBranch, HttpStatus.OK);
         } catch (ResourceNotFoundException e) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
@@ -67,9 +67,9 @@ public class BranchMasterController {
     }
 
     @PutMapping("updatestatus/{id}")
-    public ResponseEntity<BranchMaster> updateRoleStatus(@PathVariable Integer id, @RequestBody BranchMaster branchMaster) {
+    public ResponseEntity<BranchMaster> updateRoleStatus(@PathVariable Integer id, @RequestBody BranchMaster branchMaster,HttpServletRequest request) {
         try {
-            BranchMaster branchMaster1 = branchMasterService.updateStatus(id,branchMaster.getIsActive());
+            BranchMaster branchMaster1 = branchMasterService.updateStatus(id,branchMaster.getIsActive(),request);
             return new ResponseEntity<>(branchMaster1, HttpStatus.OK);
         } catch (ResourceNotFoundException e) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);

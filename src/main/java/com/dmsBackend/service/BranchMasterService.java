@@ -11,7 +11,7 @@ import java.util.Optional;
 
 public interface BranchMasterService {
     BranchMaster saveBranchMaster(BranchMaster branchMaster, HttpServletRequest request);
-    BranchMaster updateBranchMaster(BranchMaster branchMaster,Integer id);
+    BranchMaster updateBranchMaster(BranchMaster branchMaster,Integer id,HttpServletRequest request);
      void deleteByIdBranchMaster(Integer id);
      List<BranchMaster> findAllBranchMaster();
 
@@ -19,7 +19,7 @@ public interface BranchMasterService {
 
     Optional<BranchMaster> findBranchMasterById(Integer id);
     BranchMaster findByIdBran(Integer id);
-    BranchMaster updateStatus(Integer id, Integer isActive);
+    BranchMaster updateStatus(Integer id, Integer isActive,HttpServletRequest request);
 
 
 

@@ -68,6 +68,7 @@ public class AuditLogUtil {
                                   String status,
                                   Integer documentId,
                                   List<DocumentDetailsResponse> documentDetails,
+                                  Map<String, Object> detailsJson,
                                   HttpServletRequest request) {
         try {
             if (documentDetails != null && !documentDetails.isEmpty()) {
@@ -87,10 +88,8 @@ public class AuditLogUtil {
                         logRequest.setEmployeeId(employee.getId());
                     }
 
-                    logRequest.setDetailsJson(Map.of(
-                            "fileName", fileDetail.getDocName(),
-                            "version", fileDetail.getVersion()
-                    ));
+                    // ✅ Use the passed JSON instead of creating a new map
+                    logRequest.setDetailsJson(detailsJson);
 
                     auditLogService.createLog(logRequest);
                 }
