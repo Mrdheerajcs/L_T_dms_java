@@ -9,13 +9,17 @@ import com.dmsBackend.repository.BranchMasterRepository;
 import com.dmsBackend.repository.DepartmentMasterRepository;
 import com.dmsBackend.response.DepartmentResponse;
 import com.dmsBackend.service.DepartmentMasterService;
+import com.dmsBackend.utils.AuditLogUtil;
+import com.dmsBackend.utils.CurrentUser;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -24,16 +28,52 @@ public class DepartmentMasterServiceImpl implements DepartmentMasterService {
     DepartmentMasterRepository departmentMasterRepository;
     @Autowired
     BranchMasterRepository branchMasterRepository;
+    @Autowired
+    CurrentUser currentUser;
+    @Autowired
+    AuditLogUtil auditLogUtil;
     @Override
-    public DepartmentMaster saveDepartmentMaster(DepartmentMaster departmentMaster) {
+    public DepartmentMaster saveDepartmentMaster(DepartmentMaster departmentMaster, HttpServletRequest request) {
         BranchMaster branchMaster = branchMasterRepository.findById(departmentMaster.getBranch().getId())
                 .orElseThrow(() -> new RuntimeException("Branch not found"));
         departmentMaster.setBranch(branchMaster);
 
         departmentMaster.setCreatedOn(Helper.getCurrentTimeStamp());
         departmentMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
-        DepartmentMaster saveDepartmentMaster = departmentMasterRepository.save(departmentMaster);
-        return saveDepartmentMaster;
+
+        try {
+            DepartmentMaster saveDepartmentMaster = departmentMasterRepository.save(departmentMaster);
+
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "Departments",
+                    "Create",
+                    "Success",
+                    saveDepartmentMaster.getId(),                  // mapped to documentId
+                    saveDepartmentMaster.getName(),
+                    saveDepartmentMaster.getId(),
+                    Map.of("Departments", saveDepartmentMaster.getBranch().getName(),"name",saveDepartmentMaster.getName()),
+                    request
+            );
+
+            return saveDepartmentMaster;
+
+        } catch (Exception ex) {
+            // ❌ Audit log for Failure
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "Departments",
+                    "Create",
+                    "Failure",
+                    null,                                 // ID not available if save failed
+                    departmentMaster.getName(),// use original name
+                    null,
+                    Map.of("error", ex.getMessage()),     // log error message
+                    request
+            );
+
+            throw ex; // rethrow so caller knows it failed
+        }
     }
 
     @Override

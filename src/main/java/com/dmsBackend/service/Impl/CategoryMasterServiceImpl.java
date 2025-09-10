@@ -1,27 +1,69 @@
 package com.dmsBackend.service.Impl;
 
 import com.dmsBackend.entity.CategoryMaster;
+import com.dmsBackend.entity.RoleMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.repository.CategoryMasterRepository;
 import com.dmsBackend.service.CategoryMasterService;
+import com.dmsBackend.utils.AuditLogUtil;
+import com.dmsBackend.utils.CurrentUser;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
 public class CategoryMasterServiceImpl implements CategoryMasterService {
     @Autowired
     CategoryMasterRepository categoryMasterRepository;
+    @Autowired
+    CurrentUser currentUser;
+    @Autowired
+    AuditLogUtil auditLogUtil;
 
     @Override
-    public CategoryMaster savecategoryMaster(CategoryMaster categoryMaster) {
+    public CategoryMaster savecategoryMaster(CategoryMaster categoryMaster, HttpServletRequest request) {
         categoryMaster.setActive(true);
         categoryMaster.setCreatedOn(Helper.getCurrentTimeStamp());
         categoryMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
-        return categoryMasterRepository.save(categoryMaster);
+
+
+        try {
+            CategoryMaster categoryMaster1=categoryMasterRepository.save(categoryMaster);
+
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "Categories",
+                    "Create",
+                    "Success",
+                    categoryMaster1 .getId(),                  // mapped to documentId
+                    categoryMaster1 .getName(),
+                    categoryMaster1 .getId(),
+                    Map.of("Categories", categoryMaster1.getName()),
+                    request
+            );
+
+            return categoryMaster1;
+        } catch (Exception ex) {
+            // Audit log for Failure
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "Categories",
+                    "Create",
+                    "Failure",
+                    null,                                 // ID not available if save failed
+                    categoryMaster.getName(),// use original name
+                    null,
+                    Map.of("error", ex.getMessage()),     // log error message
+                    request
+            );
+
+            throw ex; // rethrow so caller knows it failed
+        }
     }
 
     @Override

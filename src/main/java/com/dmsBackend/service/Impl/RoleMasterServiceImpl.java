@@ -1,14 +1,19 @@
 package com.dmsBackend.service.Impl;
 
+import com.dmsBackend.entity.DepartmentMaster;
 import com.dmsBackend.entity.RoleMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.repository.RoleMasterRepository;
 import com.dmsBackend.service.RoleMasterService;
+import com.dmsBackend.utils.AuditLogUtil;
+import com.dmsBackend.utils.CurrentUser;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -16,12 +21,48 @@ public class RoleMasterServiceImpl implements RoleMasterService {
 
     @Autowired
     private RoleMasterRepository roleMasterRepository;
+    @Autowired
+    CurrentUser currentUser;
+    @Autowired
+    AuditLogUtil auditLogUtil;
 
     @Override
-    public RoleMaster saveRoleMaster(RoleMaster roleMaster) {
+    public RoleMaster saveRoleMaster(RoleMaster roleMaster, HttpServletRequest request) {
         roleMaster.setCreatedOn(Helper.getCurrentTimeStamp());
         roleMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
-        return roleMasterRepository.save(roleMaster);
+
+
+        try {
+            RoleMaster roleMaster1 =roleMasterRepository.save(roleMaster);
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "Roles",
+                    "Create",
+                    "Success",
+                    roleMaster1 .getId(),                  // mapped to documentId
+                    roleMaster1 .getRole(),
+                    roleMaster1 .getId(),
+                    Map.of("Roles", roleMaster1.getRole(),"name",roleMaster1 .getRoleCode()),
+                    request
+            );
+
+            return roleMaster1;
+        } catch (Exception ex) {
+            // ❌ Audit log for Failure
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "Roles",
+                    "Create",
+                    "Failure",
+                    null,                                 // ID not available if save failed
+                    roleMaster.getRole(),// use original name
+                    null,
+                    Map.of("error", ex.getMessage()),     // log error message
+                    request
+            );
+
+            throw ex; // rethrow so caller knows it failed
+        }
     }
 
     @Override

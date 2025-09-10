@@ -7,6 +7,7 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.response.DepartmentResponse;
 import com.dmsBackend.service.DepartmentMasterService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,8 +24,8 @@ public class DepartmentMasterController {
     DepartmentMasterService departmentMasterService;
 
     @PostMapping("/save")
-    public ResponseEntity<DepartmentMaster> createDepartmentMaster(@RequestBody DepartmentMaster departmentMaster) {
-        DepartmentMaster saveDepartmentMaster = this.departmentMasterService.saveDepartmentMaster(departmentMaster);
+    public ResponseEntity<DepartmentMaster> createDepartmentMaster(@RequestBody DepartmentMaster departmentMaster, HttpServletRequest request) {
+        DepartmentMaster saveDepartmentMaster = this.departmentMasterService.saveDepartmentMaster(departmentMaster, request);
         return new ResponseEntity<DepartmentMaster>(saveDepartmentMaster, HttpStatus.CREATED);
     }
 

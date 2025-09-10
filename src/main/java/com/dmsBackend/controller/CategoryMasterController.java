@@ -5,6 +5,7 @@ import com.dmsBackend.entity.RoleMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.service.CategoryMasterService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,8 +22,8 @@ public class CategoryMasterController {
     private CategoryMasterService categoryMasterService;
 
     @PostMapping("/save")
-    public ResponseEntity<CategoryMaster> createCategoryMaster(@RequestBody CategoryMaster categoryMaster) {
-        CategoryMaster saveCategorymaster = this.categoryMasterService.savecategoryMaster(categoryMaster);
+    public ResponseEntity<CategoryMaster> createCategoryMaster(@RequestBody CategoryMaster categoryMaster, HttpServletRequest request) {
+        CategoryMaster saveCategorymaster = this.categoryMasterService.savecategoryMaster(categoryMaster,request);
         return new ResponseEntity<CategoryMaster>(saveCategorymaster, HttpStatus.CREATED);
     }
 

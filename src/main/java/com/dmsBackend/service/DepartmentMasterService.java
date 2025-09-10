@@ -3,12 +3,13 @@ package com.dmsBackend.service;
 import com.dmsBackend.entity.DepartmentMaster;
 import com.dmsBackend.entity.RoleMaster;
 import com.dmsBackend.response.DepartmentResponse;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.List;
 import java.util.Optional;
 
 public interface DepartmentMasterService {
-    DepartmentMaster saveDepartmentMaster(DepartmentMaster departmentMaster);
+    DepartmentMaster saveDepartmentMaster(DepartmentMaster departmentMaster, HttpServletRequest request);
     DepartmentMaster updateDepartmentMaster(DepartmentMaster departmentMaster,Integer id);
     void deleteByIdDepartmentMaster(Integer id);
     List<DepartmentResponse> findAllDepartmentMaster();

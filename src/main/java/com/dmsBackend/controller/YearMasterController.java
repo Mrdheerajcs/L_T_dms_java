@@ -6,6 +6,7 @@ import com.dmsBackend.entity.YearMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.service.YearMasterService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,8 +23,8 @@ public class YearMasterController {
     YearMasterService yearMasterService;
 
     @PostMapping("/save")
-    public ResponseEntity<YearMaster> createYearMaster(@RequestBody YearMaster yearMaster) {
-        YearMaster saveyearmaster = this.yearMasterService.saveYearMaster(yearMaster);
+    public ResponseEntity<YearMaster> createYearMaster(@RequestBody YearMaster yearMaster, HttpServletRequest request) {
+        YearMaster saveyearmaster = this.yearMasterService.saveYearMaster(yearMaster,request);
         return new ResponseEntity<YearMaster>(saveyearmaster, HttpStatus.CREATED);
     }
 

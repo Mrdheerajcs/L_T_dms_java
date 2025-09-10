@@ -34,17 +34,15 @@ public class BranchMasterServiceImpl implements BranchMasterService {
 
         try {
             BranchMaster savedBranch = branchMasterRepository.save(branchMaster);
-            System.out.println("Branch saved with ID: " + savedBranch.getId());
-
-            // ✅ Audit log for Create (Success)
             auditLogUtil.logAction(
                     currentUser.getCurrentEmployeeOrThrow(),
                     "Branches",
                     "Create",
                     "Success",
                     savedBranch.getId(),                  // mapped to documentId
-                    savedBranch.getName(),                // mapped to documentName
-                    Map.of("address", savedBranch.getAddress()),
+                    savedBranch.getName(),
+                    savedBranch.getId(),
+                    Map.of("address", savedBranch.getAddress(),"name",savedBranch.getName()),
                     request
             );
 
@@ -58,7 +56,8 @@ public class BranchMasterServiceImpl implements BranchMasterService {
                     "Create",
                     "Failure",
                     null,                                 // ID not available if save failed
-                    branchMaster.getName(),               // use original name
+                    branchMaster.getName(),// use original name
+                    null,
                     Map.of("error", ex.getMessage()),     // log error message
                     request
             );

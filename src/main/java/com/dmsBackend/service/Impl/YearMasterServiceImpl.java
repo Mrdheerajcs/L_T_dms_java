@@ -1,24 +1,33 @@
 package com.dmsBackend.service.Impl;
 
 
+import com.dmsBackend.entity.CategoryMaster;
 import com.dmsBackend.entity.YearMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.repository.YearMasterRepository;
 import com.dmsBackend.service.YearMasterService;
+import com.dmsBackend.utils.AuditLogUtil;
+import com.dmsBackend.utils.CurrentUser;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
 public class YearMasterServiceImpl implements YearMasterService {
     @Autowired
     YearMasterRepository yearMasterRepository;
+    @Autowired
+    CurrentUser currentUser;
+    @Autowired
+    AuditLogUtil auditLogUtil;
 
     @Override
-    public YearMaster saveYearMaster(YearMaster yearMaster) {
+    public YearMaster saveYearMaster(YearMaster yearMaster, HttpServletRequest request) {
         if (!yearMaster.getName().startsWith("20")) {
             throw new IllegalArgumentException("Year must start with '20'");
         }
@@ -37,7 +46,39 @@ public class YearMasterServiceImpl implements YearMasterService {
         yearMaster.setCreatedOn(Helper.getCurrentTimeStamp());
         yearMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
 
-        return yearMasterRepository.save(yearMaster);
+
+        try {
+            YearMaster yearMaster1=yearMasterRepository.save(yearMaster);
+
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "Years",
+                    "Create",
+                    "Success",
+                    yearMaster1 .getId(),                  // mapped to documentId
+                    yearMaster1 .getName(),
+                    yearMaster1 .getId(),
+                    Map.of("Years", yearMaster1.getName()),
+                    request
+            );
+
+            return yearMaster1;
+        } catch (Exception ex) {
+            // Audit log for Failure
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "Years",
+                    "Create",
+                    "Failure",
+                    null,                                 // ID not available if save failed
+                    yearMaster.getName(),// use original name
+                    null,
+                    Map.of("error", ex.getMessage()),     // log error message
+                    request
+            );
+
+            throw ex; // rethrow so caller knows it failed
+        }
     }
 
     @Override

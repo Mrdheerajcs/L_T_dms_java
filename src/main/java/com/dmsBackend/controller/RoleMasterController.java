@@ -5,6 +5,7 @@ import com.dmsBackend.entity.RoleMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.service.RoleMasterService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,8 +22,8 @@ public class RoleMasterController {
     RoleMasterService roleMasterService;
 
     @PostMapping("/save")
-    public ResponseEntity<RoleMaster> createRoleMaster(@RequestBody RoleMaster roleMaster){
-        RoleMaster saveroleMaster = this.roleMasterService.saveRoleMaster(roleMaster);
+    public ResponseEntity<RoleMaster> createRoleMaster(@RequestBody RoleMaster roleMaster, HttpServletRequest request){
+        RoleMaster saveroleMaster = this.roleMasterService.saveRoleMaster(roleMaster,request);
         return new ResponseEntity<RoleMaster>(saveroleMaster, HttpStatus.CREATED);
     }
 
