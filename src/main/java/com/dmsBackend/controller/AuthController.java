@@ -1,10 +1,13 @@
 package com.dmsBackend.controller;
 
 import com.dmsBackend.entity.Employee;
+import com.dmsBackend.response.DocumentsAuditLogRequest;
 import com.dmsBackend.security.JwtUtil;
 import com.dmsBackend.security.OtpService;
+import com.dmsBackend.service.DocumentsAuditLogService;
 import com.dmsBackend.service.EmployeeService;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import kong.unirest.HttpResponse;
 import kong.unirest.Unirest;
@@ -21,6 +24,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.Optional;
 
 
@@ -42,8 +47,12 @@ public class AuthController {
     @Autowired
     private EmployeeService employeeService;
 
+    @Autowired
+    private DocumentsAuditLogService documentsAuditLogService;
+
+
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody @Valid AuthRequest authRequest) {
+    public ResponseEntity<?> login(@RequestBody @Valid AuthRequest authRequest,HttpServletRequest request) {
         logger.info("User {} is attempting to login.", authRequest.getEmail());
 
         if (authRequest.getEmail() == null || authRequest.getEmail().trim().isEmpty()) {
@@ -82,7 +91,10 @@ public class AuthController {
                 return buildErrorResponse(HttpStatus.FORBIDDEN, "Role not valid. Contact the administrator.");
             }
 
+            saveAuditLog(employee, "LoginPage", "User Login", "Success", authRequest, request);
             return sendOtpForLogin(employee, authRequest.getEmail(), role);
+
+
 
         } catch (Exception e) {
             logger.error("Unexpected error during login attempt: {}", e.getMessage(), e);
@@ -283,6 +295,98 @@ public class AuthController {
             return createErrorResponse("Unable to reset password. Please try again.");
         }
     }
+
+
+    private void saveAuditLog(Employee employee,
+                              String formName,
+                              String activity,
+                              String status,
+                              AuthRequest authRequest,
+                              HttpServletRequest request) {
+        try {
+            // ✅ Detect client IP
+            String ipAddress = getClientIp(request);
+
+            DocumentsAuditLogRequest logRequest = new DocumentsAuditLogRequest();
+            logRequest.setFormName(formName);
+            logRequest.setActivity(activity);
+            logRequest.setStatus(status);
+            logRequest.setIpAddress(ipAddress);
+            logRequest.setLoginAt(LocalDateTime.now());
+
+            // If employee is null (wrong email), at least log attempted email
+            if (employee == null) {
+                logRequest.setDetailsJson(Map.of("email", authRequest.getEmail()));
+            } else {
+                logRequest.setDetailsJson(Map.of(
+                        "email", employee.getEmail(),
+                        "role", employee.getRole() != null ? employee.getRole().getRole() : "N/A"
+                ));
+            }
+
+            documentsAuditLogService.createLog(logRequest);
+
+        } catch (Exception ex) {
+            logger.error("Failed to save audit log: {}", ex.getMessage());
+        }
+    }
+
+    private String getClientIp(HttpServletRequest request) {
+        String ip = null;
+
+        // 1. Check proxy headers (important in production)
+        String[] headers = {
+                "X-Forwarded-For",
+                "Proxy-Client-IP",
+                "WL-Proxy-Client-IP",
+                "HTTP_X_FORWARDED_FOR",
+                "HTTP_X_FORWARDED",
+                "HTTP_X_CLUSTER_CLIENT_IP",
+                "HTTP_CLIENT_IP",
+                "HTTP_FORWARDED_FOR",
+                "HTTP_FORWARDED",
+                "HTTP_VIA",
+                "REMOTE_ADDR"
+        };
+
+        for (String header : headers) {
+            String value = request.getHeader(header);
+            if (value != null && !value.isEmpty() && !"unknown".equalsIgnoreCase(value)) {
+                // X-Forwarded-For can contain multiple IPs (client, proxy1, proxy2,...)
+                ip = value.split(",")[0].trim();
+                break;
+            }
+        }
+
+        // 2. Fallback to direct remote address
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getRemoteAddr();
+        }
+
+        // 3. Normalize localhost IPv6 → IPv4
+        if ("0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) {
+            ip = "127.0.0.1 (localhost)";
+        }
+
+        return ip;
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+//    ===================================================================================================
+
+
+
 
     private ResponseEntity<?> sendOtpForLogin(Employee employee, String email, String roles) {
         Long mobile = Long.valueOf(employee.getMobile()); // Make sure this field exists in your Employee entity
