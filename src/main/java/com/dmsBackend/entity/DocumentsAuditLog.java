@@ -66,4 +66,7 @@ public class DocumentsAuditLog {
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     @Column(name = "login_at")
     private LocalDateTime loginAt;
+
+    @Column(name = "uniqueId")
+    private Integer uniqueId;
 }
