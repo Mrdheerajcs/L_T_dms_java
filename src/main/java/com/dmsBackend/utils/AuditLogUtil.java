@@ -11,13 +11,15 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-
 @Component
 @RequiredArgsConstructor
 public class AuditLogUtil {
 
     private final DocumentsAuditLogService auditLogService;
 
+    /**
+     * Generic audit logging (used for non-document entities like Branch, Department, etc.)
+     */
     public void logAction(Employee employee,
                           String formName,
                           String activity,
@@ -34,14 +36,19 @@ public class AuditLogUtil {
             logRequest.setLoginAt(LocalDateTime.now());
             logRequest.setIpAddress(IpUtils.getClientIp(request));
 
-            logRequest.setDocumentId(entityId);       // reuse documentId column
-            logRequest.setDocumentName(entityName);   // reuse documentName column
+            // ✅ keep document-related columns null
+            logRequest.setDocumentId(null);
+            logRequest.setDocumentDetailsId(null);
+            logRequest.setDocumentName(null);
 
             if (employee != null) {
                 logRequest.setEmployeeId(employee.getId());
             }
 
-            logRequest.setDetailsJson(details != null ? details : Map.of("info", "No extra details"));
+            logRequest.setDetailsJson(details != null ? details : Map.of(
+                    "entityId", entityId,
+                    "entityName", entityName
+            ));
 
             auditLogService.createLog(logRequest);
 
@@ -50,4 +57,62 @@ public class AuditLogUtil {
         }
     }
 
+    /**
+     * Special audit logging for documents (one row per file detail).
+     */
+    public void logDocumentAction(Employee employee,
+                                  String formName,
+                                  String activity,
+                                  String status,
+                                  Integer documentId,
+                                  List<DocumentDetailsResponse> documentDetails,
+                                  HttpServletRequest request) {
+        try {
+            if (documentDetails != null && !documentDetails.isEmpty()) {
+                for (DocumentDetailsResponse fileDetail : documentDetails) {
+                    DocumentsAuditLogRequest logRequest = new DocumentsAuditLogRequest();
+                    logRequest.setFormName(formName);
+                    logRequest.setActivity(activity);
+                    logRequest.setStatus(status);
+                    logRequest.setLoginAt(LocalDateTime.now());
+                    logRequest.setIpAddress(IpUtils.getClientIp(request));
+
+                    logRequest.setDocumentId(documentId);
+                    logRequest.setDocumentDetailsId(fileDetail.getId());
+                    logRequest.setDocumentName(fileDetail.getDocName());
+
+                    if (employee != null) {
+                        logRequest.setEmployeeId(employee.getId());
+                    }
+
+                    logRequest.setDetailsJson(Map.of(
+                            "fileName", fileDetail.getDocName(),
+                            "version", fileDetail.getVersion()
+                    ));
+
+                    auditLogService.createLog(logRequest);
+                }
+            } else {
+                // fallback → no file details
+                DocumentsAuditLogRequest logRequest = new DocumentsAuditLogRequest();
+                logRequest.setFormName(formName);
+                logRequest.setActivity(activity);
+                logRequest.setStatus(status);
+                logRequest.setLoginAt(LocalDateTime.now());
+                logRequest.setIpAddress(IpUtils.getClientIp(request));
+                logRequest.setDocumentId(documentId);
+                logRequest.setDocumentName("No File");
+
+                if (employee != null) {
+                    logRequest.setEmployeeId(employee.getId());
+                }
+
+                logRequest.setDetailsJson(Map.of("info", "No file details"));
+
+                auditLogService.createLog(logRequest);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
 }

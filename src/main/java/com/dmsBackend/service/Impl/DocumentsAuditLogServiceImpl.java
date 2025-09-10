@@ -69,6 +69,7 @@ public class DocumentsAuditLogServiceImpl implements DocumentsAuditLogService {
     public ApiResponse<DocumentsAuditLog> createLog(DocumentsAuditLogRequest request) {
         try {
             Employee employee = currentUser.getCurrentEmployeeOrThrow();
+
             DocumentsAuditLog documentsAuditLog = new DocumentsAuditLog();
             documentsAuditLog.setEmployeeId(employee.getId());
             documentsAuditLog.setEmployeeName(employee.getName());
@@ -76,27 +77,18 @@ public class DocumentsAuditLogServiceImpl implements DocumentsAuditLogService {
             documentsAuditLog.setActivity(request.getActivity());
             documentsAuditLog.setDocumentId(request.getDocumentId());
             documentsAuditLog.setDocumentName(request.getDocumentName());
-//            documentsAuditLog.setDocumentDetailsId(request.getDocumentDetailsId());
-            documentsAuditLog.setBranchId(employee.getBranch().getId());
-            documentsAuditLog.setDepartmentId(employee.getDepartment().getId());
+            documentsAuditLog.setDocumentDetailsId(request.getDocumentDetailsId());
+            documentsAuditLog.setBranchId(employee.getBranch() != null ? employee.getBranch().getId() : null);
+            documentsAuditLog.setDepartmentId(employee.getDepartment() != null ? employee.getDepartment().getId() : null);
             documentsAuditLog.setStatus(request.getStatus());
             documentsAuditLog.setLoginAt(request.getLoginAt());
             documentsAuditLog.setCreatedAt(LocalDateTime.now());
             documentsAuditLog.setIpAddress(request.getIpAddress());
 
-            // Handle detailsJson (Map or String both supported)
-//            if (request.getDetailsJson() != null) {
-//                if (request.getDetailsJson() instanceof String) {
-//                    ObjectMapper mapper = new ObjectMapper();
-//                    Map<String, Object> map = mapper.readValue(
-//                            (String) request.getDetailsJson(),
-//                            new TypeReference<Map<String, Object>>() {}
-//                    );
-//                    documentsAuditLog.setDetailsJson(map);
-//                } else if (request.getDetailsJson() instanceof Map) {
-//                    documentsAuditLog.setDetailsJson((Map<String, Object>) request.getDetailsJson());
-//                }
-//            }
+            // ✅ Directly assign Map
+            if (request.getDetailsJson() != null) {
+                documentsAuditLog.setDetailsJson(request.getDetailsJson());
+            }
 
             return ResponseUtils.createSuccessResponse(
                     documentsAuditLogRpository.save(documentsAuditLog),
