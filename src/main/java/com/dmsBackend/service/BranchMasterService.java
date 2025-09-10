@@ -2,6 +2,7 @@ package com.dmsBackend.service;
 
 import com.dmsBackend.entity.BranchMaster;
 import com.dmsBackend.entity.RoleMaster;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -9,7 +10,7 @@ import java.util.Optional;
 
 
 public interface BranchMasterService {
-    BranchMaster saveBranchMaster(BranchMaster branchMaster);
+    BranchMaster saveBranchMaster(BranchMaster branchMaster, HttpServletRequest request);
     BranchMaster updateBranchMaster(BranchMaster branchMaster,Integer id);
      void deleteByIdBranchMaster(Integer id);
      List<BranchMaster> findAllBranchMaster();

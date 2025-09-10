@@ -7,10 +7,14 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.repository.BranchMasterRepository;
 import com.dmsBackend.service.BranchMasterService;
+import com.dmsBackend.utils.AuditLogUtil;
+import com.dmsBackend.utils.CurrentUser;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -18,14 +22,51 @@ public class BranchMasterServiceImpl implements BranchMasterService {
 
     @Autowired
     private BranchMasterRepository branchMasterRepository;
+    @Autowired
+    CurrentUser currentUser;
+    @Autowired
+    AuditLogUtil auditLogUtil;
+
     @Override
-    public BranchMaster saveBranchMaster(BranchMaster branchMaster) {
+    public BranchMaster saveBranchMaster(BranchMaster branchMaster, HttpServletRequest request) {
         branchMaster.setCreatedOn(Helper.getCurrentTimeStamp());
         branchMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
-        BranchMaster savedBranch = branchMasterRepository.save(branchMaster);
-        System.out.println("Branch saved with ID: " + savedBranch.getId());
-        return savedBranch;
+
+        try {
+            BranchMaster savedBranch = branchMasterRepository.save(branchMaster);
+            System.out.println("Branch saved with ID: " + savedBranch.getId());
+
+            // ✅ Audit log for Create (Success)
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "Branches",
+                    "Create",
+                    "Success",
+                    savedBranch.getId(),                  // mapped to documentId
+                    savedBranch.getName(),                // mapped to documentName
+                    Map.of("address", savedBranch.getAddress()),
+                    request
+            );
+
+            return savedBranch;
+
+        } catch (Exception ex) {
+            // ❌ Audit log for Failure
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "Branches",
+                    "Create",
+                    "Failure",
+                    null,                                 // ID not available if save failed
+                    branchMaster.getName(),               // use original name
+                    Map.of("error", ex.getMessage()),     // log error message
+                    request
+            );
+
+            throw ex; // rethrow so caller knows it failed
+        }
     }
+
 
 
     @Override

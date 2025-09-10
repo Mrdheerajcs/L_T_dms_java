@@ -4,6 +4,7 @@ import com.dmsBackend.entity.BranchMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.service.BranchMasterService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,8 +23,8 @@ public class BranchMasterController {
 
 
     @PostMapping("/save")
-    public ResponseEntity<BranchMaster> createBranchMaster(@RequestBody BranchMaster branchMaster) {
-        BranchMaster savebranchmaster = this.branchMasterService.saveBranchMaster(branchMaster);
+    public ResponseEntity<BranchMaster> createBranchMaster(@RequestBody BranchMaster branchMaster, HttpServletRequest request) {
+        BranchMaster savebranchmaster = this.branchMasterService.saveBranchMaster(branchMaster,request);
         return new ResponseEntity<BranchMaster>(savebranchmaster, HttpStatus.CREATED);
     }
 

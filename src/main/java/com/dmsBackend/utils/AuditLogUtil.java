@@ -22,65 +22,32 @@ public class AuditLogUtil {
                           String formName,
                           String activity,
                           String status,
-                          Integer documentId,
-                          String documentName, // kept for compatibility
-                          List<DocumentDetailsResponse> documentDetails,
+                          Integer entityId,
+                          String entityName,
+                          Map<String, Object> details,
                           HttpServletRequest request) {
         try {
-            if (documentDetails != null && !documentDetails.isEmpty()) {
-                // 🔁 One row per file detail
-                for (DocumentDetailsResponse fileDetail : documentDetails) {
-                    DocumentsAuditLogRequest logRequest = new DocumentsAuditLogRequest();
-                    logRequest.setFormName(formName);
-                    logRequest.setActivity(activity);
-                    logRequest.setStatus(status);
-                    logRequest.setLoginAt(LocalDateTime.now());
-                    logRequest.setIpAddress(IpUtils.getClientIp(request));
+            DocumentsAuditLogRequest logRequest = new DocumentsAuditLogRequest();
+            logRequest.setFormName(formName);
+            logRequest.setActivity(activity);
+            logRequest.setStatus(status);
+            logRequest.setLoginAt(LocalDateTime.now());
+            logRequest.setIpAddress(IpUtils.getClientIp(request));
 
-                    logRequest.setDocumentId(documentId);
-                    logRequest.setDocumentDetailsId(fileDetail.getId());
+            logRequest.setDocumentId(entityId);       // reuse documentId column
+            logRequest.setDocumentName(entityName);   // reuse documentName column
 
-                    // ✅ Store actual file name
-                    logRequest.setDocumentName(fileDetail.getDocName());
-
-                    // ✅ Store employee info
-                    if (employee != null) {
-                        logRequest.setEmployeeId(employee.getId());
-
-                    }
-
-                    // ✅ JSON details
-                    logRequest.setDetailsJson(Map.of(
-                            "fileName", fileDetail.getDocName(),
-                            "version", fileDetail.getVersion()
-                    ));
-
-                    auditLogService.createLog(logRequest);
-                }
-            } else {
-                // fallback → log only document header
-                DocumentsAuditLogRequest logRequest = new DocumentsAuditLogRequest();
-                logRequest.setFormName(formName);
-                logRequest.setActivity(activity);
-                logRequest.setStatus(status);
-                logRequest.setLoginAt(LocalDateTime.now());
-                logRequest.setIpAddress(IpUtils.getClientIp(request));
-                logRequest.setDocumentId(documentId);
-
-                // if header name is available, use it
-                logRequest.setDocumentName(documentName != null ? documentName : "No File");
-
-                if (employee != null) {
-                    logRequest.setEmployeeId(employee.getId());
-
-                }
-
-                logRequest.setDetailsJson(Map.of("info", "No file details"));
-
-                auditLogService.createLog(logRequest);
+            if (employee != null) {
+                logRequest.setEmployeeId(employee.getId());
             }
+
+            logRequest.setDetailsJson(details != null ? details : Map.of("info", "No extra details"));
+
+            auditLogService.createLog(logRequest);
+
         } catch (Exception e) {
             e.printStackTrace();
         }
     }
+
 }
