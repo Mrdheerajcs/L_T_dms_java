@@ -26,6 +26,7 @@ public class AuditLogUtil {
                           String status,
                           Integer entityId,
                           String entityName,
+                          Integer uniqueId,
                           Map<String, Object> details,
                           HttpServletRequest request) {
         try {
@@ -34,6 +35,7 @@ public class AuditLogUtil {
             logRequest.setActivity(activity);
             logRequest.setStatus(status);
             logRequest.setLoginAt(LocalDateTime.now());
+            logRequest.setUniqueId(uniqueId);
             logRequest.setIpAddress(IpUtils.getClientIp(request));
 
             // ✅ keep document-related columns null

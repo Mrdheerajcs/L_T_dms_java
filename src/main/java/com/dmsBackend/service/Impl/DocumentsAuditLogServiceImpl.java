@@ -84,6 +84,7 @@ public class DocumentsAuditLogServiceImpl implements DocumentsAuditLogService {
             documentsAuditLog.setLoginAt(request.getLoginAt());
             documentsAuditLog.setCreatedAt(LocalDateTime.now());
             documentsAuditLog.setIpAddress(request.getIpAddress());
+            documentsAuditLog.setUniqueId(request.getUniqueId());
 
             // ✅ Directly assign Map
             if (request.getDetailsJson() != null) {

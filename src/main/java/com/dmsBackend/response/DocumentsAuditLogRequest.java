@@ -20,6 +20,7 @@ public class DocumentsAuditLogRequest {
     private Integer documentDetailsId; // 👈 single, not list
     private String documentName;
     private Integer employeeId;
+    private Integer uniqueId;
 
 
 
