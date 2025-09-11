@@ -7,8 +7,10 @@ import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.NotificationService;
 import com.dmsBackend.service.RoleMasterService;
+import com.dmsBackend.utils.AuditLogUtil;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +29,7 @@ import com.dmsBackend.response.MessageResponse;
 
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController
@@ -51,6 +54,9 @@ public class RegisterController {
 
     @Autowired
     private NotificationService notificationService;
+
+    @Autowired
+    private AuditLogUtil auditLogUtil;
 
 //    @PostMapping("/newRegister")
 //    public ResponseEntity<ApiResponse> registerUser(@RequestBody Employee employee) {
@@ -190,7 +196,10 @@ public class RegisterController {
 
     @PostMapping("/create")
     @Transactional
-    public ResponseEntity<ApiResponse> createEmployee(@Valid @RequestBody Employee employee, BindingResult result) {
+    public ResponseEntity<ApiResponse> createEmployee(
+            @Valid @RequestBody Employee employee,
+            BindingResult result,
+            HttpServletRequest request) {
         try {
             if (employeeRepository.existsByEmail(employee.getEmail())) {
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(
@@ -198,9 +207,9 @@ public class RegisterController {
                 );
             }
 
-            if (employeeRepository.existsByMobile(employee.getMobile())){
+            if (employeeRepository.existsByMobile(employee.getMobile())) {
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(
-                        new ApiResponse("An employee with the mobile number "+employee.getMobile()+" already exists. Please use a different mobile number.",false)
+                        new ApiResponse("An employee with the mobile number " + employee.getMobile() + " already exists. Please use a different mobile number.", false)
                 );
             }
 
@@ -245,6 +254,28 @@ public class RegisterController {
 
             // Send email with the generated password
             sendPasswordEmail(employee.getEmail(), generatedPassword);
+
+            // 🔹 Audit log for CREATE
+            Map<String, Object> detailsJson = Map.of(
+                    "name", savedEmployee.getName(),
+                    "email", savedEmployee.getEmail(),
+                    "mobile", savedEmployee.getMobile(),
+                    "branch", savedEmployee.getBranch() != null ? savedEmployee.getBranch().getName() : null,
+                    "department", savedEmployee.getDepartment() != null ? savedEmployee.getDepartment().getName() : null
+
+            );
+
+            auditLogUtil.logAction(
+                    currentEmployee,                  // who performed
+                    "Users",
+                    "Create",                         // action
+                    "Success",                        // status
+                    savedEmployee.getId(),            // entityId
+                    savedEmployee.getName(),          // entityName
+                    savedEmployee.getId(),            // uniqueId (for employees keep id)
+                    detailsJson,                      // details
+                    request
+            );
 
             return ResponseEntity.ok(new ApiResponse("Employee created successfully.", true));
         } catch (DataIntegrityViolationException e) {

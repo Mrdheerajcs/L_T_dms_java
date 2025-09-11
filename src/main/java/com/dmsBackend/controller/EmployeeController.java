@@ -4,11 +4,14 @@ import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.payloads.Helper;
+import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.response.*;
 import com.dmsBackend.security.EmailService;
 import com.dmsBackend.service.*;
+import com.dmsBackend.utils.AuditLogUtil;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -79,12 +82,20 @@ public class EmployeeController {
         this.roleMasterService = roleMasterService;
     }
 
+    @Autowired
+    EmployeeRepository employeeRepository;
+    @Autowired
+    AuditLogUtil auditLogUtil;
+
 
     @PutMapping("/update/{id}")
     @Transactional
-    public ResponseEntity<?> updateEmployee(@PathVariable Integer id, @RequestBody Employee employeeDetails) {
+    public ResponseEntity<?> updateEmployee(
+            @PathVariable Integer id,
+            @RequestBody Employee employeeDetails,
+            HttpServletRequest request) {
         try {
-            // Get the current authenticated user
+            // ✅ Get the current authenticated user
             User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
             Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
 
@@ -92,7 +103,36 @@ public class EmployeeController {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Current user not found");
             }
 
-            // Call the service to update the employee details
+            // ✅ Fetch existing employee (before update) to capture old data
+            Optional<Employee> existingOpt = employeeRepository.findById(id);
+            if (existingOpt.isEmpty()) {
+                // 🔴 Audit failure log
+                auditLogUtil.logAction(
+                        currentEmployee,
+                        "EmployeePage",
+                        "Update",
+                        "Failure",
+                        id,
+                        null,
+                        id,
+                        Map.of("error", "Employee not found"),
+                        request
+                );
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Employee not found");
+            }
+
+            Employee existingEmployee = existingOpt.get();
+
+            // ✅ Capture previous data
+            Map<String, Object> previousData = Map.of(
+                    "name", existingEmployee.getName(),
+                    "email", existingEmployee.getEmail(),
+                    "mobile", existingEmployee.getMobile(),
+                    "branch", existingEmployee.getBranch() != null ? existingEmployee.getBranch().getName() : null,
+                    "department", existingEmployee.getDepartment() != null ? existingEmployee.getDepartment().getName() : null
+            );
+
+            // ✅ Call service to update the employee details
             com.dmsBackend.response.ApiResponse<Employee> apiResponse = employeeService.updateEmployeeDetails(
                     id,
                     employeeDetails.getName(),
@@ -102,23 +142,62 @@ public class EmployeeController {
                     employeeDetails.getDepartment() != null ? employeeDetails.getDepartment().getId() : null
             );
 
-            // If employee update fails or is not found, return the response from service
+            // If update fails
             if (apiResponse.getStatus() != HttpStatus.OK.value()) {
+                // 🔴 Audit failure log
+                auditLogUtil.logAction(
+                        currentEmployee,
+                        "EmployeePage",
+                        "Update",
+                        "Failure",
+                        id,
+                        existingEmployee.getName(),
+                        id,
+                        previousData,
+                        request
+                );
                 return ResponseEntity.status(apiResponse.getStatus())
                         .body(apiResponse.getMessage());
             }
 
-            // Isolate email notification logic from transaction
+            // ✅ Audit success log
+            auditLogUtil.logAction(
+                    currentEmployee,
+                    "EmployeePage",
+                    "Update",
+                    "Success",
+                    id,
+                    apiResponse.getResponse().getName(),
+                    id,
+                    previousData,
+                    request
+            );
+
+            // ✅ Send email (non-transactional)
             try {
                 emailService.sendUpdateNotification(apiResponse.getResponse());
             } catch (Exception emailException) {
-                // Log the error but don't mark the transaction as rollback-only
-                emailException.printStackTrace();
+                emailException.printStackTrace(); // log but don’t rollback
             }
 
             return ResponseEntity.ok(apiResponse.getResponse());
+
         } catch (Exception e) {
-            e.printStackTrace(); // Log the exception
+            e.printStackTrace();
+
+            // 🔴 Audit error log
+            auditLogUtil.logAction(
+                    null,
+                    "Users",
+                    "Update",
+                    "Error",
+                    id,
+                    null,
+                    id,
+                    Map.of("exception", e.getMessage()),
+                    request
+            );
+
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Error updating employee: " + e.getMessage());
         }
@@ -154,8 +233,8 @@ public class EmployeeController {
     }
 
     @PutMapping("/updateStatus/{id}")
-    public ResponseEntity<ApiResponse> updateEmployeeStatus(@PathVariable Integer id, @RequestBody Boolean isActive) {
-        employeeService.updateEmployeeStatus(id, isActive);
+    public ResponseEntity<ApiResponse> updateEmployeeStatus(@PathVariable Integer id, @RequestBody Boolean isActive,HttpServletRequest request) {
+        employeeService.updateEmployeeStatus(id, isActive,request);
         return ResponseEntity.ok(new ApiResponse("Employee status updated successfully.", true));
     }
 

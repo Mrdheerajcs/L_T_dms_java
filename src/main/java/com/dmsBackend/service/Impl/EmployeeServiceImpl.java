@@ -8,8 +8,11 @@ import com.dmsBackend.response.*;
 import com.dmsBackend.security.EmailService;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.NotificationService;
+import com.dmsBackend.utils.AuditLogUtil;
+import com.dmsBackend.utils.CurrentUser;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,6 +77,13 @@ public class EmployeeServiceImpl implements EmployeeService {
     private String documentStoragePath;
 
     private final JavaMailSender mailSender;
+
+    @Autowired
+    AuditLogUtil auditLogUtil;
+
+    @Autowired
+
+    CurrentUser currentUser;
 
     @Autowired
     private EmployeeIdGenerator employeeIdGenerator;
@@ -245,23 +255,61 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found", "Id", id));
     }
 
-    @Override
-    public void updateEmployeeStatus(Integer id, boolean isActive) {
-        Employee employee = employeeRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", id));
 
+    @Override
+    public Employee updateEmployeeStatus(Integer id, boolean isActive, HttpServletRequest request) {
+        // 🔹 Try to find the employee
+        Employee employee = employeeRepository.findById(id)
+                .orElseThrow(() -> {
+                    // 🔹 Failure log
+                    auditLogUtil.logAction(
+                            currentUser.getCurrentEmployeeOrThrow(),  // employee performing action
+                            "Employees",                             // form/page
+                            "StatusUpdate",                          // activity
+                            "Failure",                               // status
+                            id,                                      // entityId
+                            null,                                    // entityName (not found)
+                            id,                                      // uniqueId
+                            Map.of("error", "Employee not found"),   // details
+                            request
+                    );
+                    return new ResourceNotFoundException("Employee", "id", id);
+                });
+
+        // 🔹 Capture previous data
+        Map<String, Object> previousData = Map.of(
+                "isActive", employee.isActive()
+        );
+
+        // 🔹 Update fields
         employee.setActive(isActive);
         employee.setUpdatedOn(Helper.getCurrentTimeStamp());
-        employeeRepository.save(employee);
 
-        // Send email notification
+        Employee updatedEmployee = employeeRepository.save(employee);
+
+        // 🔹 Send email notification
         String status = isActive ? "Activated" : "Deactivated";
-        emailService.sendStatusUpdateNotification(employee, isActive);
+        emailService.sendStatusUpdateNotification(updatedEmployee, isActive);
 
-        // Create notification with null changed fields since it's a status update
-        notificationService.createEmployeeUpdateNotification(employee, "STATUS_CHANGE", null);
+        // 🔹 Create app notification
+        notificationService.createEmployeeUpdateNotification(updatedEmployee, "STATUS_CHANGE", null);
 
+        // 🔹 Audit log (success)
+        auditLogUtil.logAction(
+                currentUser.getCurrentEmployeeOrThrow(),    // employee performing action
+                "Employees",                               // form/page
+                "StatusUpdate",                             // activity
+                "Success",                                  // status
+                updatedEmployee.getId(),                    // entityId
+                updatedEmployee.getName(),                  // entityName
+                updatedEmployee.getId(),                    // uniqueId
+                previousData,                               // previous data
+                request
+        );
+
+        return updatedEmployee;
     }
+
 
     @Override
     public Employee updateEmployeeRoleByName(Integer id, String roleName) {

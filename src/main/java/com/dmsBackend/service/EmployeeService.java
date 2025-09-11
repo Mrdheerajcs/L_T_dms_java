@@ -5,6 +5,7 @@ import com.dmsBackend.entity.DepartmentMaster;
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.ProfileImage;
 import com.dmsBackend.response.*;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -20,13 +21,13 @@ public interface EmployeeService {
     Employee save(Employee employee);
 
     ApiResponse<Employee> updateEmployeeDetails(Integer employeeId, String name, String email, String mobile,
-                                                Integer branchId, Integer departmentId);
+                                                Integer branchId, Integer departmentIdz);
 
     Employee findByEmail(String email);
     Employee findById(Integer id);
     void deleteByIdEmployee(Integer id);
     List<Employee> findAllEmployee();
-    void updateEmployeeStatus(Integer id, boolean isActive);
+//    void updateEmployeeStatus(Integer id, boolean isActive, HttpServletRequest request);
     void updateEmployeeRoleByEmail(String email, Integer roleId);
 
     Employee updateEmployeeRoleByName(Integer id, String roleName);
@@ -86,5 +87,6 @@ public interface EmployeeService {
     Optional<Employee> findByEmailOrMobile(String identifier);
 
     void resetPassword(String email, String newPassword);
+     Employee updateEmployeeStatus(Integer id, boolean isActive, HttpServletRequest request);
 
 }

@@ -6,6 +6,7 @@ import com.dmsBackend.response.DocumentsAuditLogRequest;
 import com.dmsBackend.service.DocumentsAuditLogService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -15,7 +16,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AuditLogUtil {
 
-    private final DocumentsAuditLogService auditLogService;
+    private final @Lazy DocumentsAuditLogService auditLogService;
+
 
     /**
      * Generic audit logging (used for non-document entities like Branch, Department, etc.)
