@@ -54,27 +54,27 @@ public class DynamicSidebarController {
     //-------------------------------------------MasApplication------------------------------------------------------//
 
 
-    @GetMapping("/master/mas-applications/getAll/{flag}")
+    @GetMapping("/mas-applications/getAll/{flag}")
     public ApiResponse<List<MasApplicationResponse>> getAllApplications(@PathVariable int flag) {//ApiResponse<List<MasApplicationResponse>>
         return dynamicSidebarService.getAllMasApplications(flag);
     }
 
-    @GetMapping("/master/mas-applications/getById{id}")
+    @GetMapping("/mas-applications/getById{id}")
     public ResponseEntity<ApiResponse<MasApplicationResponse>> getApplicationById(@PathVariable String id) {
         return ResponseEntity.ok(dynamicSidebarService.getApplicationById(id));
     }
 
-    @PostMapping("/master/mas-applications/create")
+    @PostMapping("/mas-applications/create")
     public ResponseEntity<ApiResponse<MasApplicationResponse>> createApplication(@RequestBody MasApplicationRequest request) {
         return ResponseEntity.status(HttpStatus.OK).body(dynamicSidebarService.createApplication(request));
     }
 
-    @PutMapping("/master/mas-applications/UpdateById/{id}")
+    @PutMapping("/mas-applications/UpdateById/{id}")
     public ResponseEntity<ApiResponse<MasApplicationResponse>> updateApplication(@PathVariable String id, @RequestBody MasApplicationRequest request) {
         return ResponseEntity.ok(dynamicSidebarService.updateApplication(id, request));
     }
 
-    @GetMapping("/master/mas-applications/getAllChildrenByParentId/{parentId}")
+    @GetMapping("/mas-applications/getAllChildrenByParentId/{parentId}")
     public ResponseEntity<ApiResponse<List<MasApplicationResponse>>> getAllByParentId(@PathVariable String parentId, @RequestParam(required = false) Long templateId) {
 
         return new ResponseEntity<>(
@@ -82,17 +82,17 @@ public class DynamicSidebarController {
         );
     }
 
-    @PutMapping("/master/mas-applications/updateBatchStatus")
+    @PutMapping("/mas-applications/updateBatchStatus")
     public ResponseEntity<ApiResponse<String>> updateMultipleApplicationStatuses(@RequestBody UpdateStatusRequest request) {
         return new ResponseEntity<>(dynamicSidebarService.updateMultipleApplicationStatuses(request), HttpStatus.OK);
     }
 
-    @GetMapping("/master/mas-applications/getAllParents/{flag}")
+    @GetMapping("/mas-applications/getAllParents/{flag}")
     public ResponseEntity<ApiResponse<List<MasApplicationResponse>>> getAllParentApplications(@PathVariable int flag) {
         return new ResponseEntity<>(dynamicSidebarService.getAllParentApplications(flag), HttpStatus.OK);
     }
 
-    @PostMapping("/master/mas-applications/assignUpdateTemplate")
+    @PostMapping("/mas-applications/assignUpdateTemplate")
     public ResponseEntity<ApiResponse<String>> processBatchUpdates(@RequestBody BatchUpdateRequest request) {
         ApiResponse<String> response = dynamicSidebarService.processBatchUpdates(request);
         return new ResponseEntity<>(response, HttpStatus.OK);
@@ -103,27 +103,27 @@ public class DynamicSidebarController {
 
 
 
-    @GetMapping("/master/mas-templates/getAll/{flag}")
+    @GetMapping("/mas-templates/getAll/{flag}")
     public ApiResponse<List<MasTemplateResponse>> getAllTemplates(@PathVariable int flag) {
         return dynamicSidebarService.getAllTemplates(flag);
     }
 
-    @GetMapping("/master/mas-templates/getById/{id}")
+    @GetMapping("/mas-templates/getById/{id}")
     public ResponseEntity<ApiResponse<MasTemplateResponse>> getTemplateById(@PathVariable Long id) {
         return new ResponseEntity<>(dynamicSidebarService.getTemplateById(id), HttpStatus.OK);
     }
 
-    @PostMapping("/master/mas-templates/create")
+    @PostMapping("/mas-templates/create")
     public ResponseEntity<ApiResponse<MasTemplateResponse>> createTemplate(@RequestBody MasTemplateRequest request) {
         return new ResponseEntity<>(dynamicSidebarService.createTemplate(request), HttpStatus.CREATED);
     }
 
-    @PutMapping("/master/mas-templates/updateById/{id}")
+    @PutMapping("/mas-templates/updateById/{id}")
     public ResponseEntity<ApiResponse<MasTemplateResponse>> updateTemplate(@PathVariable Long id, @RequestBody MasTemplateRequest request) {
         return new ResponseEntity<>(dynamicSidebarService.updateTemplate(id, request), HttpStatus.OK);
     }
 
-    @PutMapping("/master/mas-templates/status/{id}")
+    @PutMapping("/mas-templates/status/{id}")
     public ResponseEntity<ApiResponse<String>> changeTemplateStatus(@PathVariable Long id, @RequestParam String status) {
         return new ResponseEntity<>(dynamicSidebarService.changeTemplateStatus(id, status), HttpStatus.OK);
     }
