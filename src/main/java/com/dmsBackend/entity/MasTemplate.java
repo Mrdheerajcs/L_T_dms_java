@@ -38,10 +38,10 @@ public class MasTemplate {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "department_id")
     private DepartmentMaster department;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "template_parent_id")
-    private MasTemplate templateParent;
+//
+//    @ManyToOne(fetch = FetchType.LAZY)
+//    @JoinColumn(name = "template_parent_id")
+//    private MasTemplate templateParent;
 
     @Column(name = "last_chg_by")
     private Integer lastChgBy;
@@ -52,13 +52,13 @@ public class MasTemplate {
     @Column(name = "branch_id")
     private Integer branchId;
 
-    @OneToMany(mappedBy = "templateParent")
-    private Set<MasTemplate> masTemplates = new LinkedHashSet<>();
+//    @OneToMany(mappedBy = "templateParent")
+//    private Set<MasTemplate> masTemplates = new LinkedHashSet<>();
 
-//    @OneToMany(mappedBy = "template")
-//    private Set<RoleTemplate> roleTemplates = new LinkedHashSet<>();
+    @OneToMany(mappedBy = "template")
+    private Set<RoleTemplate> roleTemplates = new LinkedHashSet<>();
 
-//    @OneToMany(mappedBy = "template")
-//    private Set<TemplateApplication> templateApplications = new LinkedHashSet<>();
+    @OneToMany(mappedBy = "template")
+    private Set<TemplateApplication> templateApplications = new LinkedHashSet<>();
 
 }

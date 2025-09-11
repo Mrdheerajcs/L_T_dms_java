@@ -28,9 +28,12 @@ public interface MasApplicationRepo extends JpaRepository<MasApplication,String>
     //    CACHE 1;;
 
 
-    @Query(value = "SELECT nextval('mas_application_order_seq')", nativeQuery = true)        //Postgres Db
-//    @Query(value = "SELECT NEXT VALUE FOR mas_application_order_seq", nativeQuery = true)  //My Sql Db
+    @Query(value = "INSERT INTO mas_application_order_seq VALUES (NULL); SELECT LAST_INSERT_ID();", nativeQuery = true)
     Long getNextOrderNo();
+
+//    @Query(value = "SELECT nextval('mas_application_order_seq')", nativeQuery = true)        //Postgres Db
+//    @Query(value = "SELECT NEXT VALUE FOR mas_application_order_seq", nativeQuery = true)  //My Sql Db
+//    Long getNextOrderNo();
 
     @Query(value = "SELECT COALESCE(MAX(app_sequence_no), 0) + 1 FROM mas_application WHERE parent_id = :parentId", nativeQuery = true)
     Long getNextAppSequenceNo(@Param("parentId") String parentId);

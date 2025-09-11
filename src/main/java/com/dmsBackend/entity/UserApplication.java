@@ -24,8 +24,8 @@ public class UserApplication {
     @Column(length = 1)
     private String status;
 
-    private Integer lastCngBy;
+    private Integer lastChgBy;
 
     @UpdateTimestamp
-    private LocalDateTime lastCngDate;
+    private LocalDateTime lastChgDate;
 }
