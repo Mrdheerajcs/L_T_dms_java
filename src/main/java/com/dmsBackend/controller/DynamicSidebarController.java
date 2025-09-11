@@ -12,7 +12,7 @@ import java.util.List;
 
 @RestController
 @Tag(name = "Dynamic Sidebar Controller", description = "Controller for handling Dynamic Sidebar")
-//@RequestMapping("/dynamic-sidebar")
+@RequestMapping("/dynamic-sidebar")
 @RequiredArgsConstructor
 public class DynamicSidebarController {
 

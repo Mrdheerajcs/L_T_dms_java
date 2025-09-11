@@ -88,7 +88,7 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
            application.setUrl(request.getUrl());
            application.setStatus("y");
            application.setUserAppName(request.getUserAppName());
-           application.setLastCngBy(currentUser.get().getId());
+           application.setLastChgBy(currentUser.get().getId());
 
            return  ResponseUtils.createSuccessResponse(mapToResponseUserApplication(userApplicationRepository.save(application)), new TypeReference<>() {});
 
@@ -111,7 +111,7 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
             if(byId.isPresent()){
                 UserApplication application = byId.get();
                 application.setStatus(status);
-                application.setLastCngBy(currentUser.get().getId());
+                application.setLastChgBy(currentUser.get().getId());
                 return ResponseUtils.createSuccessResponse(mapToResponseUserApplication(userApplicationRepository.save(application)), new TypeReference<>() {});
             }
             return ResponseUtils.createNotFoundResponse("Invalid Application Id, Application ID not Found",HttpStatus.NOT_FOUND.value());
@@ -135,7 +135,7 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
                 UserApplication application = byId.get();
                 application.setUrl(request.getUrl());
                 application.setUserAppName(request.getUserAppName());
-                application.setLastCngBy(currentUser.get().getId());
+                application.setLastChgBy(currentUser.get().getId());
                 return ResponseUtils.createSuccessResponse(mapToResponseUserApplication(userApplicationRepository.save(application)), new TypeReference<>() {});
             }
             return ResponseUtils.createNotFoundResponse("Invalid Application Id, Application ID not Found",HttpStatus.NOT_FOUND.value());
@@ -185,8 +185,8 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
         response.setUrl(entity.getUrl());
         response.setStatus(entity.getStatus());
         response.setUserAppName(entity.getUserAppName());
-        response.setLastChgBy(entity.getLastCngBy());
-        response.setLastChgDate(entity.getLastCngDate());
+        response.setLastChgBy(entity.getLastChgBy());
+        response.setLastChgDate(entity.getLastChgDate());
         return  response;
     }
 
