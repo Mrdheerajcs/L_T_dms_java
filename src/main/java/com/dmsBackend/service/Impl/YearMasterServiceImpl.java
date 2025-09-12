@@ -82,7 +82,7 @@ public class YearMasterServiceImpl implements YearMasterService {
     }
 
     @Override
-    public YearMaster updateYearMaster(YearMaster yearMaster, Integer id) {
+    public YearMaster updateYearMaster(YearMaster yearMaster, Integer id,HttpServletRequest request) {
         Optional<YearMaster> yearMasterOptional = yearMasterRepository.findById(id);
 
         if (yearMasterOptional.isPresent()) {
@@ -96,12 +96,40 @@ public class YearMasterServiceImpl implements YearMasterService {
                     && yearMasterRepository.existsByName(yearMaster.getName())) {
                 throw new IllegalArgumentException("Year name already exists");
             }
-
+            Map<String, Object> previousData = Map.of(
+                    "year", existing.getName()
+            );
             existing.setName(yearMaster.getName());
             existing.setUpdatedOn(Helper.getCurrentTimeStamp());
+            YearMaster yearMaster1=yearMasterRepository.save(existing);
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
+                    "year",                              // form/page name
+                    "Update",                                  // activity
+                    "Success",                                 // status
+                    yearMaster1.getId(),                     // entityId
+                    yearMaster1.getName(),                   // entityName
+                    yearMaster1.getId(),                     // uniqueId (you can also pass null if not needed)
+                    previousData,                              // previous branch data
+                    request
+            );
 
-            return yearMasterRepository.save(existing);
+            return yearMaster1;
+
+
         } else {
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "year",
+                    "Update",
+                    "Failure",
+                    id,
+                    null,
+                    id,
+                    Map.of("error", "YearMaster not found"),
+                    request
+            );
+
             throw new ResourceNotFoundException("YearMaster not found for", "Id", id);
         }
     }
@@ -131,12 +159,42 @@ public class YearMasterServiceImpl implements YearMasterService {
         return yearMasterRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("year not found","Id",id));
     }
     @Override
-    public YearMaster updateStatus(Integer id, Integer isActive) {
+    public YearMaster updateStatus(Integer id, Integer isActive,HttpServletRequest request) {
         YearMaster yearMaster = yearMasterRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Type", "id", id));
+                .orElseThrow(() -> {
+                            auditLogUtil.logAction(
+                                    currentUser.getCurrentEmployeeOrThrow(),
+                                    "year",
+                                    "StatusUpdate",
+                                    "Failure",
+                                    id,
+                                    null,
+                                    id,
+                                    Map.of("error", "yearMaster not found"),
+                                    request
+                            );
+                            return new ResourceNotFoundException("yearMaster", "id", id);
 
+                        });
+        Map<String, Object> previousData = Map.of(
+
+                "isActive",  yearMaster.getIsActive()
+        );
         yearMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
         yearMaster.setIsActive(isActive);
-        return yearMasterRepository.save(yearMaster);
+        YearMaster yearMaster1= yearMasterRepository.save(yearMaster);
+        auditLogUtil.logAction(
+                currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
+                "year",                              // form/page
+                "StatusUpdate",                            // activity
+                "Success",                                 // status
+                yearMaster1.getId(),                     // entityId
+                yearMaster1.getName(),                   // entityName
+                yearMaster1.getId(),                     // uniqueId (or null if not needed)
+                previousData,                              // previous data
+                request
+        );
+
+        return  yearMaster1;
     }
 }

@@ -29,9 +29,9 @@ public class YearMasterController {
     }
 
     @PutMapping("update/{id}")
-    public ResponseEntity<YearMaster> updateYearMaster(@PathVariable Integer id, @RequestBody YearMaster yearMaster) {
+    public ResponseEntity<YearMaster> updateYearMaster(@PathVariable Integer id, @RequestBody YearMaster yearMaster,HttpServletRequest request) {
         try {
-            YearMaster updatedyearMaster = yearMasterService.updateYearMaster(yearMaster, id);
+            YearMaster updatedyearMaster = yearMasterService.updateYearMaster(yearMaster, id,request);
             return new ResponseEntity<>(updatedyearMaster, HttpStatus.OK);
         } catch (ResourceNotFoundException e) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
@@ -67,9 +67,9 @@ public class YearMasterController {
     }
 
     @PutMapping("updatestatus/{id}")
-    public ResponseEntity<YearMaster> updateRoleStatus(@PathVariable Integer id, @RequestBody YearMaster yearMaster) {
+    public ResponseEntity<YearMaster> updateRoleStatus(@PathVariable Integer id, @RequestBody YearMaster yearMaster,HttpServletRequest request) {
         try {
-            YearMaster yearMaster1 = yearMasterService.updateStatus(id,yearMaster.getIsActive());
+            YearMaster yearMaster1 = yearMasterService.updateStatus(id,yearMaster.getIsActive(),request);
             return new ResponseEntity<>(yearMaster1, HttpStatus.OK);
         } catch (ResourceNotFoundException e) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);

@@ -28,9 +28,9 @@ public class RoleMasterController {
     }
 
     @PutMapping("update/{id}")
-    public ResponseEntity<RoleMaster> updateRoleMaster(@PathVariable Integer id, @RequestBody RoleMaster roleMaster) {
+    public ResponseEntity<RoleMaster> updateRoleMaster(@PathVariable Integer id, @RequestBody RoleMaster roleMaster,HttpServletRequest request) {
         try {
-            RoleMaster updaterolemaster = this.roleMasterService.updateRoleMaster(roleMaster, id);
+            RoleMaster updaterolemaster = this.roleMasterService.updateRoleMaster(roleMaster, id,request);
             return new ResponseEntity<>(updaterolemaster, HttpStatus.OK);
         } catch (ResourceNotFoundException e) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
@@ -63,9 +63,9 @@ public class RoleMasterController {
     }
 
     @PutMapping("updatestatus/{id}")
-    public ResponseEntity<RoleMaster> updateRoleStatus(@PathVariable Integer id, @RequestBody RoleMaster roleMaster) {
+    public ResponseEntity<RoleMaster> updateRoleStatus(@PathVariable Integer id, @RequestBody RoleMaster roleMaster,HttpServletRequest request) {
         try {
-            RoleMaster roleMaster1 = roleMasterService.updateStatus(id,roleMaster.getIsActive());
+            RoleMaster roleMaster1 = roleMasterService.updateStatus(id,roleMaster.getIsActive(),request);
             return new ResponseEntity<>(roleMaster1, HttpStatus.OK);
         } catch (ResourceNotFoundException e) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);

@@ -9,14 +9,14 @@ import java.util.Optional;
 public interface RoleMasterService {
 
     RoleMaster saveRoleMaster(RoleMaster roleMaster, HttpServletRequest request);
-    RoleMaster updateRoleMaster(RoleMaster roleMaster, Integer id);
+    RoleMaster updateRoleMaster(RoleMaster roleMaster, Integer id,HttpServletRequest request);
     void deleteByIdRoleMaster(Integer id);
     List<RoleMaster> findAllRoleMaster();
     Optional<RoleMaster> findRoleMasterById(Integer id);
     List<RoleMaster> findAllActiveRoleMaster(boolean isActive);
     RoleMaster findRoleByName(String name);
 
-    RoleMaster updateStatus(Integer id, boolean isActive);
+    RoleMaster updateStatus(Integer id, boolean isActive,HttpServletRequest request);
 
 
 }

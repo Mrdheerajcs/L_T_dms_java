@@ -1,14 +1,18 @@
 package com.dmsBackend.service.Impl;
 
 import com.dmsBackend.entity.FilesTypeMaster;
+import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.repository.FilesTypeMasterRepository;
 import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.service.FilesTypeMasterService;
+import com.dmsBackend.utils.AuditLogUtil;
+import com.dmsBackend.utils.CurrentUser;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
@@ -19,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 
@@ -34,6 +39,10 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
 
     @Autowired
     private EmployeeRepository employeeRepository;
+    @Autowired
+    CurrentUser currentUser;
+    @Autowired
+    AuditLogUtil auditLogUtil;
 
     @Override
     public ApiResponse<List<FilesTypeMaster>> getAllFilesTypeMaster() {
@@ -76,7 +85,7 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
 
     @Transactional(rollbackFor = {Exception.class})
     @Override
-    public ApiResponse<FilesTypeMaster> createFilesTypeMaster(FilesTypeMaster filesTypeMaster) {
+    public ApiResponse<FilesTypeMaster> createFilesTypeMaster(FilesTypeMaster filesTypeMaster, HttpServletRequest request) {
         try {
             if (filesTypeMaster == null) {
                 return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "filesTypeMaster object cannot be null", 400);
@@ -93,16 +102,37 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
             filesTypeMaster.setIsActive(1);
 
             FilesTypeMaster savedFileTypeMaster = filesTypeMasterRepository.save(filesTypeMaster);
-
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "FileType",
+                    "Create",
+                    "Success",
+                    savedFileTypeMaster.getId(),
+                    savedFileTypeMaster.getFiletype(),
+                    savedFileTypeMaster.getId(),
+                    Map.of("name",savedFileTypeMaster.getFiletype(),"extesion", savedFileTypeMaster.getExtension()),
+                    request
+            );
             return ResponseUtils.createSuccessResponse(savedFileTypeMaster, new TypeReference<FilesTypeMaster>() {});
         } catch (ConstraintViolationException e) {
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "FileType",
+                    "Create",
+                    "Failure",
+                    null,                                 // ID not available if save failed
+                    filesTypeMaster.getFiletype(),// use original name
+                    null,
+                    Map.of("error", e.getMessage()),     // log error message
+                    request
+            );
             return ResponseUtils.createFailureResponse(null, new TypeReference<FilesTypeMaster>() {},
                     "Validation failed for required fields: " + e.getMessage(), HttpStatus.BAD_REQUEST.value());
         }
     }
     @Transactional(rollbackFor = {Exception.class})
     @Override
-    public ApiResponse<FilesTypeMaster> updateFilesTypeMaster(Integer id, FilesTypeMaster updatedFilesTypeMaster) {
+    public ApiResponse<FilesTypeMaster> updateFilesTypeMaster(Integer id, FilesTypeMaster updatedFilesTypeMaster, HttpServletRequest request) {
         try {
             if (updatedFilesTypeMaster == null) {
                 return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "Updated object cannot be null", 400);
@@ -116,21 +146,48 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
 
 
             Optional<FilesTypeMaster> existingFileTypeOpt = filesTypeMasterRepository.findById(id);
-            if (existingFileTypeOpt.isEmpty()) {
+            if (existingFileTypeOpt.isPresent()) {
+                FilesTypeMaster existingFileType = existingFileTypeOpt.get();
+                Map<String, Object> previousData = Map.of(
+                        "name", existingFileType.getFiletype(),
+                        "extension", existingFileType.getExtension()
+                );
+
+                existingFileType.setFiletype(updatedFilesTypeMaster.getFiletype());
+                existingFileType.setExtension(updatedFilesTypeMaster.getExtension());
+                existingFileType.setIsActive(updatedFilesTypeMaster.getIsActive());
+                existingFileType.setUpdatedOn(Helper.getCurrentTimeStamp());
+
+                FilesTypeMaster savedFileTypeMaster = filesTypeMasterRepository.save(existingFileType);
+                auditLogUtil.logAction(
+                        currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
+                        "FileType",                              // form/page name
+                        "Update",                                  // activity
+                        "Success",                                 // status
+                        savedFileTypeMaster.getId(),                     // entityId
+                        savedFileTypeMaster.getFiletype(),                   // entityName
+                        savedFileTypeMaster.getId(),                     // uniqueId (you can also pass null if not needed)
+                        previousData,                              // previous branch data
+                        request
+                );
+                return ResponseUtils.createSuccessResponse(savedFileTypeMaster, new TypeReference<FilesTypeMaster>() {
+                });
+            }  else {
+                    // ❌ Failure case
+                    auditLogUtil.logAction(
+                            currentUser.getCurrentEmployeeOrThrow(),
+                            "FileType",
+                            "Update",
+                            "Failure",
+                            id,
+                            null,
+                            id,
+                            Map.of("error", "FileType not found"),
+                            request
+                    );
+                 //   throw new ResourceNotFoundException("BranchMaster not found for ", "Id", id);
                 return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "File Type Master not found", 404);
-            }
-
-            FilesTypeMaster existingFileType = existingFileTypeOpt.get();
-
-
-            existingFileType.setFiletype(updatedFilesTypeMaster.getFiletype());
-            existingFileType.setExtension(updatedFilesTypeMaster.getExtension());
-            existingFileType.setIsActive(updatedFilesTypeMaster.getIsActive());
-            existingFileType.setUpdatedOn(Helper.getCurrentTimeStamp());
-
-            FilesTypeMaster savedFileTypeMaster = filesTypeMasterRepository.save(existingFileType);
-
-            return ResponseUtils.createSuccessResponse(savedFileTypeMaster, new TypeReference<FilesTypeMaster>() {});
+                }
         } catch (ConstraintViolationException e) {
             return ResponseUtils.createFailureResponse(null, new TypeReference<FilesTypeMaster>() {},
                     "Validation failed for required fields: " + e.getMessage(), HttpStatus.BAD_REQUEST.value());
@@ -139,7 +196,7 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
 
     @Transactional(rollbackFor = {Exception.class})
     @Override
-    public ApiResponse<FilesTypeMaster> updateFileTypeStatus(Integer fileTypeId, Integer status) {
+    public ApiResponse<FilesTypeMaster> updateFileTypeStatus(Integer fileTypeId, Integer status, HttpServletRequest request) {
         if (fileTypeId == null) {
             return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "FileType ID cannot be blank", 400);
         }
@@ -148,13 +205,41 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
         }
 
         FilesTypeMaster filesTypeMaster = filesTypeMasterRepository.findById(fileTypeId)
-                .orElseThrow(() -> new EntityNotFoundException("FileType not found with ID: " + fileTypeId));
+                .orElseThrow(() ->
+                {
+                    auditLogUtil.logAction(
+                            currentUser.getCurrentEmployeeOrThrow(),
+                            "FileType",
+                            "StatusUpdate",
+                            "Failure",
+                            fileTypeId,
+                            null,
+                            fileTypeId,
+                            Map.of("error", "FileType not found"),
+                            request
+                    );
+                    return new ResourceNotFoundException("FileType", "id", fileTypeId);
+                });
+               Map<String, Object> previousData = Map.of(
+
+                "isActive",  filesTypeMaster.getIsActive()
+        );
 
         filesTypeMaster.setIsActive(status);
         filesTypeMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
 
         FilesTypeMaster updatedFileTypeMaster = filesTypeMasterRepository.save(filesTypeMaster);
-
+        auditLogUtil.logAction(
+                currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
+                "FileType",                              // form/page
+                "StatusUpdate",                            // activity
+                "Success",                                 // status
+                updatedFileTypeMaster .getId(),                     // entityId
+                updatedFileTypeMaster.getFiletype(),                   // entityName
+                updatedFileTypeMaster .getId(),                     // uniqueId (or null if not needed)
+                previousData,                              // previous data
+                request
+        );
         return ResponseUtils.createSuccessResponse(updatedFileTypeMaster, new TypeReference<FilesTypeMaster>() {});
     }
 

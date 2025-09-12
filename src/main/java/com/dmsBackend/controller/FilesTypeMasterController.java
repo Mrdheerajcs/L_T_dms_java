@@ -2,6 +2,7 @@ package com.dmsBackend.controller;
 
 import com.dmsBackend.entity.FilesTypeMaster;
 import com.dmsBackend.service.FilesTypeMasterService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,9 +25,9 @@ public class FilesTypeMasterController {
 
 
     @PostMapping("/create")
-    public ResponseEntity<ApiResponse<FilesTypeMaster>> createFilesTypeMaster(@RequestBody FilesTypeMaster filesTypeMaster) {
+    public ResponseEntity<ApiResponse<FilesTypeMaster>> createFilesTypeMaster(@RequestBody FilesTypeMaster filesTypeMaster, HttpServletRequest request) {
         logger.info("Received request to create new FilesTypeMaster: {}", filesTypeMaster);
-        return ResponseEntity.ok(filesTypeMasterService.createFilesTypeMaster(filesTypeMaster));
+        return ResponseEntity.ok(filesTypeMasterService.createFilesTypeMaster(filesTypeMaster,request));
     }
     @GetMapping("/getAll")
     public ResponseEntity<ApiResponse<List<FilesTypeMaster>>> getAllFilesTypeMaster() {
@@ -44,14 +45,14 @@ public class FilesTypeMasterController {
         return ResponseEntity.ok(filesTypeMasterService.getFilesTypeMasterById(id));
     }
     @PutMapping("/updateById/{id}")
-    public ResponseEntity<ApiResponse<FilesTypeMaster>> updateFilesTypeMaster(@PathVariable Integer id, @RequestBody FilesTypeMaster filesTypeMaster) {
+    public ResponseEntity<ApiResponse<FilesTypeMaster>> updateFilesTypeMaster(@PathVariable Integer id, @RequestBody FilesTypeMaster filesTypeMaster, HttpServletRequest request) {
         logger.info("Received request to update FilesTypeMaster with ID: {}", id);
-        return ResponseEntity.ok(filesTypeMasterService.updateFilesTypeMaster(id, filesTypeMaster));
+        return ResponseEntity.ok(filesTypeMasterService.updateFilesTypeMaster(id, filesTypeMaster,request));
     }
     @PutMapping("/update/status/{id}")
-    public ResponseEntity<ApiResponse<FilesTypeMaster>> updateFilesTypeMasterStatus(@PathVariable Integer id, @RequestParam Integer status) {
+    public ResponseEntity<ApiResponse<FilesTypeMaster>> updateFilesTypeMasterStatus(@PathVariable Integer id, @RequestParam Integer status, HttpServletRequest request) {
         logger.info("Received request to update FilesTypeMaster status with ID: {}", id);
-        return ResponseEntity.ok(filesTypeMasterService.updateFileTypeStatus(id, status));
+        return ResponseEntity.ok(filesTypeMasterService.updateFileTypeStatus(id, status,request));
     }
 
 

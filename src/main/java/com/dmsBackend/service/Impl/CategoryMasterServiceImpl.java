@@ -67,16 +67,46 @@ public class CategoryMasterServiceImpl implements CategoryMasterService {
     }
 
     @Override
-    public CategoryMaster updateCategoryMaster(CategoryMaster categoryMaster, Integer id) {
+    public CategoryMaster updateCategoryMaster(CategoryMaster categoryMaster, Integer id, HttpServletRequest request) {
         Optional<CategoryMaster> categoryMasterOptional = categoryMasterRepository.findById(id);
 
         if (categoryMasterOptional.isPresent()) {
+
             CategoryMaster categoryMaster1 = categoryMasterOptional.get();
+            Map<String, Object> previousData = Map.of(
+                    "Category", categoryMaster1.getName()
+            );
             categoryMaster1.setName(categoryMaster.getName());
             categoryMaster1.setUpdatedOn(Helper.getCurrentTimeStamp());
+            CategoryMaster categoryMaster2= categoryMasterRepository.save(categoryMaster1);
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
+                    "Categories",                              // form/page name
+                    "Update",                                  // activity
+                    "Success",                                 // status
+                    categoryMaster2.getId(),                     // entityId
+                    categoryMaster2.getName(),                   // entityName
+                    categoryMaster2.getId(),                     // uniqueId (you can also pass null if not needed)
+                    previousData,                              // previous branch data
+                    request
+            );
 
-            return categoryMasterRepository.save(categoryMaster1);
+            return categoryMaster2;
+
+
         } else {
+            // ❌ Failure case
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "Categories",
+                    "Update",
+                    "Failure",
+                    id,
+                    null,
+                    id,
+                    Map.of("error", "CategoryMaster not found"),
+                    request
+            );
             throw new ResourceNotFoundException("CategoryMaster not found for ", "Id", id);
         }
     }
@@ -108,13 +138,43 @@ public class CategoryMasterServiceImpl implements CategoryMasterService {
     }
 
     @Override
-    public CategoryMaster updateStatus(Integer id, boolean isActive) {
+    public CategoryMaster updateStatus(Integer id, boolean isActive, HttpServletRequest request) {
         CategoryMaster categoryMaster = categoryMasterRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found", "Id", id));
+                .orElseThrow(() -> {
+                    auditLogUtil.logAction(
+                            currentUser.getCurrentEmployeeOrThrow(),
+                            "Categories",
+                            "StatusUpdate",
+                            "Failure",
+                            id,
+                            null,
+                            id,
+                            Map.of("error", "CategoryMaster not found"),
+                            request
+                    );
+                    return new ResourceNotFoundException("CategoryMaster not found", "id", id);
+
+                });
+        Map<String, Object> previousData = Map.of(
+
+                "isActive", categoryMaster.isActive()
+        );
 
         categoryMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
         categoryMaster.setActive(isActive); // Accepts a boolean
-        return categoryMasterRepository.save(categoryMaster);
+        CategoryMaster categoryMaster1= categoryMasterRepository.save(categoryMaster);
+        auditLogUtil.logAction(
+                currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
+                "Categories",                              // form/page
+                "StatusUpdate",                            // activity
+                "Success",                                 // status
+                categoryMaster1.getId(),                     // entityId
+                categoryMaster1.getName(),                   // entityName
+                categoryMaster1.getId(),                     // uniqueId (or null if not needed)
+                previousData,                              // previous data
+                request
+        );
+        return categoryMasterRepository.save(categoryMaster1);
     }
 
 }

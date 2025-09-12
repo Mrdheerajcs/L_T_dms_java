@@ -12,7 +12,7 @@ import java.util.Optional;
 @Service
 public interface YearMasterService {
     YearMaster saveYearMaster(YearMaster yearMaster, HttpServletRequest request);
-    YearMaster updateYearMaster(YearMaster yearMaster,Integer id);
+    YearMaster updateYearMaster(YearMaster yearMaster,Integer id,HttpServletRequest request);
 
     List<YearMaster> findAllActiveYearMaster(int isActive);
 
@@ -20,7 +20,7 @@ public interface YearMasterService {
     List<YearMaster> findAllYearMaster();
     Optional<YearMaster> findYearMasterById(Integer id);
     YearMaster findByIdyear(Integer id);
-    YearMaster updateStatus(Integer id, Integer isActive);
+    YearMaster updateStatus(Integer id, Integer isActive,HttpServletRequest request);
 
 
 }

@@ -77,10 +77,14 @@ public class DepartmentMasterServiceImpl implements DepartmentMasterService {
     }
 
     @Override
-    public DepartmentMaster updateDepartmentMaster(DepartmentMaster departmentMaster, Integer id) {
+    public DepartmentMaster updateDepartmentMaster(DepartmentMaster departmentMaster, Integer id,HttpServletRequest request) {
         Optional<DepartmentMaster> departmentMaster1 = departmentMasterRepository.findById(id);
         if(departmentMaster1.isPresent()){
             DepartmentMaster departmentMaster2 = departmentMaster1.get();
+            Map<String, Object> previousData = Map.of(
+                    "name", departmentMaster2.getName(),
+                    "branch", departmentMaster2.getBranch().getName()
+            );
             departmentMaster2.setName(departmentMaster.getName());
             departmentMaster2.setBranch(departmentMaster.getBranch());
             departmentMaster2.setIsActive(departmentMaster.getIsActive());
@@ -91,9 +95,37 @@ public class DepartmentMasterServiceImpl implements DepartmentMasterService {
             departmentMaster2.setBranch(branchMaster);
 
             DepartmentMaster saveDepartmentMaster = departmentMasterRepository.save(departmentMaster2);
+
+
+            // 🔹 Audit log (entity log, not document log)
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
+                    "DEPARTMENTS",                              // form/page name
+                    "Update",                                  // activity
+                    "Success",                                 // status
+                    saveDepartmentMaster.getId(),                     // entityId
+                    saveDepartmentMaster.getName(),                   // entityName
+                    saveDepartmentMaster.getId(),                     // uniqueId (you can also pass null if not needed)
+                    previousData,                              // previous branch data
+                    request
+            );
+
             return saveDepartmentMaster;
-        }else {
-            throw new ResourceNotFoundException("DepartmentMaster not found","Id",id);
+        } else {
+            // ❌ Failure case
+            auditLogUtil.logAction(
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    "DEPARTMENTS",
+                    "Update",
+                    "Failure",
+                    id,
+                    null,
+                    id,
+                    Map.of("error", "DepartmentMaster not found"),
+                    request
+            );
+            throw new ResourceNotFoundException("DepartmentMaster not found for ", "Id", id);
+
         }
     }
 
@@ -140,13 +172,44 @@ public class DepartmentMasterServiceImpl implements DepartmentMasterService {
     }
 
     @Override
-    public DepartmentMaster updateStatusDepartment(Integer id, Integer isApproved) {
+    public DepartmentMaster updateStatusDepartment(Integer id, Integer isApproved, HttpServletRequest request) {
         DepartmentMaster departmentMaster = departmentMasterRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("DocumentHeader", "id", id));
+                .orElseThrow(() -> {
+                    auditLogUtil.logAction(
+                            currentUser.getCurrentEmployeeOrThrow(),
+                            "Departments",
+                            "StatusUpdate",
+                            "Failure",
+                            id,
+                            null,
+                            id,
+                            Map.of("error", "DepartmentMaster not found"),
+                            request
+                    );
+                   return new ResourceNotFoundException("DepartmentMaster", "id", id);
+                }
+                );
+        Map<String, Object> previousData = Map.of(
+
+                "isActive", departmentMaster.getIsActive()
+        );
 
         departmentMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
         departmentMaster.setIsActive(isApproved);
-        return departmentMasterRepository.save(departmentMaster);
+        DepartmentMaster departmentMaster1 = departmentMasterRepository.save(departmentMaster);
+        auditLogUtil.logAction(
+                currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
+                "Departments",                              // form/page
+                "StatusUpdate",                            // activity
+                "Success",                                 // status
+                departmentMaster1.getId(),                     // entityId
+                departmentMaster1.getName(),                   // entityName
+                departmentMaster1.getId(),                     // uniqueId (or null if not needed)
+                previousData,                              // previous data
+                request
+        );
+
+        return departmentMaster1;
     }
 
     @Override

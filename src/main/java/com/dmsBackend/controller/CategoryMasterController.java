@@ -28,9 +28,9 @@ public class CategoryMasterController {
     }
 
     @PutMapping("update/{id}")
-    public ResponseEntity<CategoryMaster> updateCategoryMaster(@PathVariable Integer id, @RequestBody CategoryMaster categoryMaster) {
+    public ResponseEntity<CategoryMaster> updateCategoryMaster(@PathVariable Integer id, @RequestBody CategoryMaster categoryMaster, HttpServletRequest request) {
         try {
-            CategoryMaster updatedcategoryMaster = categoryMasterService.updateCategoryMaster(categoryMaster, id);
+            CategoryMaster updatedcategoryMaster = categoryMasterService.updateCategoryMaster(categoryMaster, id, request);
             return new ResponseEntity<>(updatedcategoryMaster, HttpStatus.OK);
         } catch (ResourceNotFoundException e) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
@@ -63,10 +63,10 @@ public class CategoryMasterController {
     }
 
     @PutMapping("updatestatus/{id}")
-    public ResponseEntity<CategoryMaster> updateCategoryStatus(@PathVariable Integer id, @RequestBody CategoryMaster categoryMaster) {
+    public ResponseEntity<CategoryMaster> updateCategoryStatus(@PathVariable Integer id, @RequestBody CategoryMaster categoryMaster, HttpServletRequest request) {
         try {
             boolean isActive = categoryMaster.isActive(); // Use the correct getter method
-            CategoryMaster categoryMaster1 = categoryMasterService.updateStatus(id, isActive);
+            CategoryMaster categoryMaster1 = categoryMasterService.updateStatus(id, isActive, request);
             return new ResponseEntity<>(categoryMaster1, HttpStatus.OK);
         } catch (ResourceNotFoundException e) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);

@@ -71,7 +71,6 @@ public class BranchMasterServiceImpl implements BranchMasterService {
     @Override
     public BranchMaster updateBranchMaster(BranchMaster branchMaster, Integer id, HttpServletRequest request) {
         Optional<BranchMaster> branchMasterOptional = branchMasterRepository.findById(id);
-
         if (branchMasterOptional.isPresent()) {
             BranchMaster existingBranch = branchMasterOptional.get();
 
@@ -106,7 +105,7 @@ public class BranchMasterServiceImpl implements BranchMasterService {
             // ❌ Failure case
             auditLogUtil.logAction(
                     currentUser.getCurrentEmployeeOrThrow(),
-                    "BranchPage",
+                    "Branches",
                     "Update",
                     "Failure",
                     id,
@@ -154,7 +153,7 @@ public class BranchMasterServiceImpl implements BranchMasterService {
                     // 🔹 Failure log
                     auditLogUtil.logAction(
                             currentUser.getCurrentEmployeeOrThrow(),
-                            "BranchPage",
+                            "Branches",
                             "StatusUpdate",
                             "Failure",
                             id,

@@ -30,9 +30,9 @@ public class DepartmentMasterController {
     }
 
     @PutMapping("update/{id}")
-    public ResponseEntity<DepartmentMaster> updateDepartmentMaster(@PathVariable Integer id, @RequestBody DepartmentMaster departmentMaster) {
+    public ResponseEntity<DepartmentMaster> updateDepartmentMaster(@PathVariable Integer id, @RequestBody DepartmentMaster departmentMaster, HttpServletRequest request) {
         try {
-            DepartmentMaster updateddepartmentMaster = departmentMasterService.updateDepartmentMaster(departmentMaster, id);
+            DepartmentMaster updateddepartmentMaster = departmentMasterService.updateDepartmentMaster(departmentMaster, id,request);
             return new ResponseEntity<>(updateddepartmentMaster, HttpStatus.OK);
         } catch (ResourceNotFoundException e) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
@@ -68,9 +68,9 @@ public class DepartmentMasterController {
     @PutMapping("/updateDeptStatus/{id}")
     public ResponseEntity<DepartmentMaster> updateStatusDepartment(
             @PathVariable Integer id,
-            @RequestBody Integer isActive) {
+            @RequestBody Integer isActive, HttpServletRequest request) {
         try {
-            DepartmentMaster departmentMaster = this.departmentMasterService.updateStatusDepartment(id, isActive);
+            DepartmentMaster departmentMaster = this.departmentMasterService.updateStatusDepartment(id, isActive,request);
             return new ResponseEntity<>(departmentMaster, HttpStatus.OK);
         } catch (ResourceNotFoundException e) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
@@ -78,7 +78,6 @@ public class DepartmentMasterController {
             return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
-
 
     @GetMapping("/findByBranch/{branchId}")
     public List<DepartmentMaster> findByBranch(@PathVariable Integer branchId) {

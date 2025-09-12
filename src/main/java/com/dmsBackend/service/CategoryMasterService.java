@@ -10,7 +10,7 @@ import java.util.Optional;
 @Service
 public interface CategoryMasterService {
     CategoryMaster savecategoryMaster(CategoryMaster categoryMaster, HttpServletRequest request);
-    CategoryMaster updateCategoryMaster(CategoryMaster categoryMaster,Integer id);
+    CategoryMaster updateCategoryMaster(CategoryMaster categoryMaster,Integer id, HttpServletRequest request);
     void deleteByIdCategoryMaster(Integer id);
     List<CategoryMaster> findAllCategoryMaster();
 
@@ -18,5 +18,5 @@ public interface CategoryMasterService {
 
     Optional<CategoryMaster> findCategoryMasterById(Integer id);
     CategoryMaster findByIdCate(Integer id);
-    CategoryMaster updateStatus(Integer id, boolean  isActive);
+    CategoryMaster updateStatus(Integer id, boolean  isActive, HttpServletRequest request );
 }
