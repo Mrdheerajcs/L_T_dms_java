@@ -281,7 +281,8 @@ public class EmployeeController {
     @PutMapping("/{identifier}/role")
     public ResponseEntity<?> updateEmployeeRole(
             @PathVariable String identifier,
-            @RequestBody Map<String, String> requestBody
+            @RequestBody Map<String, String> requestBody,
+            HttpServletRequest request
     ) {
         String roleName = requestBody.get("roleName");
 
@@ -294,7 +295,7 @@ public class EmployeeController {
         try {
             // Update employee role
             Integer employeeId = Integer.parseInt(identifier);
-            Employee updatedEmployee = employeeService.updateEmployeeRoleByName(employeeId, roleName);
+            Employee updatedEmployee = employeeService.updateEmployeeRoleByName(employeeId, roleName,request);
 
             // Notify the user of the role change
             notifyUserRole(updatedEmployee.getEmail(), roleName);

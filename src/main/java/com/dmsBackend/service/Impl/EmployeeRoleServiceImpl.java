@@ -12,6 +12,8 @@ import com.dmsBackend.response.EmployeeRoleResponse;
 import com.dmsBackend.service.EmployeeRoleService;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.service.RoleMasterService;
+import com.dmsBackend.utils.AuditLogUtil;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
@@ -19,9 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -40,6 +40,9 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
     @Autowired
     private EmployeeRepository employeeRepository;
+
+    @Autowired
+    private AuditLogUtil auditLogUtil;
 
 
     @Override
@@ -84,32 +87,132 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
     @Override
     @Transactional
-    public EmployeeRole createOrUpdateEmployeeRole(Integer empId, Integer roleId) {
-        Employee emp = employeeRepository.findById(empId)
-                .orElseThrow(() -> new RuntimeException("Employee not found with id " + empId));
-        RoleMaster role = roleMasterRepository.findById(roleId)
-                .orElseThrow(() -> new RuntimeException("Role not found with id " + roleId));
+    public EmployeeRole createOrUpdateEmployeeRole(Integer empId, Integer roleId, HttpServletRequest request) {
+        try {
+            // ✅ Get the current authenticated user
+            User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
 
-        User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
+            if (currentEmployee == null) {
+                throw new RuntimeException("Current user not found");
+            }
 
+            // ✅ Fetch existing employee (before update) to capture old data
+            Employee emp = employeeRepository.findById(empId)
+                    .orElseThrow(() -> {
+                        // 🔴 Audit failure log - Employee not found
+                        auditLogUtil.logAction(
+                                currentEmployee,
+                                "ManageEmployeeRoles",
+                                "Update Role",
+                                "Failure",
+                                empId,
+                                null,
+                                empId,
+                                Map.of("error", "Employee not found with id " + empId, "roleId", roleId),
+                                request
+                        );
+                        return new RuntimeException("Employee not found with id " + empId);
+                    });
 
-        return employeeRoleRepository.findByEmpId_IdAndRoleId_Id(empId, roleId)
-                .map(existing -> {
-                    existing.setActive(true);
-                    existing.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
-                    existing.setUpdatedBy(currentEmployee);
-                    return employeeRoleRepository.save(existing);
-                })
-                .orElseGet(() -> {
-                    EmployeeRole newRole = new EmployeeRole();
-                    newRole.setEmpId(emp);
-                    newRole.setRoleId(role);
-                    newRole.setActive(true);
-                    newRole.setCreatedOn(new Timestamp(System.currentTimeMillis()));
-                    newRole.setCreatedBy(currentEmployee);
-                    return employeeRoleRepository.save(newRole);
-                });
+            RoleMaster role = roleMasterRepository.findById(roleId)
+                    .orElseThrow(() -> {
+                        // 🔴 Audit failure log - Role not found
+                        auditLogUtil.logAction(
+                                currentEmployee,
+                                "ManageEmployeeRoles",
+                                "Update Role",
+                                "Failure",
+                                empId,
+                                emp.getName(),
+                                empId,
+                                Map.of("error", "Role not found with id " + roleId, "employeeName", emp.getName()),
+                                request
+                        );
+                        return new RuntimeException("Role not found with id " + roleId);
+                    });
+
+            // ✅ Capture all existing roles for this employee (before update)
+            List<EmployeeRole> allExistingRoles = employeeRoleRepository.findByEmpId_Id(empId);
+            List<String> existingRoleNames = allExistingRoles.stream()
+                    .filter(EmployeeRole::isActive)
+                    .map(er -> er.getRoleId().getRole())
+                    .toList();
+
+            // Check if this specific role already exists for this employee
+            Optional<EmployeeRole> existingEmployeeRole = employeeRoleRepository.findByEmpId_IdAndRoleId_Id(empId, roleId);
+
+            // ✅ Capture previous data (with multiple roles context)
+            Map<String, Object> previousData = Map.of(
+                    "employeeName", emp.getName(),
+                    "employeeEmail", emp.getEmail(),
+                    "previousRole", existingRoleNames,
+                    "branch", emp.getBranch() != null ? emp.getBranch().getName() : null,
+                    "department", emp.getDepartment() != null ? emp.getDepartment().getName() : null
+            );
+
+            EmployeeRole result = existingEmployeeRole
+                    .map(existing -> {
+                        // Updating existing role
+                        existing.setActive(true);
+                        existing.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+                        existing.setUpdatedBy(currentEmployee);
+                        return employeeRoleRepository.save(existing);
+                    })
+                    .orElseGet(() -> {
+                        // Creating new role
+                        EmployeeRole newRole = new EmployeeRole();
+                        newRole.setEmpId(emp);
+                        newRole.setRoleId(role);
+                        newRole.setActive(true);
+                        newRole.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+                        newRole.setCreatedBy(currentEmployee);
+                        return employeeRoleRepository.save(newRole);
+                    });
+
+            // ✅ Capture updated roles list (after update)
+            List<EmployeeRole> updatedRoles = employeeRoleRepository.findByEmpId_Id(empId);
+            List<String> updatedRoleNames = updatedRoles.stream()
+                    .filter(EmployeeRole::isActive)
+                    .map(er -> er.getRoleId().getRole())
+                    .collect(Collectors.toList());
+
+            // ✅ Create final audit data with both before and after roles
+            Map<String, Object> finalAuditData = new HashMap<>(previousData);
+            finalAuditData.put("newRoles", updatedRoleNames);
+            // ✅ Audit success log
+            auditLogUtil.logAction(
+                    currentEmployee,
+                    "ManageEmployeeRoles",
+                    "Update Role",
+                    "Success",
+                    empId,
+                    emp.getName(),
+                    empId,
+                    finalAuditData,
+                    request
+            );
+
+            return result;
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            // 🔴 Audit error log (for unexpected exceptions)
+            auditLogUtil.logAction(
+                    null, // currentEmployee might not be available in catch block
+                    "ManageEmployeeRoles",
+                    "Update Role",
+                    "Error",
+                    empId,
+                    null,
+                    empId,
+                    Map.of("exception", e.getMessage(), "roleId", roleId),
+                    request
+            );
+
+            throw e; // Re-throw the exception to maintain original behavior
+        }
     }
 
     @Override

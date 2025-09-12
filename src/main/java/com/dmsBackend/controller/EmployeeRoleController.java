@@ -9,6 +9,7 @@ import com.dmsBackend.service.EmployeeRoleService;
 import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -61,10 +62,11 @@ public class EmployeeRoleController {
     @PostMapping("/assign")
     public ResponseEntity<EmployeeRole> assignRole(
             @RequestParam Integer empId,
-            @RequestParam Integer roleId
+            @RequestParam Integer roleId,
+            HttpServletRequest request
             ) {
 
-        EmployeeRole result = employeeRoleService.createOrUpdateEmployeeRole(empId, roleId);
+        EmployeeRole result = employeeRoleService.createOrUpdateEmployeeRole(empId, roleId,request);
         return ResponseEntity.ok(result);
     }
 

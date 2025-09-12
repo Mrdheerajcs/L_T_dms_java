@@ -312,62 +312,152 @@ public class EmployeeServiceImpl implements EmployeeService {
 
 
     @Override
-    public Employee updateEmployeeRoleByName(Integer id, String roleName) {
-        Optional<Employee> optionalEmployee = employeeRepository.findById(id);
+    public Employee updateEmployeeRoleByName(Integer id, String roleName, HttpServletRequest request) {
+        try {
+            // ✅ Get the current authenticated user
+            User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            Employee currentEmployee = findByEmail(currentUser.getUsername());
 
-        if (optionalEmployee.isEmpty()) {
-            throw new RuntimeException("Employee with ID " + id + " not found.");
-        }
-
-        Employee employee = optionalEmployee.get();
-        Optional<RoleMaster> optionalRole = roleMasterRepository.findByRole(roleName);
-
-        if (optionalRole.isEmpty()) {
-            throw new RuntimeException("Role with Name " + roleName + " not found.");
-        }
-        Boolean flag=false;
-        if(employee.getRole()!=null)
-            flag=true;
-        RoleMaster newRole = optionalRole.get();
-
-        // Check if the new role is 'admin' and if the employee's branch already has an admin
-        if (newRole.getRole().equalsIgnoreCase("ADMIN")) {
-            Optional<Employee> existingAdmin = employeeRepository.findSingleByRole(newRole);
-
-            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
-                throw new RuntimeException("There is already a system-wide admin assigned.");
+            if (currentEmployee == null) {
+                throw new RuntimeException("Current user not found");
             }
+
+            // ✅ Fetch existing employee (before update) to capture old data
+            Optional<Employee> optionalEmployee = employeeRepository.findById(id);
+
+            if (optionalEmployee.isEmpty()) {
+                // 🔴 Audit failure log
+                auditLogUtil.logAction(
+                        currentEmployee,
+                        "Pending Users",
+                        "Assign Role",
+                        "Failure",
+                        id,
+                        null,
+                        id,
+                        Map.of("error", "Employee with ID " + id + " not found", "roleName", roleName),
+                        request
+                );
+                throw new RuntimeException("Employee with ID " + id + " not found.");
+            }
+
+            Employee employee = optionalEmployee.get();
+
+            // ✅ Capture previous data (before role update)
+            Map<String, Object> previousData = Map.of(
+                    "employeeName", employee.getName(),
+                    "employeeEmail", employee.getEmail(),
+                    "previousRole", employee.getRole() != null ? employee.getRole().getRole() : "No Role",
+                    "newRole", roleName,
+                    "branch", employee.getBranch() != null ? employee.getBranch().getName() : null,
+                    "department", employee.getDepartment() != null ? employee.getDepartment().getName() : null
+            );
+
+            Optional<RoleMaster> optionalRole = roleMasterRepository.findByRole(roleName);
+
+            if (optionalRole.isEmpty()) {
+                // 🔴 Audit failure log
+                auditLogUtil.logAction(
+                        currentEmployee,
+                        "Pending Users",
+                        "Assign Role",
+                        "Failure",
+                        id,
+                        employee.getName(),
+                        id,
+                        Map.of("error", "Role with Name " + roleName + " not found", "employeeName", employee.getName()),
+                        request
+                );
+                throw new RuntimeException("Role with Name " + roleName + " not found.");
+            }
+
+            Boolean flag = false;
+            if (employee.getRole() != null)
+                flag = true;
+
+            RoleMaster newRole = optionalRole.get();
+
+            // Check if the new role is 'admin' and if the employee's branch already has an admin
+            if (newRole.getRole().equalsIgnoreCase("ADMIN")) {
+                Optional<Employee> existingAdmin = employeeRepository.findSingleByRole(newRole);
+
+                if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
+                    // 🔴 Audit failure log
+                    auditLogUtil.logAction(
+                            currentEmployee,
+                            "Pending Users",
+                            "Assign Role",
+                            "Failure",
+                            id,
+                            employee.getName(),
+                            id,
+                            Map.of(
+                                    "error", "There is already a system-wide admin assigned",
+                                    "existingAdmin", existingAdmin.get().getName(),
+                                    "requestedRole", roleName
+                            ),
+                            request
+                    );
+                    throw new RuntimeException("There is already a system-wide admin assigned.");
+                }
+            }
+
+            if (newRole.getRole().equalsIgnoreCase("BRANCH ADMIN")) {
+                Optional<Employee> existingAdmin = employeeRepository.findByRoleAndBranch(newRole, employee.getBranch());
+                // Commented validation as per your code
+            }
+
+            if (newRole.getRole().equalsIgnoreCase("DEPARTMENT ADMIN")) {
+                Optional<Employee> existingAdmin = employeeRepository.findByRoleAndDepartment(newRole, employee.getDepartment());
+                // Commented validation as per your code
+            }
+
+            // Assign the role to the employee and update the employee
+            employee.setRole(newRole);
+            employee.setActive(true);
+            employee.setUpdatedOn(Helper.getCurrentTimeStamp());
+
+            // Save the updated employee with the new role
+            if (!flag)
+                employeeRepository.save(employee);
+
+            updateEmployeeRole(employee, newRole, currentEmployee);
+
+            // ✅ Audit success log (after successful update)
+            auditLogUtil.logAction(
+                    currentEmployee,
+                    "Pending Users",
+                    "Assign Role",
+                    "Success",
+                    id,
+                    employee.getName(),
+                    id,
+                    previousData,
+                    request
+            );
+
+            notificationService.createRoleAssignmentNotification(employee, newRole, currentEmployee);
+
+            return employee;
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            // 🔴 Audit error log (for unexpected exceptions)
+            auditLogUtil.logAction(
+                    null, // currentEmployee might not be available in catch block
+                    "Pending Users",
+                    "Assign Role",
+                    "Error",
+                    id,
+                    null,
+                    id,
+                    Map.of("exception", e.getMessage(), "roleName", roleName),
+                    request
+            );
+
+            throw e; // Re-throw the exception to maintain original behavior
         }
-
-        if (newRole.getRole().equalsIgnoreCase("BRANCH ADMIN")) {
-            Optional<Employee> existingAdmin = employeeRepository.findByRoleAndBranch(newRole, employee.getBranch());
-//            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
-//                throw new RuntimeException("There is already an admin assigned to this branch.");
-//            }
-        }
-        if (newRole.getRole().equalsIgnoreCase("DEPARTMENT ADMIN")) {
-            Optional<Employee> existingAdmin = employeeRepository.findByRoleAndDepartment(newRole, employee.getDepartment());
-//            if (existingAdmin.isPresent() && !existingAdmin.get().getId().equals(employee.getId())) {
-//                throw new RuntimeException("There is already a Department admin assigned to this department.");
-//            }
-        }
-        User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        Employee currentEmployee = findByEmail(currentUser.getUsername());
-
-        // Assign the role to the employee and update the employee
-        employee.setRole(newRole);
-        employee.setActive(true);
-        employee.setUpdatedOn(Helper.getCurrentTimeStamp());
-
-        // Save the updated employee with the new role
-        if(!flag)
-            employeeRepository.save(employee);
-        updateEmployeeRole(employee,newRole,currentEmployee);
-
-        notificationService.createRoleAssignmentNotification(employee, newRole, currentEmployee);
-
-        // Notify the user of the role change
-        return(employee);
     }
 
     @Override

@@ -30,8 +30,8 @@ public interface EmployeeService {
 //    void updateEmployeeStatus(Integer id, boolean isActive, HttpServletRequest request);
     void updateEmployeeRoleByEmail(String email, Integer roleId);
 
-    Employee updateEmployeeRoleByName(Integer id, String roleName);
-
+//    Employee updateEmployeeRoleByName(Integer id, String roleName);
+      public Employee updateEmployeeRoleByName(Integer id, String roleName, HttpServletRequest request) ;
     //List<Employee> findEmployeesByBranch(BranchMaster branch);
 
 //    List<Employee> findEmployeesByBranch(BranchMaster branch);

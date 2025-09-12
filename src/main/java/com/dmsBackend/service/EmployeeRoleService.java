@@ -6,6 +6,7 @@ import com.dmsBackend.entity.RoleMaster;
 import com.dmsBackend.response.AllEmployeeRoleResponse;
 import com.dmsBackend.response.EmployeeResponse;
 import com.dmsBackend.response.EmployeeRoleResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,8 +22,8 @@ public interface EmployeeRoleService {
 
 
     @Transactional
-    EmployeeRole createOrUpdateEmployeeRole(Integer empId, Integer roleId);
-
+//    EmployeeRole createOrUpdateEmployeeRole(Integer empId, Integer roleId);
+    public EmployeeRole createOrUpdateEmployeeRole(Integer empId, Integer roleId, HttpServletRequest request);
     List<EmployeeRole> findAll();
 
     EmployeeRoleResponse getEmployeeWithRolesById(Integer employeeId);
@@ -30,6 +31,8 @@ public interface EmployeeRoleService {
    // String activateEmployeeRole(Integer empId, Integer roleId);
 
     public String changeRoleStatus(Integer empId, Integer roleId, boolean isActive, Employee updatedByEmployee);
+
+//    public String changeRoleStatus(Integer empId, Integer roleId, boolean isActive, Employee updatedByEmployee, HttpServletRequest request);
     EmployeeRoleResponse getEmployeeWithActiveRolesById(Integer empId);
 
     public List<AllEmployeeRoleResponse> getAllEmployeesWithRoles() ;
