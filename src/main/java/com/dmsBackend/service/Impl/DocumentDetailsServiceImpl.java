@@ -7,6 +7,7 @@ import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
 import com.dmsBackend.service.DocumentDetailsService;
+import com.dmsBackend.service.DocumentsAuditLogService;
 import com.dmsBackend.utils.CurrentUser;
 import com.dmsBackend.utils.ResponseUtils;
 import com.dmsBackend.utils.SftpUtil;
@@ -340,7 +341,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     }
 
     @Transactional
-    public void updateDetailStatus(Integer detailId, DocApprovalStatus newStatus, String actor, String reason) {
+    public void updateDetailStatus(Integer detailId, DocApprovalStatus newStatus, String reason) {
      Employee empObj=  currentUser.getCurrentEmployeeOrThrow();
         DocumentDetails d = documentDetailsRepository.findById(detailId)
                 .orElseThrow(() -> new ResourceNotFoundException("Detail not found"));
@@ -350,11 +351,11 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
         d.setStatus(newStatus);
         d.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
-        d.setUpdatedBy(actor);
+        d.setUpdatedBy(empObj.getEmail());
 
         if (newStatus == DocApprovalStatus.APPROVED) {
             d.setApprovedOn(new Timestamp(System.currentTimeMillis()));
-            d.setApprovedBy(actor);
+            d.setApprovedBy(empObj.getEmail());
             d.setRejectionReason(null);
         } else if (newStatus == DocApprovalStatus.REJECTED) {
             d.setApprovedOn(null);
@@ -372,7 +373,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
         // Derive header
         DocumentHeader header = d.getDocumentHeader();
-        docHeaderStatusService.recalcAndUpdateHeaderStatus(header, actor);
+        docHeaderStatusService.recalcAndUpdateHeaderStatus(header, empObj.getEmail());
     }
 
 
