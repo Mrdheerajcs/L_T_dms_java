@@ -69,4 +69,6 @@ public class DocumentsAuditLog {
 
     @Column(name = "uniqueId")
     private Integer uniqueId;
+
+
 }
