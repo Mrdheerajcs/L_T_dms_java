@@ -3,21 +3,15 @@
 package com.dmsBackend.service.Impl;
 
 import com.dmsBackend.entity.*;
-import com.dmsBackend.repository.CategoryMasterRepository;
-import com.dmsBackend.repository.DocumentDetailsRepository;
-import com.dmsBackend.repository.DocumentHeaderRepository;
-import com.dmsBackend.repository.FilesTypeMasterRepository;
+import com.dmsBackend.exception.ResourceNotFoundException;
+import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
 import com.dmsBackend.service.DocumentDetailsService;
+import com.dmsBackend.utils.CurrentUser;
 import com.dmsBackend.utils.ResponseUtils;
+import com.dmsBackend.utils.SftpUtil;
 import com.fasterxml.jackson.core.type.TypeReference;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
-import org.apache.poi.hwpf.HWPFDocument;
-import org.apache.poi.hwpf.extractor.WordExtractor;
-import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
-import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.tika.Tika;
 
 import org.slf4j.Logger;
@@ -33,15 +27,13 @@ import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.io.InputStream;
 import java.nio.file.*;
 import java.sql.Timestamp;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -53,6 +45,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     private final DocumentDetailsRepository documentDetailsRepository;
     private final DocumentHeaderRepository documentHeaderRepository;
 
+    private final CurrentUser currentUser;
+
     @Autowired
     private FilesTypeMasterRepository filesTypeMasterRepository;
 
@@ -62,117 +56,331 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     @Value("${document.archive.path}")
     private String documentArchivePath;
 
+    @Value("${document.sftp.host}") private String sftpHost;
+    @Value("${document.sftp.port}") private int sftpPort;
+    @Value("${document.sftp.username}") private String sftpUser;
+    @Value("${document.sftp.password}") private String sftpPassword;
+    @Value("${document.sftp.baseDir}") private String sftpBaseDir;
+
+
     private final CategoryMasterRepository categoryMasterRepository;
+    private final YearMasterRepository yearMasterRepository;
+    private final DocumentsAuditLogService documentsAuditLogService;
+
+    private final DocHeaderStatusService docHeaderStatusService;
 
     public DocumentDetailsServiceImpl(DocumentDetailsRepository documentDetailsRepository, DocumentHeaderRepository documentHeaderRepository,
-                                      CategoryMasterRepository categoryMasterRepository) {
+                                      CategoryMasterRepository categoryMasterRepository,CurrentUser currentUser , DocumentsAuditLogService documentsAuditLogService,YearMasterRepository yearMasterRepository, DocHeaderStatusService docHeaderStatusService) {
         this.documentDetailsRepository = documentDetailsRepository;
         this.documentHeaderRepository = documentHeaderRepository;
         this.categoryMasterRepository = categoryMasterRepository;
+        this.yearMasterRepository=yearMasterRepository;
+        this.documentsAuditLogService=documentsAuditLogService;
+        this.docHeaderStatusService=docHeaderStatusService;
+        this.currentUser=currentUser;
     }
 
     private final Tika tika = new Tika();
 
+
+//    @Transactional
+//    @Override
+//    public Map<String, Object> uploadFiles(List<MultipartFile> files,
+//                                           String branch, String department, String category,
+//                                           String year, String version) {
+//
+//        // Sanitize path segments
+//        branch = sanitizeSegment(branch);
+//        department = sanitizeSegment(department);
+//        category = sanitizeSegment(category);
+//        year = sanitizeSegment(year);
+//        version = sanitizeSegment(version);
+//
+//        String relativeDir = String.format("%s/%s/%s/%s/%s", branch, department, year, category, version);
+//
+//        Path root = Path.of(documentStoragePath).normalize().toAbsolutePath();
+//        Path targetDir = root.resolve(relativeDir).normalize();
+//        if (!targetDir.startsWith(root)) {
+//            throw new SecurityException("Invalid storage path.");
+//        }
+//
+//        try {
+//            Files.createDirectories(targetDir);
+//        } catch (IOException e) {
+//            throw new RuntimeException("Failed to create directory: " + targetDir, e);
+//        }
+//
+//        final long MAX_FILE_BYTES = 100L * 1024 * 1024; // 100 MB
+//        List<String> activeExt = filesTypeMasterRepository.findActiveFileExtensions(); // e.g. [".pdf",".docx"]
+//        Set<String> allowed = activeExt.stream().map(String::toLowerCase).collect(Collectors.toSet());
+//
+//        List<Map<String, String>> uploaded = new CopyOnWriteArrayList<>();
+//        List<Map<String, String>> errors = new CopyOnWriteArrayList<>();
+//
+//        // Thread pool capped to avoid IO thrash
+//        int threads = Math.max(2, Math.min(Runtime.getRuntime().availableProcessors(), 8));
+//        ExecutorService pool = Executors.newFixedThreadPool(threads);
+//        List<Future<?>> futures = new ArrayList<>();
+//
+//        for (MultipartFile f : files) {
+//            if (f == null || f.isEmpty()) continue;
+//
+//            futures.add(pool.submit(() -> {
+//                String original = f.getOriginalFilename() != null ? f.getOriginalFilename() : "unknown";
+//                try {
+//                    // Size check
+//                    if (f.getSize() > MAX_FILE_BYTES) {
+//                        errors.add(Map.of("file", original, "error", "File too large"));
+//                        return;
+//                    }
+//
+//                    // Extension check
+//                    String ext = extOf(original).toLowerCase();
+//                    if (!allowed.contains(ext)) {
+//                        errors.add(Map.of("file", original, "error", "Unsupported file type"));
+//                        return;
+//                    }
+//
+//                    // Basic MIME sniff (optional, cheap)
+//                    String contentType = f.getContentType() != null ? f.getContentType() : "application/octet-stream";
+//
+//                    // Sanitize file name & ensure uniqueness
+//                    String safeName = System.currentTimeMillis() + "_" +
+//                            original.replaceAll("[^a-zA-Z0-9._-]", "_");
+//
+//                    Path dest = targetDir.resolve(safeName).normalize();
+//                    if (!dest.startsWith(root)) {
+//                        errors.add(Map.of("file", original, "error", "Invalid destination path"));
+//                        return;
+//                    }
+//
+//                    // Save
+//                    try (InputStream in = f.getInputStream()) {
+//                        Files.copy(in, dest, StandardCopyOption.REPLACE_EXISTING);
+//                    }
+//
+//                    String relPath = root.relativize(dest).toString().replace("\\", "/");
+//                    uploaded.add(Map.of(
+//                            "originalName", original,
+//                            "storedName", safeName,
+//                            "relativePath", relPath,
+//                            "contentType", contentType));
+//
+//                } catch (IOException ex) {
+//                    errors.add(Map.of("file", original, "error", ex.getMessage()));
+//                }
+//            }));
+//        }
+//
+//        for (Future<?> fu : futures) {
+//            try { fu.get(); }
+//            catch (InterruptedException ie) { Thread.currentThread().interrupt(); errors.add(Map.of("file","unknown","error","Interrupted")); }
+//            catch (ExecutionException ee) { errors.add(Map.of("file","unknown","error", ee.getCause()!=null?ee.getCause().getMessage():ee.getMessage())); }
+//        }
+//        pool.shutdown();
+//
+//        Map<String, Object> resp = new HashMap<>();
+//        resp.put("uploadedFiles", uploaded);
+//        resp.put("errors", errors);
+//        return resp;
+//    }
+//
+//    private static String sanitizeSegment(String s) {
+//        if (s == null) return "NA";
+//        String t = s.trim().replace(" ", "_").replaceAll("[^a-zA-Z0-9._-]", "_");
+//        return t.isBlank() ? "NA" : t;
+//    }
+//    private static String extOf(String filename) {
+//        int i = filename.lastIndexOf('.');
+//        return (i >= 0) ? filename.substring(i) : "";
+//    }
+
+
     @Transactional
     @Override
-    public Map<String, Object> uploadFiles(List<MultipartFile> files, String branch, String department, String category, String year, String version) {
-        branch = branch.replace(" ", "_");
-        department = department.replace(" ", "_");
-        category = category.replace(" ", "_");
-        year = year.replace(" ", "_");
-        version = version.replace(" ", "_");
+    public Map<String, Object> uploadFiles(List<MultipartFile> files,
+                                           String branch, String department, String category,
+                                           String year, String version) {
 
+        // Sanitize path segments
+        branch = sanitizeSegment(branch);
+        department = sanitizeSegment(department);
+        category = sanitizeSegment(category);
+        year = sanitizeSegment(year);
+        version = sanitizeSegment(version);
+
+        // Build relative directory for remote upload
         String relativeDir = String.format("%s/%s/%s/%s/%s", branch, department, year, category, version);
-        String baseDir = documentStoragePath + "/" + relativeDir;
 
-        File directory = new File(baseDir);
-        if (!directory.exists() && !directory.mkdirs()) {
-            throw new RuntimeException("Failed to create directory: " + baseDir);
-        }
+        final long MAX_FILE_BYTES = 100L * 1024 * 1024; // 100 MB
+        List<String> activeExt = filesTypeMasterRepository.findActiveFileExtensions(); // e.g. [".pdf",".docx"]
+        Set<String> allowed = activeExt.stream().map(String::toLowerCase).collect(Collectors.toSet());
 
-        List<String> allowedExtensions = filesTypeMasterRepository.findActiveFileExtensions();
-        List<String> filePaths = new CopyOnWriteArrayList<>();
+        List<Map<String, String>> uploaded = new CopyOnWriteArrayList<>();
         List<Map<String, String>> errors = new CopyOnWriteArrayList<>();
 
-        ExecutorService executorService = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
+        // Thread pool capped to avoid IO thrash
+        int threads = Math.max(2, Math.min(Runtime.getRuntime().availableProcessors(), 8));
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
         List<Future<?>> futures = new ArrayList<>();
 
-        for (MultipartFile file : files) {
-            if (file != null && !file.isEmpty()) {
-                futures.add(executorService.submit(() -> {
-                    try {
-                        if (Thread.currentThread().isInterrupted()) {
-                            errors.add(Map.of("file", file.getOriginalFilename(), "error", "Upload was canceled"));
-                            return;
-                        }
+        for (MultipartFile f : files) {
+            if (f == null || f.isEmpty()) continue;
 
-                        String originalFileName = file.getOriginalFilename();
-                        if (originalFileName == null) {
-                            errors.add(Map.of("file", "Unknown", "error", "Invalid file name"));
-                            return;
-                        }
-
-                        String fileExtension = originalFileName.substring(originalFileName.lastIndexOf(".")).toLowerCase();
-                        if (!allowedExtensions.contains(fileExtension)) {
-                            errors.add(Map.of("file", originalFileName, "error", "Unsupported file type"));
-                            return;
-                        }
-
-                        String sanitizedFileName = System.currentTimeMillis() + "_" + originalFileName.replaceAll("[^a-zA-Z0-9.-]", "_");
-                        Path destinationPath = Path.of(baseDir, sanitizedFileName);
-                        Files.copy(file.getInputStream(), destinationPath, StandardCopyOption.REPLACE_EXISTING);
-
-                        filePaths.add(relativeDir + "/" + sanitizedFileName);
-                    } catch (IOException e) {
-                        errors.add(Map.of("file", file.getOriginalFilename(), "error", e.getMessage()));
+            futures.add(pool.submit(() -> {
+                String original = f.getOriginalFilename() != null ? f.getOriginalFilename() : "unknown";
+                try {
+                    // Size check
+                    if (f.getSize() > MAX_FILE_BYTES) {
+                        errors.add(Map.of("file", original, "error", "File too large"));
+                        return;
                     }
-                }));
-            }
+
+                    // Extension check
+                    String ext = extOf(original).toLowerCase();
+                    if (!allowed.contains(ext)) {
+                        errors.add(Map.of("file", original, "error", "Unsupported file type"));
+                        return;
+                    }
+
+                    // Basic MIME sniff (optional, cheap)
+                    String contentType = f.getContentType() != null ? f.getContentType() : "application/octet-stream";
+
+                    // Sanitize file name & ensure uniqueness
+//                    String safeName = System.currentTimeMillis() + "_" +
+//                            original.replaceAll("[^a-zA-Z0-9._-]", "_");
+
+                    // Sanitize file name only (no timestamp)
+                    String safeName = original.replaceAll("[^a-zA-Z0-9._-]", "_");
+
+
+                    // Upload to remote EC2 using SFTP
+                    try (InputStream in = f.getInputStream()) {
+                        SftpUtil.upload(
+                                in,
+                                String.format("%s/%s", sftpBaseDir, relativeDir), // remote directory
+                                safeName,
+                                sftpHost,
+                                sftpPort,
+                                sftpUser,
+                                sftpPassword
+                        );
+                    }
+
+                    String relPath = relativeDir + "/" + safeName;
+                    uploaded.add(Map.of(
+                            "originalName", original,
+                            "storedName", safeName,
+                            "relativePath", relPath,
+                            "contentType", contentType));
+
+                } catch (Exception ex) {
+                    errors.add(Map.of("file", original, "error", ex.getMessage()));
+                }
+            }));
         }
 
-        for (Future<?> future : futures) {
-            try {
-                future.get();
-            } catch (InterruptedException e) {
-                errors.add(Map.of("file", "Unknown", "error", "Upload was canceled"));
+        for (Future<?> fu : futures) {
+            try { fu.get(); }
+            catch (InterruptedException ie) {
                 Thread.currentThread().interrupt();
-            } catch (ExecutionException e) {
-                errors.add(Map.of("file", "Unknown", "error", e.getMessage()));
+                errors.add(Map.of("file","unknown","error","Interrupted"));
+            }
+            catch (ExecutionException ee) {
+                errors.add(Map.of("file","unknown","error",
+                        ee.getCause()!=null ? ee.getCause().getMessage() : ee.getMessage()));
             }
         }
+        pool.shutdown();
 
-        executorService.shutdown();
-
-        Map<String, Object> response = new HashMap<>();
-        response.put("uploadedFiles", filePaths);
-        response.put("errors", errors);
-        return response;
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("uploadedFiles", uploaded);
+        resp.put("errors", errors);
+        return resp;
     }
+
+    // ---------- Helpers ----------
+    private static String sanitizeSegment(String s) {
+        if (s == null) return "NA";
+        String t = s.trim().replace(" ", "_").replaceAll("[^a-zA-Z0-9._-]", "_");
+        return t.isBlank() ? "NA" : t;
+    }
+
+    private static String extOf(String filename) {
+        int i = filename.lastIndexOf('.');
+        return (i >= 0) ? filename.substring(i) : "";
+    }
+
 
     @Override
-    public void saveFileDetails(DocumentHeader documentHeader, List<DocumentSaveRequest.FilePathVersion> filePaths) {
-        for (DocumentSaveRequest.FilePathVersion filePathVersion : filePaths) {
-            DocumentDetails documentDetails = new DocumentDetails();
+    public void saveFileDetails(DocumentHeader header, List<DocumentSaveRequest.FilePathVersion> files, String actor) {
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+        for (DocumentSaveRequest.FilePathVersion fpv : files) {
+            DocumentDetails d = new DocumentDetails();
 
-            String documentName = filePathVersion.getPath().substring(filePathVersion.getPath().lastIndexOf('/') + 1);
-            documentDetails.setDocName(documentName);
-            documentDetails.setPath(filePathVersion.getPath());
-            documentDetails.setVersion(filePathVersion.getVersion());
-            documentDetails.setDocumentHeader(documentHeader);
+            String fileName = fpv.getPath().substring(fpv.getPath().lastIndexOf('/') + 1);
+            d.setDocName(fileName);
+            d.setPath(fpv.getPath());
+            d.setVersion(fpv.getVersion());
+            d.setDocumentHeader(header);
+            d.setStatus(DocApprovalStatus.PENDING); // default
+            d.setCreatedOn(now);
+            d.setUpdatedOn(now);
+            d.setCreatedBy(actor);
+            d.setUpdatedBy(actor);
 
-            Timestamp currentTimestamp = new Timestamp(System.currentTimeMillis());
-            documentDetails.setCreatedOn(currentTimestamp);
-            documentDetails.setUpdatedOn(currentTimestamp);
+            YearMaster ym = yearMasterRepository.findById(Math.toIntExact(fpv.getYearId()))
+                    .orElseThrow(() -> new ResourceNotFoundException("Year not found: " + fpv.getYearId()));
+            d.setYearMaster(ym);
 
-            documentDetailsRepository.save(documentDetails);
+            documentDetailsRepository.save(d);
+//            documentsAuditLogService.log("DocumentDetails", d.getId().longValue(), "CREATE", null,
+//                    "path=" + d.getPath() + ", status=PENDING, year=" + ym.getName(), actor);
         }
     }
+
+    @Transactional
+    public void updateDetailStatus(Integer detailId, DocApprovalStatus newStatus, String actor, String reason) {
+     Employee empObj=  currentUser.getCurrentEmployeeOrThrow();
+        DocumentDetails d = documentDetailsRepository.findById(detailId)
+                .orElseThrow(() -> new ResourceNotFoundException("Detail not found"));
+
+        DocApprovalStatus old = d.getStatus();
+        if (old == newStatus) return;
+
+        d.setStatus(newStatus);
+        d.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+        d.setUpdatedBy(actor);
+
+        if (newStatus == DocApprovalStatus.APPROVED) {
+            d.setApprovedOn(new Timestamp(System.currentTimeMillis()));
+            d.setApprovedBy(actor);
+            d.setRejectionReason(null);
+        } else if (newStatus == DocApprovalStatus.REJECTED) {
+            d.setApprovedOn(null);
+            d.setApprovedBy(null);
+            d.setRejectionReason(reason);
+        } else {
+            d.setApprovedOn(null);
+            d.setApprovedBy(null);
+            d.setRejectionReason(null);
+        }
+
+        documentDetailsRepository.save(d);
+//        documentsAuditLogService.log("DocumentDetails", d.getId().longValue(), newStatus.name(),
+//                old != null ? old.name() : null, newStatus.name(), actor);
+
+        // Derive header
+        DocumentHeader header = d.getDocumentHeader();
+        docHeaderStatusService.recalcAndUpdateHeaderStatus(header, actor);
+    }
+
 
     @Transactional
     @Override
     public List<DocumentDetails> updateFileDetails(
             CategoryMaster categoryMaster,
-            YearMaster yearMaster,
+            YearMaster yearMaster, // fallback year if file.yearId is null
             DocumentHeader documentHeader,
             List<DocumentSaveRequest.FilePathVersion> filePaths,
             String version,
@@ -183,163 +391,111 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         }
 
         List<DocumentDetails> oldFiles = documentDetailsRepository.findByDocumentHeaderId(documentHeader.getId());
-        Map<String, DocumentSaveRequest.FilePathVersion> newFilesMap = filePaths.stream()
-                .collect(Collectors.toMap(f -> Paths.get(f.getPath()).getFileName().toString(), f -> f));
-
         List<DocumentDetails> updatedFiles = new ArrayList<>();
 
-        String branch = documentHeader.getEmployee().getBranch().getName().replaceAll("\\s+", "_");
-        String department = documentHeader.getEmployee().getDepartment().getName().replaceAll("\\s+", "_");
+        String branch = sanitizeSegment(documentHeader.getEmployee().getBranch().getName());
+        String department = sanitizeSegment(documentHeader.getEmployee().getDepartment().getName());
+        String category = sanitizeSegment(categoryMaster.getName());
+        String defaultYear = sanitizeSegment(yearMaster.getName());
 
-        boolean hasCategoryOrYearChanged = oldFiles.stream()
-                .anyMatch(file -> !file.getPath().contains(String.format("%s/%s", yearMaster.getName(), categoryMaster.getName().replaceAll("\\s+", "_"))));
+        // Map new files by filename
+        Map<String, DocumentSaveRequest.FilePathVersion> newFilesMap = filePaths.stream()
+                .collect(Collectors.toMap(
+                        f -> Paths.get(f.getPath()).getFileName().toString(),
+                        f -> f,
+                        (a, b) -> b
+                ));
 
-        if (hasCategoryOrYearChanged) {
-            for (DocumentDetails oldFile : oldFiles) {
-                String fileName = Paths.get(oldFile.getPath()).getFileName().toString();
-                String newRelativePath = generateNewPath(branch, department, yearMaster, categoryMaster, oldFile.getVersion(), fileName);
-
-                Path oldPath = Paths.get(documentStoragePath, oldFile.getPath());
-                Path newPath = Paths.get(documentStoragePath, newRelativePath);
-
-                try {
-                    Files.createDirectories(newPath.getParent());
-                    Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
-                    System.out.println("Moved file from " + oldPath + " to " + newPath);
-                } catch (IOException e) {
-                    throw new RuntimeException("Failed to move file from " + oldPath + " to " + newPath, e);
-                }
-
-                oldFile.setPath(newRelativePath);
-                oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
-                documentDetailsRepository.save(oldFile);
-            }
-        }
-
+        // ✅ 1. Process existing DB files
         for (DocumentDetails oldFile : oldFiles) {
-            String fileName = Paths.get(oldFile.getPath()).getFileName().toString();
-            if (!newFilesMap.containsKey(fileName)) {
+            DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(oldFile.getDocName());
+
+            if (newFile == null) {
+                // Case 4: File deleted
+                String oldRemotePath = sftpBaseDir + "/" + oldFile.getPath();
+                try {
+                    SftpUtil.delete(oldRemotePath, sftpHost, sftpPort, sftpUser, sftpPassword);
+                    log.info("🗑️ Deleted file: {}", oldRemotePath);
+                } catch (Exception e) {
+                    throw new RuntimeException("Failed to delete remote file: " + oldRemotePath, e);
+                }
                 documentDetailsRepository.delete(oldFile);
-            } else {
-                DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(fileName);
-
-                if (newFile.getVersion() == null || newFile.getVersion().isEmpty()) {
-                    throw new IllegalArgumentException("Version cannot be null or empty for file: " + fileName);
-                }
-
-                boolean versionChanged = !oldFile.getVersion().equals(newFile.getVersion());
-                if (versionChanged && !hasCategoryOrYearChanged) {
-                    String newRelativeDir = String.format("%s/%s/%s/%s/%s",
-                            branch,
-                            department,
-                            yearMaster.getName(),
-                            categoryMaster.getName().replaceAll("\\s+", "_"),
-                            newFile.getVersion());
-                    Path oldPath = Paths.get(documentStoragePath, oldFile.getPath());
-                    Path newPath = Paths.get(documentStoragePath, newRelativeDir, fileName);
-
-                    if (!Files.exists(oldPath)) {
-                        System.out.println("Skipping move for new file: " + oldPath);
-                        DocumentDetails newDocument = new DocumentDetails();
-                        newDocument.setDocName(fileName);
-                        newDocument.setPath(newRelativeDir + "/" + fileName);
-                        newDocument.setVersion(newFile.getVersion());
-                        newDocument.setDocumentHeader(documentHeader);
-                        newDocument.setCreatedOn(new Timestamp(System.currentTimeMillis()));
-
-                        documentDetailsRepository.save(newDocument);
-                        updatedFiles.add(newDocument);
-                        continue;
-                    }
-
-                    if (Files.exists(newPath)) {
-                        System.out.println("File with the same name and version already exists: " + newPath);
-                        oldFile.setPath(newRelativeDir + "/" + fileName);
-                        oldFile.setVersion(newFile.getVersion());
-                        oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
-                        documentDetailsRepository.save(oldFile);
-                        continue;
-                    }
-
-                    try {
-                        Files.createDirectories(newPath.getParent());
-                        Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
-                        System.out.println("Moved file from " + oldPath + " to " + newPath);
-                    } catch (IOException e) {
-                        throw new RuntimeException("Failed to move file from " + oldPath + " to " + newPath, e);
-                    }
-
-                    oldFile.setPath(newRelativeDir + "/" + fileName);
-                    oldFile.setVersion(newFile.getVersion());
-                    oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
-                }
-
-                documentDetailsRepository.save(oldFile);
-                updatedFiles.add(oldFile);
-            }
-        }
-
-        for (DocumentSaveRequest.FilePathVersion newFile : filePaths) {
-            String fileName = Paths.get(newFile.getPath()).getFileName().toString();
-            if (updatedFiles.stream().anyMatch(f -> f.getDocName().equals(fileName))) continue;
-
-            if (newFile.getVersion() == null || newFile.getVersion().isEmpty()) {
-                throw new IllegalArgumentException("Version cannot be null or empty for file: " + fileName);
-            }
-
-            String newRelativeDir = String.format("%s/%s/%s/%s/%s",
-                    branch,
-                    department,
-                    yearMaster.getName(),
-                    categoryMaster.getName().replaceAll("\\s+", "_"),
-                    newFile.getVersion());
-            Path source = Paths.get(newFile.getPath());
-            Path target = Paths.get(documentStoragePath, newRelativeDir, fileName);
-
-            if (!Files.exists(source)) {
-                System.out.println("Skipping move for new file: " + source);
-                DocumentDetails newDocument = new DocumentDetails();
-                newDocument.setDocName(fileName);
-                newDocument.setPath(newRelativeDir + "/" + fileName);
-                newDocument.setVersion(newFile.getVersion());
-                newDocument.setDocumentHeader(documentHeader);
-                newDocument.setCreatedOn(new Timestamp(System.currentTimeMillis()));
-
-                documentDetailsRepository.save(newDocument);
-                updatedFiles.add(newDocument);
                 continue;
             }
 
-            try {
-                Files.createDirectories(target.getParent());
-                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException e) {
-                throw new RuntimeException("Failed to move file from " + source + " to " + target, e);
+            String newFileName = Paths.get(newFile.getPath()).getFileName().toString();
+
+            // Resolve year per file
+            YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
+                    .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
+
+            // Regenerate path
+            String newRelativePath = generateNewPath(branch, department, newYearMaster, categoryMaster, newFile.getVersion(), newFileName);
+
+            boolean pathChanged = !oldFile.getPath().equals(newRelativePath);
+            boolean versionChanged = !oldFile.getVersion().equals(newFile.getVersion());
+            boolean yearChanged = !oldFile.getYearMaster().getId().equals(newFile.getYearId());
+
+            if (pathChanged || versionChanged || yearChanged) {
+                // Case 2: Move on SFTP
+                String oldRemotePath = sftpBaseDir + "/" + oldFile.getPath();
+                String newRemoteDir = sftpBaseDir + "/" + Paths.get(newRelativePath).getParent().toString();
+
+                try {
+                    SftpUtil.move(oldRemotePath, newRemoteDir, newFileName,
+                            sftpHost, sftpPort, sftpUser, sftpPassword);
+                    log.info("📂 Moved file: {} → {}", oldRemotePath, newRelativePath);
+                } catch (Exception e) {
+                    throw new RuntimeException("Failed to move file: " + oldRemotePath + " → " + newRelativePath, e);
+                }
+
+                oldFile.setPath(newRelativePath);
+                oldFile.setVersion(newFile.getVersion());
+                oldFile.setDocName(newFileName);
+                oldFile.setYearMaster(newYearMaster);
+            } else {
+                // Case 1: No change
+                log.info("✅ Unchanged file: {}", oldFile.getPath());
             }
 
-            DocumentDetails documentDetails = new DocumentDetails();
-            documentDetails.setDocName(fileName);
-            documentDetails.setPath(newRelativeDir + "/" + fileName);
-            documentDetails.setVersion(newFile.getVersion());
-            documentDetails.setDocumentHeader(documentHeader);
-            documentDetails.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+            oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+            documentDetailsRepository.save(oldFile);
+            updatedFiles.add(oldFile);
+        }
 
-            documentDetailsRepository.save(documentDetails);
-            updatedFiles.add(documentDetails);
+        // ✅ 2. Process new files
+        for (DocumentSaveRequest.FilePathVersion newFile : filePaths) {
+            String fileName = Paths.get(newFile.getPath()).getFileName().toString();
+
+            boolean existsInDb = updatedFiles.stream()
+                    .anyMatch(f -> f.getDocName().equals(fileName) && f.getVersion().equals(newFile.getVersion()));
+
+            if (!existsInDb) {
+                // Case 3: New file → only add DB entry
+                YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
+                        .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
+
+                DocumentDetails documentDetails = new DocumentDetails();
+                documentDetails.setDocName(fileName);
+                documentDetails.setPath(newFile.getPath()); // use provided path (already on SFTP)
+                documentDetails.setVersion(newFile.getVersion());
+                documentDetails.setDocumentHeader(documentHeader);
+                documentDetails.setYearMaster(newYearMaster);
+                documentDetails.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+
+                documentDetailsRepository.save(documentDetails);
+                updatedFiles.add(documentDetails);
+
+                log.info("➕ Added new file entry (DB only): {}", newFile.getPath());
+            }
         }
 
         return updatedFiles;
     }
 
-    private String generateNewPath(String branch, String department, YearMaster yearMaster, CategoryMaster categoryMaster, String version, String fileName) {
-        System.out.println("Generating new path with parameters:");
-        System.out.println("Branch: " + branch);
-        System.out.println("Department: " + department);
-        System.out.println("Year: " + yearMaster.getName());
-        System.out.println("Category: " + categoryMaster.getName());
-        System.out.println("Version: " + version);
-        System.out.println("File Name: " + fileName);
 
+
+    private String generateNewPath(String branch, String department, YearMaster yearMaster, CategoryMaster categoryMaster, String version, String fileName) {
         return String.format("%s/%s/%s/%s/%s/%s",
                 branch,
                 department,
@@ -348,6 +504,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 version,
                 fileName);
     }
+
 
     @Override
     public List<DocumentDetailsResponse> findDocumentsByHeaderId(Integer headerId) {
@@ -361,6 +518,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     response.setVersion(details.getVersion());
                     response.setCreatedOn(details.getCreatedOn());
                     response.setUpdatedOn(details.getUpdatedOn());
+                    response.setYear(details.getYearMaster().getName());
                     return response;
                 })
                 .collect(Collectors.toList());
@@ -387,7 +545,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     }
 
     // ===================== COMPARE FILES =====================
-
     @Override
     public ApiResponse<FileCompareResponse> compareFiles(FileCompareRequest request) {
         Optional<DocumentDetails> file1Opt = documentDetailsRepository.findById(request.getFirstFileId());
@@ -416,9 +573,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             String mime2 = tika.detect(p2);
 
             logger.info("Detected MIME types -> file1: {} | file2: {}", mime1, mime2);
+            logger.info("File1 name: '{}'", file1.getDocName());
+            logger.info("File2 name: '{}'", file2.getDocName());
 
             String fileType1 = getFileTypeFromName(file1.getDocName());
             String fileType2 = getFileTypeFromName(file2.getDocName());
+
+            logger.info("File1 type (ext): '{}' | File2 type (ext): '{}'", fileType1, fileType2);
 
             List<FileCompareResponse.DifferenceHighlight> differences = new ArrayList<>();
             FileCompareResponse.ComparisonSummary summary;
@@ -457,42 +618,35 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
                 return ResponseUtils.createSuccessResponse(compareResponse, new TypeReference<FileCompareResponse>() {});
             }
+            // DOCUMENT/PDF branch
+            else {
+                String content1 = tika.parseToString(p1);
+                String content2 = tika.parseToString(p2);
 
-            // TEXT-BASED FILES branch (PDF, Word, DOCX, TXT, etc.)
-            else if (isTextBasedFile(mime1, file1.getDocName()) && isTextBasedFile(mime2, file2.getDocName())) {
-                ComparisonResult textResult = generateTextBasedComparisonWithHighlighting(
-                        p1, p2, mime1, mime2, differences);
+                List<String> lines1 = Arrays.asList(content1.split("\\R"));
+                List<String> lines2 = Arrays.asList(content2.split("\\R"));
 
-                identical = textResult.summary.getSimilarityPercentage() == 100.0;
-                similarity = textResult.summary.getSimilarityPercentage();
+                identical = content1.equals(content2);
+                similarity = calculateSimilarity(content1, content2);
+                summary = generateDetailedComparison(lines1, lines2, differences);
+                summary.setSimilarityPercentage(similarity);
 
                 leftFile = new FileCompareResponse.FileContent(
                         file1.getDocName(), nv(file1.getVersion(), "1"),
-                        file1.getPath(), Collections.emptyList(), fileType1);
-                leftFile.setContent(textResult.leftHighlightedContent); // Set the full highlighted content
-                leftFile.setHighlightedContent(textResult.leftHighlightedContent);
-
+                        file1.getPath(), lines1, fileType1);
                 rightFile = new FileCompareResponse.FileContent(
                         file2.getDocName(), nv(file2.getVersion(), "1"),
-                        file2.getPath(), Collections.emptyList(), fileType2);
-                rightFile.setContent(textResult.rightHighlightedContent); // Set the full highlighted content
-                rightFile.setHighlightedContent(textResult.rightHighlightedContent);
+                        file2.getPath(), lines2, fileType2);
 
-                FileCompareResponse.FileComparisonResult fileComparisonResult =
-                        new FileCompareResponse.FileComparisonResult(leftFile, rightFile, differences, textResult.summary);
+                FileCompareResponse.FileComparisonResult comparisonResult =
+                        new FileCompareResponse.FileComparisonResult(leftFile, rightFile, differences, summary);
 
                 compareResponse = new FileCompareResponse(
                         identical, identical ? "Files are identical" : "Files are different", similarity);
-                compareResponse.setComparisonResult(fileComparisonResult);
+                compareResponse.setComparisonResult(comparisonResult);
                 compareResponse.setDifferences(differences);
 
                 return ResponseUtils.createSuccessResponse(compareResponse, new TypeReference<FileCompareResponse>() {});
-            }
-            else {
-                return ResponseUtils.createFailureResponse(
-                        null, new TypeReference<FileCompareResponse>() {},
-                        "Unsupported file types for comparison: " + mime1 + " and " + mime2,
-                        HttpStatus.BAD_REQUEST.value());
             }
 
         } catch (Exception e) {
@@ -504,226 +658,15 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         }
     }
 
-    private boolean isTextBasedFile(String mimeType, String fileName) {
-        String lowerFileName = fileName.toLowerCase();
-        return mimeType.contains("text") ||
-                mimeType.contains("pdf") ||
-                mimeType.contains("word") ||
-                mimeType.contains("msword") ||
-                mimeType.contains("wordprocessingml") ||
-                lowerFileName.endsWith(".txt") ||
-                lowerFileName.endsWith(".pdf") ||
-                lowerFileName.endsWith(".doc") ||
-                lowerFileName.endsWith(".docx") ||
-                lowerFileName.endsWith(".rtf") ||
-                lowerFileName.endsWith(".odt");
-    }
-
-    private ComparisonResult generateTextBasedComparisonWithHighlighting(
-            Path filePath1, Path filePath2, String mimeType1, String mimeType2,
-            List<FileCompareResponse.DifferenceHighlight> differences) throws IOException {
-
-        // Extract text content based on file type
-        String content1 = extractTextFromFile(filePath1, mimeType1);
-        String content2 = extractTextFromFile(filePath2, mimeType2);
-
-        List<String> lines1 = Arrays.asList(content1.split("\\r?\\n"));
-        List<String> lines2 = Arrays.asList(content2.split("\\r?\\n"));
-
-        int totalLinesAdded = 0;
-        int totalLinesDeleted = 0;
-        int totalLinesModified = 0;
-        int maxLines = Math.max(lines1.size(), lines2.size());
-
-        // Track which lines are different
-        Set<Integer> addedLineNumbers = new HashSet<>();
-        Set<Integer> deletedLineNumbers = new HashSet<>();
-        Set<Integer> modifiedLineNumbers = new HashSet<>();
-
-        for (int i = 0; i < maxLines; i++) {
-            String line1 = i < lines1.size() ? lines1.get(i) : null;
-            String line2 = i < lines2.size() ? lines2.get(i) : null;
-
-            if (line1 == null && line2 != null) {
-                differences.add(new FileCompareResponse.DifferenceHighlight(-1, i + 1, "ADDED", "", line2, "#d4f6d4"));
-                addedLineNumbers.add(i + 1);
-                totalLinesAdded++;
-            } else if (line1 != null && line2 == null) {
-                differences.add(new FileCompareResponse.DifferenceHighlight(i + 1, -1, "DELETED", line1, "", "#f6d4d4"));
-                deletedLineNumbers.add(i + 1);
-                totalLinesDeleted++;
-            } else if (line1 != null && line2 != null && !line1.equals(line2)) {
-                differences.add(new FileCompareResponse.DifferenceHighlight(i + 1, i + 1, "MODIFIED", line1, line2, "#fff2d4"));
-                modifiedLineNumbers.add(i + 1);
-                totalLinesModified++;
-            }
+    private String sanitizeStoredPath(String p) {
+        if (p == null) return "";
+        String cleaned = p.trim();
+        if (cleaned.startsWith("ARCHIVED:")) {
+            cleaned = cleaned.substring("ARCHIVED:".length());
         }
-
-        // Generate FULL content with highlighting - not just the differences
-        String leftHighlighted = generateFullDocumentWithHighlighting(content1, deletedLineNumbers, modifiedLineNumbers, true);
-        String rightHighlighted = generateFullDocumentWithHighlighting(content2, addedLineNumbers, modifiedLineNumbers, false);
-
-        double similarity = calculateSimilarity(content1, content2);
-
-        FileCompareResponse.ComparisonSummary summary = new FileCompareResponse.ComparisonSummary(
-                totalLinesAdded, totalLinesDeleted, totalLinesModified, differences.size(), similarity);
-
-        ComparisonResult result = new ComparisonResult();
-        result.summary = summary;
-        result.leftHighlightedContent = leftHighlighted;
-        result.rightHighlightedContent = rightHighlighted;
-
-        return result;
-    }
-
-    private String generateFullDocumentWithHighlighting(String content, Set<Integer> changedLineNumbers,
-                                                        Set<Integer> modifiedLineNumbers, boolean isLeftFile) {
-
-        if (content == null || content.trim().isEmpty()) {
-            return "<div class='no-content'>No content available</div>";
-        }
-
-        StringBuilder html = new StringBuilder();
-        html.append("<div class='full-document-content'>");
-
-        String[] contentLines = content.split("\\r?\\n", -1);
-
-        for (int i = 0; i < contentLines.length; i++) {
-            int lineNumber = i + 1;
-            String line = contentLines[i];
-
-            if (line.trim().isEmpty()) {
-                html.append("<div class='document-line empty-line'>&nbsp;</div>");
-                continue;
-            }
-
-            String escapedLine = escapeHtml(line);
-
-            // Apply highlighting based on change type
-            if (modifiedLineNumbers.contains(lineNumber)) {
-                // Modified lines (present in both files but different)
-                html.append("<div class='document-line modified'>").append(escapedLine).append("</div>");
-            } else if (changedLineNumbers.contains(lineNumber)) {
-                // Added or deleted lines
-                String cssClass = isLeftFile ? "deleted" : "added";
-                html.append("<div class='document-line ").append(cssClass).append("'>").append(escapedLine).append("</div>");
-            } else {
-                // Unchanged lines
-                html.append("<div class='document-line'>").append(escapedLine).append("</div>");
-            }
-        }
-
-        html.append("</div>");
-        return html.toString();
-    }
-
-
-
-
-
-    private String extractTextFromFile(Path filePath, String mimeType) throws IOException {
-        if (mimeType.contains("pdf") || filePath.toString().toLowerCase().endsWith(".pdf")) {
-            return extractTextFromPdf(filePath);
-        } else if (mimeType.contains("word") || mimeType.contains("msword") ||
-                filePath.toString().toLowerCase().endsWith(".doc")) {
-            return extractTextFromDoc(filePath);
-        } else if (mimeType.contains("wordprocessingml") ||
-                filePath.toString().toLowerCase().endsWith(".docx")) {
-            return extractTextFromDocx(filePath);
-        } else {
-            // For txt, csv, and other text files
-            return new String(Files.readAllBytes(filePath), StandardCharsets.UTF_8);
-        }
-    }
-
-    private String extractTextFromPdf(Path pdfPath) throws IOException {
-        try (PDDocument document = PDDocument.load(pdfPath.toFile())) {
-            PDFTextStripper stripper = new PDFTextStripper();
-            return stripper.getText(document);
-        }
-    }
-
-    private String extractTextFromDoc(Path docPath) throws IOException {
-        try (FileInputStream fis = new FileInputStream(docPath.toFile());
-             HWPFDocument document = new HWPFDocument(fis);
-             WordExtractor extractor = new WordExtractor(document)) {
-            return extractor.getText();
-        }
-    }
-
-    private String extractTextFromDocx(Path docxPath) throws IOException {
-        try (FileInputStream fis = new FileInputStream(docxPath.toFile());
-             XWPFDocument document = new XWPFDocument(fis);
-             XWPFWordExtractor extractor = new XWPFWordExtractor(document)) {
-            return extractor.getText();
-        }
-    }
-
-    private String generateDocumentHtmlContent(String content, List<String> lines,
-                                               Map<Integer, String> singleLines,
-                                               Map<Integer, String[]> modifiedLines,
-                                               boolean isLeftFile) {
-
-        if (content == null || content.trim().isEmpty()) {
-            return "<div class='no-content'>No content available</div>";
-        }
-
-        StringBuilder html = new StringBuilder();
-        html.append("<div class='document-content'>");
-
-        String[] contentLines = content.split("\\r?\\n", -1);
-
-        for (int i = 0; i < contentLines.length; i++) {
-            int lineNumber = i + 1;
-            String line = contentLines[i];
-
-            if (line.trim().isEmpty()) {
-                html.append("<div class='document-line empty-line'>&nbsp;</div>");
-                continue;
-            }
-
-            String escapedLine = escapeHtml(line);
-
-            if (modifiedLines.containsKey(lineNumber)) {
-                String[] modifiedPair = modifiedLines.get(lineNumber);
-                String relevantLine = isLeftFile ? modifiedPair[0] : modifiedPair[1];
-
-                if (line.trim().equals(relevantLine.trim())) {
-                    html.append("<div class='document-line modified'>").append(escapedLine).append("</div>");
-                    continue;
-                }
-            }
-
-            if (singleLines.containsKey(lineNumber)) {
-                String relevantLine = singleLines.get(lineNumber);
-                if (line.trim().equals(relevantLine.trim())) {
-                    String cssClass = isLeftFile ? "deleted" : "added";
-                    html.append("<div class='document-line ").append(cssClass).append("'>").append(escapedLine).append("</div>");
-                    continue;
-                }
-            }
-
-            html.append("<div class='document-line'>").append(escapedLine).append("</div>");
-        }
-
-        html.append("</div>");
-        return html.toString();
-    }
-
-    private String escapeHtml(String text) {
-        if (text == null) return "";
-        return text
-                .replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;")
-                .replace("'", "&#039;");
-    }
-
-    private static class ComparisonResult {
-        FileCompareResponse.ComparisonSummary summary;
-        String leftHighlightedContent;
-        String rightHighlightedContent;
+        cleaned = cleaned.replace("\\", "/");
+        while (cleaned.startsWith("/")) cleaned = cleaned.substring(1);
+        return cleaned;
     }
 
     private boolean isImage(String mime) {
@@ -758,6 +701,36 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             extension = extension.substring(0, extension.indexOf("#"));
         }
         return extension.isEmpty() || extension.length() > 10 ? "unknown" : extension;
+    }
+
+    private FileCompareResponse.ComparisonSummary generateDetailedComparison(
+            List<String> lines1,
+            List<String> lines2,
+            List<FileCompareResponse.DifferenceHighlight> differences) {
+
+        int totalLinesAdded = 0;
+        int totalLinesDeleted = 0;
+        int totalLinesModified = 0;
+        int maxLines = Math.max(lines1.size(), lines2.size());
+
+        for (int i = 0; i < maxLines; i++) {
+            String line1 = i < lines1.size() ? lines1.get(i) : null;
+            String line2 = i < lines2.size() ? lines2.get(i) : null;
+
+            if (line1 == null && line2 != null) {
+                differences.add(new FileCompareResponse.DifferenceHighlight(-1, i + 1, "ADDED", "", line2, "#d4f6d4"));
+                totalLinesAdded++;
+            } else if (line1 != null && line2 == null) {
+                differences.add(new FileCompareResponse.DifferenceHighlight(i + 1, -1, "DELETED", line1, "", "#f6d4d4"));
+                totalLinesDeleted++;
+            } else if (line1 != null && line2 != null && !line1.equals(line2)) {
+                differences.add(new FileCompareResponse.DifferenceHighlight(i + 1, i + 1, "MODIFIED", line1, line2, "#fff2d4"));
+                totalLinesModified++;
+            }
+        }
+
+        return new FileCompareResponse.ComparisonSummary(
+                totalLinesAdded, totalLinesDeleted, totalLinesModified, differences.size(), 0.0);
     }
 
     private double calculateSimilarity(String s1, String s2) {
@@ -863,17 +836,4 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         logger.warn("File not found in both storage and archive: {}", cleaned);
         return primary;
     }
-
-    private String sanitizeStoredPath(String p) {
-        if (p == null) return "";
-        String cleaned = p.trim();
-        if (cleaned.startsWith("ARCHIVED:")) {
-            cleaned = cleaned.substring("ARCHIVED:".length());
-        }
-        cleaned = cleaned.replace("\\", "/");
-        while (cleaned.startsWith("/")) cleaned = cleaned.substring(1);
-        return cleaned;
-    }
-
-
 }

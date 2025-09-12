@@ -76,20 +76,20 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
 
     // Custom queries to count approved/rejected documents by employee who approved/rejected
-    @Query("SELECT COUNT(d) FROM DocumentHeader d WHERE d.employeeBy.id = :employeeId AND d.approvalStatus = :approvalStatus")
+    @Query("SELECT COUNT(d) FROM DocumentHeader d WHERE d.employee.id = :employeeId AND d.approvalStatus = :approvalStatus")
     long countByEmployeeByAndApprovalStatus(
             @Param("employeeId") Integer employeeId,
             @Param("approvalStatus") DocApprovalStatus approvalStatus);
 
     // Find all approved/rejected documents handled by a specific employee
-    @Query("SELECT d FROM DocumentHeader d WHERE d.employeeBy.id = :employeeId AND d.approvalStatus = :approvalStatus")
+    @Query("SELECT d FROM DocumentHeader d WHERE d.employee.id = :employeeId AND d.approvalStatus = :approvalStatus")
     List<DocumentHeader> findAllByEmployeeByAndApprovalStatus(
             @Param("employeeId") Integer employeeId,
             @Param("approvalStatus") DocApprovalStatus approvalStatus);
 
     // graph cout
 
-    @Query("SELECT MONTH(d.createdOn), COUNT(d) FROM DocumentHeader d WHERE d.employeeBy.id = :employeeId AND d.approvalStatus = :approvalStatus GROUP BY MONTH(d.createdOn)")
+    @Query("SELECT MONTH(d.createdOn), COUNT(d) FROM DocumentHeader d WHERE d.employee.id = :employeeId AND d.approvalStatus = :approvalStatus GROUP BY MONTH(d.createdOn)")
     List<Object[]> countByEmployeeAndApprovalStatusGroupedByMonth(
             @Param("employeeId") Integer employeeId,
             @Param("approvalStatus") DocApprovalStatus approvalStatus);
@@ -100,7 +100,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
             "ORDER BY dh.updatedOn DESC, dh.createdOn DESC")
     List<DocumentHeader> findPendingByBranch(@Param("branchId") Integer branchId);
 
-    List<DocumentHeader> findByEmployeeByIdAndApprovalStatus(Integer employeeId, DocApprovalStatus approvalStatus);
+    List<DocumentHeader> findByEmployee_IdAndApprovalStatus(Integer employeeId, DocApprovalStatus approvalStatus);
 
     @Query("""
     SELECT d FROM DocumentHeader d
@@ -199,8 +199,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
             "AND (:version IS NULL OR LOWER(dd.version) LIKE LOWER(CONCAT('%', :version, '%'))) " +
             "AND (:categoryMaster IS NULL OR d.categoryMaster.id = :categoryMaster) " +
             "AND (:branch IS NULL OR d.employee.branch.id = :branch) " +
-            "AND (:department IS NULL OR d.employee.department.id = :department) " +
-            "AND (:yearMaster IS NULL OR d.yearMaster.id = :yearMaster)")
+            "AND (:department IS NULL OR d.employee.department.id = :department) " )
     List<DocumentHeader> searchDocuments(
             @Param("fileNo") String fileNo,
             @Param("title") String title,
@@ -208,8 +207,8 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
             @Param("version") String version,
             @Param("categoryMaster") Integer categoryMaster,
             @Param("branch") Integer branch,
-            @Param("department") Integer department,
-            @Param("yearMaster") Integer yearMaster
+            @Param("department") Integer department
+
     );
 
 

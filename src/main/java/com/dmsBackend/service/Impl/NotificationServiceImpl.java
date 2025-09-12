@@ -180,7 +180,7 @@ public class NotificationServiceImpl implements NotificationService {
                     document.getTitle(),
                     document.getFileNo(),
                     document.getSubject(),
-                    document.getEmployeeBy().getName(),
+                    document.getEmployee().getName(),
                     document.getApprovalStatusOn()
             );
         } else if (document.getApprovalStatus() == DocApprovalStatus.REJECTED) {
@@ -315,8 +315,8 @@ public class NotificationServiceImpl implements NotificationService {
                     document.getTitle(),
                     document.getFileNo(),
                     document.getSubject(),
-                    document.getEmployeeBy().getName(),
-                    document.getRejectionReason(),
+                    document.getEmployee().getName(),
+//                    document.getRejectionReason(),
                     document.getApprovalStatusOn()
             );
         } else {

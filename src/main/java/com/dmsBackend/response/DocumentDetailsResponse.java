@@ -18,6 +18,8 @@ public class DocumentDetailsResponse {
 
     private String version;
 
+    private String year;
+
     private Timestamp createdOn;
 
     private Timestamp updatedOn;

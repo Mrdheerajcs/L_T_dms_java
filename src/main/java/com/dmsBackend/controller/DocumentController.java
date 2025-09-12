@@ -8,6 +8,7 @@ import com.dmsBackend.repository.BranchMasterRepository;
 import com.dmsBackend.repository.DepartmentMasterRepository;
 import com.dmsBackend.service.*;
 import com.dmsBackend.utils.ResponseUtils;
+import com.dmsBackend.utils.SftpUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.FileNotFoundException;
@@ -101,6 +102,13 @@ public class DocumentController {
 
     @Autowired
     DocumentsAuditLogService documentsAuditLogService;
+
+
+    @Value("${document.sftp.host}") private String sftpHost;
+    @Value("${document.sftp.port}") private int sftpPort;
+    @Value("${document.sftp.username}") private String sftpUser;
+    @Value("${document.sftp.password}") private String sftpPassword;
+    @Value("${document.sftp.baseDir}") private String sftpBaseDir;
 
 
     private static final Logger logger = LoggerFactory.getLogger(DocumentController.class);
@@ -356,82 +364,61 @@ public class DocumentController {
             category = URLDecoder.decode(category, StandardCharsets.UTF_8.name());
             fileName = URLDecoder.decode(fileName, StandardCharsets.UTF_8.name());
 
-            // Try current storage path first
-            String currentFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
-                    documentStoragePath,
-                    branch,
-                    department,
-                    year,
-                    category,
-                    version,
-                    fileName);
+            // Remote paths (EC2)
+            String currentFilePath = String.format("%s/%s/%s/%s/%s/%s",
+                    sftpBaseDir, branch, department, year, category, version);
 
-            // Try archive path second
-            String archiveFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
-                    documentArchivePath,
-                    branch,
-                    department,
-                    year,
-                    category,
-                    version,
-                    fileName);
+            String archiveFilePath = String.format("%s/%s/%s/%s/%s/%s",
+                    documentArchivePath, branch, department, year, category, version);
 
-            Path path = null;
-            String actualFilePath = null;
+            String actualRemoteDir = null;
 
-            // Check current storage first
-            if (Files.exists(Paths.get(currentFilePath))) {
-                path = Paths.get(currentFilePath);
-                actualFilePath = currentFilePath;
-                System.out.println("File found in current storage: " + actualFilePath);
+            // 1️⃣ Try current storage first
+            if (SftpUtil.exists(sftpHost, sftpPort, sftpUser, sftpPassword, currentFilePath + "/" + fileName)) {
+                actualRemoteDir = currentFilePath;
+                System.out.println("File found in EC2 storage: " + actualRemoteDir + "/" + fileName);
             }
-            // Check archive if not found in current storage
-            else if (Files.exists(Paths.get(archiveFilePath))) {
-                path = Paths.get(archiveFilePath);
-                actualFilePath = archiveFilePath;
-                System.out.println("File found in archive: " + actualFilePath);
+            // 2️⃣ Try archive
+            else if (SftpUtil.exists(sftpHost, sftpPort, sftpUser, sftpPassword, archiveFilePath + "/" + fileName)) {
+                actualRemoteDir = archiveFilePath;
+                System.out.println("File found in EC2 archive: " + actualRemoteDir + "/" + fileName);
             }
 
-            if (path == null) {
-                System.err.println("File does not exist in either location:");
-                System.err.println("Current: " + currentFilePath);
-                System.err.println("Archive: " + archiveFilePath);
+            if (actualRemoteDir == null) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
             }
 
-            if (!Files.isReadable(path)) {
-                System.err.println("File is not readable: " + actualFilePath);
-                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(null);
+            // Download from EC2 to temp file
+            Path tempFile = Files.createTempFile("download_", "_" + fileName);
+            try (OutputStream os = Files.newOutputStream(tempFile)) {
+                SftpUtil.download(
+                        actualRemoteDir, fileName,
+                        os,
+                        sftpHost, sftpPort, sftpUser, sftpPassword
+                );
             }
 
-            Resource resource = new UrlResource(path.toUri());
+            Resource resource = new UrlResource(tempFile.toUri());
             if (!resource.exists() || !resource.isReadable()) {
-                System.err.println("Resource is not accessible: " + path.toUri());
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
             }
 
-            String mimeType = Files.probeContentType(path);
+            String mimeType = Files.probeContentType(tempFile);
             if (mimeType == null) {
                 mimeType = "application/octet-stream";
             }
 
-            System.out.println("MIME Type: " + mimeType);
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(mimeType))
                     .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
                     .body(resource);
 
-        } catch (MalformedURLException e) {
-            System.err.println("Malformed URL: " + e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
-        } catch (IOException e) {
-            System.err.println("I/O error: " + e.getMessage());
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
         } catch (Exception e) {
-            System.err.println("Unexpected error: " + e.getMessage());
+            e.printStackTrace();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
         }
     }
+
 
     @GetMapping("/pendingByBranch/{branchId}/{departmentId}")
     public ResponseEntity<List<DocumentHeader>> getPendingDocumentsByBranch(
@@ -494,8 +481,7 @@ public class DocumentController {
                 searchCriteria.getVersion(),
                 searchCriteria.getCategoryId(),
                 searchCriteria.getBranchId(),
-                searchCriteria.getDepartmentId(),
-                searchCriteria.getYearId()
+                searchCriteria.getDepartmentId()
         );
     }
 

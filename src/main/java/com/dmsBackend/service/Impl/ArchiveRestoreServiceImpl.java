@@ -202,7 +202,7 @@ public class ArchiveRestoreServiceImpl implements ArchiveRestoreService {
 
             // Create and save DocumentHeader
             DocumentHeader documentHeader = new DocumentHeader();
-            documentHeader.setYearMaster(year);
+//            documentHeader.setYearMaster(year);
             documentHeader.setCategoryMaster(category);
             documentHeader.setCreatedOn(Timestamp.valueOf(LocalDateTime.now())); // Ensure timestamps are set
             documentHeader = documentHeaderRepository.save(documentHeader);

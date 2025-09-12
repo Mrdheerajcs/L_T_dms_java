@@ -21,7 +21,7 @@ import java.util.List;
 @Table(name = "employee", indexes = {
         @Index(name = "idx_employee_email", columnList = "email"),
         @Index(name = "idx_employee_mobile", columnList = "mobile"),
-        @Index(name = "idx_employee_id", columnList = "employee_Id"),
+        @Index(name = "idx_emp_employee_id", columnList = "employee_id"),
         @Index(name = "idx_employee_role", columnList = "role_id"),
         @Index(name = "idx_employee_department", columnList = "department_master_id"),
         @Index(name = "idx_employee_branch", columnList = "department_master_branch_master_id")

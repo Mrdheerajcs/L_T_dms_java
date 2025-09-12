@@ -18,7 +18,7 @@ import java.util.Optional;
 
 public interface DocumentHeaderService {
 
-    DocumentHeader saveDocumentHeader(DocumentHeader documentHeader);
+//    DocumentHeader saveDocumentHeader(DocumentHeader documentHeader);
 
 //    DocumentHeader updateDocumentHeader(Integer id, DocumentHeader updatedDocument);
 
@@ -114,8 +114,8 @@ public interface DocumentHeaderService {
     Long countRejectedByBranchId(Integer branch);
 
     public List<DocumentHeader> searchDocuments(String fileNo, String title, String subject, String version,
-                                                Integer categoryId, Integer branchId, Integer departmentId,
-                                                Integer yearId);
+                                                Integer categoryId, Integer branchId, Integer departmentId
+                                                );
 
     List<DocumentHeader> getPendingDocumentsByDepartment(Integer departmentId);
 

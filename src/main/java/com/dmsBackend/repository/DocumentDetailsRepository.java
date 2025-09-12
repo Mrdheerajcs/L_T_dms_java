@@ -1,5 +1,6 @@
 package com.dmsBackend.repository;
 
+import com.dmsBackend.entity.DocApprovalStatus;
 import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.DocumentHeader;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,6 +14,9 @@ import java.util.Optional;
 
 @Repository
 public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails, Integer> {
+
+    long countByDocumentHeaderId(Integer headerId);
+    long countByDocumentHeaderIdAndStatus(Integer headerId, DocApprovalStatus status);
 
     List<DocumentDetails> findByDocumentHeader(DocumentHeader documentHeader);
     List<DocumentDetails> findByDocumentHeaderId(Integer documentHeaderId);

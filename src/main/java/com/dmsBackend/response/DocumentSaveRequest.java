@@ -29,6 +29,16 @@ public class DocumentSaveRequest {
         private String path;
         private String version;
 
+        public Long getYearId() {
+            return yearId;
+        }
+
+        public void setYearId(Long yearId) {
+            this.yearId = yearId;
+        }
+
+        private Long yearId;
+
         public String getPath() {
             return path;
         }
