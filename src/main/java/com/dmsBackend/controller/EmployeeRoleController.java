@@ -32,7 +32,7 @@ public class EmployeeRoleController {
 
     @PutMapping("/changeRoleStatus")
     public ResponseEntity<ApiResponse<String>> changeRoleStatus(
-            @RequestBody ChangeRoleStatusRequest request) { // Accept the DTO
+            @RequestBody ChangeRoleStatusRequest request,HttpServletRequest servletRequest) { // Accept the DTO
 
         String responseMessage;
 
@@ -45,7 +45,8 @@ public class EmployeeRoleController {
                 request.getEmpId(),
                 request.getRoleId(),
                 request.isStatus(),
-                currentEmployee
+                currentEmployee,
+                servletRequest
         );
 
         // Return the appropriate response based on the outcome

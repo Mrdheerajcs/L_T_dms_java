@@ -30,9 +30,9 @@ public interface EmployeeRoleService {
 
    // String activateEmployeeRole(Integer empId, Integer roleId);
 
-    public String changeRoleStatus(Integer empId, Integer roleId, boolean isActive, Employee updatedByEmployee);
+//    public String changeRoleStatus(Integer empId, Integer roleId, boolean isActive, Employee updatedByEmployee);
 
-//    public String changeRoleStatus(Integer empId, Integer roleId, boolean isActive, Employee updatedByEmployee, HttpServletRequest request);
+    public String changeRoleStatus(Integer empId, Integer roleId, boolean isActive, Employee updatedByEmployee, HttpServletRequest request);
     EmployeeRoleResponse getEmployeeWithActiveRolesById(Integer empId);
 
     public List<AllEmployeeRoleResponse> getAllEmployeesWithRoles() ;
