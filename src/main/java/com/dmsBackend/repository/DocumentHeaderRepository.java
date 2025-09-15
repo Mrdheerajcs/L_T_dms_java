@@ -24,40 +24,42 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
     // Find all documents by approval status
     @Query(value = """
-        SELECT *
-        FROM document_header d
-        WHERE d.approval_status = :approvalStatus
-        ORDER BY
-            CASE
-                WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
-                WHEN d.is_active = TRUE THEN 1
-                ELSE 2
-            END ASC,
-            d.updated_on DESC
-        """, nativeQuery = true)
-    List<DocumentHeader> findAllByApprovalStatusOrdered(@Param("approvalStatus") String approvalStatus);
+    SELECT *
+    FROM document_header d
+    WHERE d.approval_status IN (:approvalStatuses)
+    ORDER BY
+        CASE
+            WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+            WHEN d.is_active = TRUE THEN 1
+            ELSE 2
+        END ASC,
+        d.updated_on DESC
+    """, nativeQuery = true)
+    List<DocumentHeader> findAllByApprovalStatusesOrdered(@Param("approvalStatuses") List<String> approvalStatuses);
+
 
 
     List<DocumentHeader> findAllByEmployeeId(Integer employeeId);  // Get all documents for an employee
 
     // Find all documents by employee ID and approval status
     @Query(value = """
-        SELECT *
-        FROM document_header d
-        WHERE d.employee_id = :employeeId
-          AND d.approval_status = :approvalStatus
-        ORDER BY
-            CASE
-                WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
-                WHEN d.is_active = TRUE THEN 1
-                ELSE 2
-            END ASC,
-            d.updated_on DESC
-        """, nativeQuery = true)
-    List<DocumentHeader> findAllByEmployeeIdAndApprovalStatus(
+    SELECT *
+    FROM document_header d
+    WHERE d.employee_id = :employeeId
+      AND d.approval_status IN (:approvalStatuses)
+    ORDER BY
+        CASE
+            WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+            WHEN d.is_active = TRUE THEN 1
+            ELSE 2
+        END ASC,
+        d.updated_on DESC
+    """, nativeQuery = true)
+    List<DocumentHeader> findAllByEmployeeIdAndApprovalStatuses(
             @Param("employeeId") Integer employeeId,
-            @Param("approvalStatus") String approvalStatus   // <-- use String
+            @Param("approvalStatuses") List<String> approvalStatuses
     );
+
 
     // Find documents by employee ID, approval status, and a date range
     List<DocumentHeader> findAllByEmployeeIdAndApprovalStatusAndUpdatedOnBetween(

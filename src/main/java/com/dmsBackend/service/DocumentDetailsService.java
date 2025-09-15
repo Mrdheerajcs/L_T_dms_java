@@ -22,6 +22,9 @@ public interface DocumentDetailsService {
     void saveFileDetails(DocumentHeader header, List<DocumentSaveRequest.FilePathVersion> files, String actor);
 
     @Transactional
+    void updateDetailStatus(Integer detailId, DocApprovalStatus newStatus, String reason);
+
+    @Transactional
     List<DocumentDetails> updateFileDetails(
             CategoryMaster categoryMaster,
             YearMaster yearMaster,

@@ -27,7 +27,6 @@ import org.springframework.web.multipart.MultipartFile;
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.*;
@@ -197,6 +196,110 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 //    }
 
 
+//    @Transactional
+//    @Override
+//    public Map<String, Object> uploadFiles(List<MultipartFile> files,
+//                                           String branch, String department, String category,
+//                                           String year, String version) {
+//
+//        // Sanitize path segments
+//        branch = sanitizeSegment(branch);
+//        department = sanitizeSegment(department);
+//        category = sanitizeSegment(category);
+//        year = sanitizeSegment(year);
+//        version = sanitizeSegment(version);
+//
+//        // Build relative directory for remote upload
+//        String relativeDir = String.format("%s/%s/%s/%s/%s", branch, department, year, category, version);
+//
+//        final long MAX_FILE_BYTES = 100L * 1024 * 1024; // 100 MB
+//        List<String> activeExt = filesTypeMasterRepository.findActiveFileExtensions(); // e.g. [".pdf",".docx"]
+//        Set<String> allowed = activeExt.stream().map(String::toLowerCase).collect(Collectors.toSet());
+//
+//        List<Map<String, String>> uploaded = new CopyOnWriteArrayList<>();
+//        List<Map<String, String>> errors = new CopyOnWriteArrayList<>();
+//
+//        // Thread pool capped to avoid IO thrash
+//        int threads = Math.max(2, Math.min(Runtime.getRuntime().availableProcessors(), 8));
+//        ExecutorService pool = Executors.newFixedThreadPool(threads);
+//        List<Future<?>> futures = new ArrayList<>();
+//
+//        for (MultipartFile f : files) {
+//            if (f == null || f.isEmpty()) continue;
+//
+//            futures.add(pool.submit(() -> {
+//                String original = f.getOriginalFilename() != null ? f.getOriginalFilename() : "unknown";
+//                try {
+//                    // Size check
+//                    if (f.getSize() > MAX_FILE_BYTES) {
+//                        errors.add(Map.of("file", original, "error", "File too large"));
+//                        return;
+//                    }
+//
+//                    // Extension check
+//                    String ext = extOf(original).toLowerCase();
+//                    if (!allowed.contains(ext)) {
+//                        errors.add(Map.of("file", original, "error", "Unsupported file type"));
+//                        return;
+//                    }
+//
+//                    // Basic MIME sniff (optional, cheap)
+//                    String contentType = f.getContentType() != null ? f.getContentType() : "application/octet-stream";
+//
+//                    // Sanitize file name & ensure uniqueness
+////                    String safeName = System.currentTimeMillis() + "_" +
+////                            original.replaceAll("[^a-zA-Z0-9._-]", "_");
+//
+//                    // Sanitize file name only (no timestamp)
+//                    String safeName = original.replaceAll("[^a-zA-Z0-9._-]", "_");
+//
+//
+//                    // Upload to remote EC2 using SFTP
+//                    try (InputStream in = f.getInputStream()) {
+//                        SftpUtil.upload(
+//                                in,
+//                                String.format("%s/%s", sftpBaseDir, relativeDir), // remote directory
+//                                safeName,
+//                                sftpHost,
+//                                sftpPort,
+//                                sftpUser,
+//                                sftpPassword
+//                        );
+//                    }
+//
+//                    String relPath = relativeDir + "/" + safeName;
+//                    uploaded.add(Map.of(
+//                            "originalName", original,
+//                            "storedName", safeName,
+//                            "relativePath", relPath,
+//                            "contentType", contentType));
+//
+//                } catch (Exception ex) {
+//                    errors.add(Map.of("file", original, "error", ex.getMessage()));
+//                }
+//            }));
+//        }
+//
+//        for (Future<?> fu : futures) {
+//            try { fu.get(); }
+//            catch (InterruptedException ie) {
+//                Thread.currentThread().interrupt();
+//                errors.add(Map.of("file","unknown","error","Interrupted"));
+//            }
+//            catch (ExecutionException ee) {
+//                errors.add(Map.of("file","unknown","error",
+//                        ee.getCause()!=null ? ee.getCause().getMessage() : ee.getMessage()));
+//            }
+//        }
+//        pool.shutdown();
+//
+//        Map<String, Object> resp = new HashMap<>();
+//        resp.put("uploadedFiles", uploaded);
+//        resp.put("errors", errors);
+//        return resp;
+//    }
+
+
     @Transactional
     @Override
     public Map<String, Object> uploadFiles(List<MultipartFile> files,
@@ -210,7 +313,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         year = sanitizeSegment(year);
         version = sanitizeSegment(version);
 
-        // Build relative directory for remote upload
+        // Build relative directory
         String relativeDir = String.format("%s/%s/%s/%s/%s", branch, department, year, category, version);
 
         final long MAX_FILE_BYTES = 100L * 1024 * 1024; // 100 MB
@@ -244,28 +347,22 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                         return;
                     }
 
-                    // Basic MIME sniff (optional, cheap)
+                    // Basic MIME sniff (optional)
                     String contentType = f.getContentType() != null ? f.getContentType() : "application/octet-stream";
-
-                    // Sanitize file name & ensure uniqueness
-//                    String safeName = System.currentTimeMillis() + "_" +
-//                            original.replaceAll("[^a-zA-Z0-9._-]", "_");
 
                     // Sanitize file name only (no timestamp)
                     String safeName = original.replaceAll("[^a-zA-Z0-9._-]", "_");
 
+                    // ✅ Local directory path
+                    Path targetDir = Paths.get(documentStoragePath, relativeDir);
+                    Files.createDirectories(targetDir); // ensure directory exists
 
-                    // Upload to remote EC2 using SFTP
+                    // ✅ Local file path
+                    Path targetFile = targetDir.resolve(safeName);
+
+                    // Save locally
                     try (InputStream in = f.getInputStream()) {
-                        SftpUtil.upload(
-                                in,
-                                String.format("%s/%s", sftpBaseDir, relativeDir), // remote directory
-                                safeName,
-                                sftpHost,
-                                sftpPort,
-                                sftpUser,
-                                sftpPassword
-                        );
+                        Files.copy(in, targetFile, StandardCopyOption.REPLACE_EXISTING);
                     }
 
                     String relPath = relativeDir + "/" + safeName;
@@ -299,6 +396,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         resp.put("errors", errors);
         return resp;
     }
+
+
+
 
     // ---------- Helpers ----------
     private static String sanitizeSegment(String s) {
@@ -340,6 +440,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         }
     }
 
+    @Override
     @Transactional
     public void updateDetailStatus(Integer detailId, DocApprovalStatus newStatus, String reason) {
      Employee empObj=  currentUser.getCurrentEmployeeOrThrow();
@@ -368,13 +469,129 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         }
 
         documentDetailsRepository.save(d);
-//        documentsAuditLogService.log("DocumentDetails", d.getId().longValue(), newStatus.name(),
-//                old != null ? old.name() : null, newStatus.name(), actor);
 
         // Derive header
         DocumentHeader header = d.getDocumentHeader();
         docHeaderStatusService.recalcAndUpdateHeaderStatus(header, empObj.getEmail());
     }
+
+
+//    @Transactional
+//    @Override
+//    public List<DocumentDetails> updateFileDetails(
+//            CategoryMaster categoryMaster,
+//            YearMaster yearMaster, // fallback year if file.yearId is null
+//            DocumentHeader documentHeader,
+//            List<DocumentSaveRequest.FilePathVersion> filePaths,
+//            String version,
+//            boolean updatePaths) {
+//
+//        if (filePaths == null || filePaths.isEmpty()) {
+//            throw new IllegalArgumentException("File paths must not be empty.");
+//        }
+//
+//        List<DocumentDetails> oldFiles = documentDetailsRepository.findByDocumentHeaderId(documentHeader.getId());
+//        List<DocumentDetails> updatedFiles = new ArrayList<>();
+//
+//        String branch = sanitizeSegment(documentHeader.getEmployee().getBranch().getName());
+//        String department = sanitizeSegment(documentHeader.getEmployee().getDepartment().getName());
+//        String category = sanitizeSegment(categoryMaster.getName());
+//        String defaultYear = sanitizeSegment(yearMaster.getName());
+//
+//        // Map new files by filename
+//        Map<String, DocumentSaveRequest.FilePathVersion> newFilesMap = filePaths.stream()
+//                .collect(Collectors.toMap(
+//                        f -> Paths.get(f.getPath()).getFileName().toString(),
+//                        f -> f,
+//                        (a, b) -> b
+//                ));
+//
+//        // ✅ 1. Process existing DB files
+//        for (DocumentDetails oldFile : oldFiles) {
+//            DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(oldFile.getDocName());
+//
+//            if (newFile == null) {
+//                // Case 4: File deleted
+//                String oldRemotePath = sftpBaseDir + "/" + oldFile.getPath();
+//                try {
+//                    SftpUtil.delete(oldRemotePath, sftpHost, sftpPort, sftpUser, sftpPassword);
+//                    log.info("🗑️ Deleted file: {}", oldRemotePath);
+//                } catch (Exception e) {
+//                    throw new RuntimeException("Failed to delete remote file: " + oldRemotePath, e);
+//                }
+//                documentDetailsRepository.delete(oldFile);
+//                continue;
+//            }
+//
+//            String newFileName = Paths.get(newFile.getPath()).getFileName().toString();
+//
+//            // Resolve year per file
+//            YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
+//                    .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
+//
+//            // Regenerate path
+//            String newRelativePath = generateNewPath(branch, department, newYearMaster, categoryMaster, newFile.getVersion(), newFileName);
+//
+//            boolean pathChanged = !oldFile.getPath().equals(newRelativePath);
+//            boolean versionChanged = !oldFile.getVersion().equals(newFile.getVersion());
+//            boolean yearChanged = !oldFile.getYearMaster().getId().equals(newFile.getYearId());
+//
+//            if (pathChanged || versionChanged || yearChanged) {
+//                // Case 2: Move on SFTP
+//                String oldRemotePath = sftpBaseDir + "/" + oldFile.getPath();
+//                String newRemoteDir = sftpBaseDir + "/" + Paths.get(newRelativePath).getParent().toString();
+//
+//                try {
+//                    SftpUtil.move(oldRemotePath, newRemoteDir, newFileName,
+//                            sftpHost, sftpPort, sftpUser, sftpPassword);
+//                    log.info("📂 Moved file: {} → {}", oldRemotePath, newRelativePath);
+//                } catch (Exception e) {
+//                    throw new RuntimeException("Failed to move file: " + oldRemotePath + " → " + newRelativePath, e);
+//                }
+//
+//                oldFile.setPath(newRelativePath);
+//                oldFile.setVersion(newFile.getVersion());
+//                oldFile.setDocName(newFileName);
+//                oldFile.setYearMaster(newYearMaster);
+//            } else {
+//                // Case 1: No change
+//                log.info("✅ Unchanged file: {}", oldFile.getPath());
+//            }
+//
+//            oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+//            documentDetailsRepository.save(oldFile);
+//            updatedFiles.add(oldFile);
+//        }
+//
+//        // ✅ 2. Process new files
+//        for (DocumentSaveRequest.FilePathVersion newFile : filePaths) {
+//            String fileName = Paths.get(newFile.getPath()).getFileName().toString();
+//
+//            boolean existsInDb = updatedFiles.stream()
+//                    .anyMatch(f -> f.getDocName().equals(fileName) && f.getVersion().equals(newFile.getVersion()));
+//
+//            if (!existsInDb) {
+//                // Case 3: New file → only add DB entry
+//                YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
+//                        .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
+//
+//                DocumentDetails documentDetails = new DocumentDetails();
+//                documentDetails.setDocName(fileName);
+//                documentDetails.setPath(newFile.getPath()); // use provided path (already on SFTP)
+//                documentDetails.setVersion(newFile.getVersion());
+//                documentDetails.setDocumentHeader(documentHeader);
+//                documentDetails.setYearMaster(newYearMaster);
+//                documentDetails.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+//
+//                documentDetailsRepository.save(documentDetails);
+//                updatedFiles.add(documentDetails);
+//
+//                log.info("➕ Added new file entry (DB only): {}", newFile.getPath());
+//            }
+//        }
+//
+//        return updatedFiles;
+//    }
 
 
     @Transactional
@@ -412,13 +629,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(oldFile.getDocName());
 
             if (newFile == null) {
-                // Case 4: File deleted
-                String oldRemotePath = sftpBaseDir + "/" + oldFile.getPath();
+                // Case 4: File deleted (local)
+                Path oldLocalPath = Paths.get(documentStoragePath, oldFile.getPath());
                 try {
-                    SftpUtil.delete(oldRemotePath, sftpHost, sftpPort, sftpUser, sftpPassword);
-                    log.info("🗑️ Deleted file: {}", oldRemotePath);
+                    Files.deleteIfExists(oldLocalPath);
+                    log.info("🗑️ Deleted local file: {}", oldLocalPath);
                 } catch (Exception e) {
-                    throw new RuntimeException("Failed to delete remote file: " + oldRemotePath, e);
+                    throw new RuntimeException("Failed to delete local file: " + oldLocalPath, e);
                 }
                 documentDetailsRepository.delete(oldFile);
                 continue;
@@ -438,16 +655,16 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             boolean yearChanged = !oldFile.getYearMaster().getId().equals(newFile.getYearId());
 
             if (pathChanged || versionChanged || yearChanged) {
-                // Case 2: Move on SFTP
-                String oldRemotePath = sftpBaseDir + "/" + oldFile.getPath();
-                String newRemoteDir = sftpBaseDir + "/" + Paths.get(newRelativePath).getParent().toString();
+                // Case 2: Move locally
+                Path oldLocalPath = Paths.get(documentStoragePath, oldFile.getPath());
+                Path newLocalDir = Paths.get(documentStoragePath, newRelativePath).getParent();
 
                 try {
-                    SftpUtil.move(oldRemotePath, newRemoteDir, newFileName,
-                            sftpHost, sftpPort, sftpUser, sftpPassword);
-                    log.info("📂 Moved file: {} → {}", oldRemotePath, newRelativePath);
+                    Files.createDirectories(newLocalDir); // ensure dir exists
+                    Files.move(oldLocalPath, newLocalDir.resolve(newFileName), StandardCopyOption.REPLACE_EXISTING);
+                    log.info("📂 Moved local file: {} → {}", oldLocalPath, newRelativePath);
                 } catch (Exception e) {
-                    throw new RuntimeException("Failed to move file: " + oldRemotePath + " → " + newRelativePath, e);
+                    throw new RuntimeException("Failed to move local file: " + oldLocalPath + " → " + newRelativePath, e);
                 }
 
                 oldFile.setPath(newRelativePath);
@@ -478,7 +695,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
                 DocumentDetails documentDetails = new DocumentDetails();
                 documentDetails.setDocName(fileName);
-                documentDetails.setPath(newFile.getPath()); // use provided path (already on SFTP)
+                documentDetails.setPath(newFile.getPath()); // use provided path (already placed locally by uploadFiles)
                 documentDetails.setVersion(newFile.getVersion());
                 documentDetails.setDocumentHeader(documentHeader);
                 documentDetails.setYearMaster(newYearMaster);
@@ -520,6 +737,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     response.setCreatedOn(details.getCreatedOn());
                     response.setUpdatedOn(details.getUpdatedOn());
                     response.setYear(details.getYearMaster().getName());
+                    response.setStatus(details.getStatus().name());
                     return response;
                 })
                 .collect(Collectors.toList());

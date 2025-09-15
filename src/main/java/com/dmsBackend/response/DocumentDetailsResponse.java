@@ -23,4 +23,6 @@ public class DocumentDetailsResponse {
     private Timestamp createdOn;
 
     private Timestamp updatedOn;
+
+    private String status;
 }

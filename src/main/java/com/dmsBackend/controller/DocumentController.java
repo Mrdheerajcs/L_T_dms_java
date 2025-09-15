@@ -201,13 +201,11 @@ public class DocumentController {
     public ResponseEntity<DocumentHeader> updateApprovalStatus(
             @PathVariable Integer id,
             @RequestParam("status") DocApprovalStatus status,
-            @RequestParam(value = "rejectionReason", required = false) String rejectionReason,
-            @RequestHeader("employeeId") Integer employeeId) {  // Extract employeeId from header
+            @RequestParam(value = "rejectionReason", required = false) String rejectionReason) {
 
-        // Call the service method to update approval status
-        DocumentHeader updatedDocument = documentHeaderService.updateApprovalStatus(id, status, rejectionReason, employeeId);
+        documentDetailsService.updateDetailStatus(id, status, rejectionReason);
 
-        return new ResponseEntity<>(updatedDocument, HttpStatus.OK);
+        return new ResponseEntity<>(HttpStatus.OK);
     }
 
 
@@ -349,7 +347,75 @@ public class DocumentController {
     }
 
 
+//   download with linux server
 
+//    @GetMapping("/download/{branch}/{department}/{year}/{category}/{version}/{fileName}")
+//    public ResponseEntity<Resource> downloadFile(
+//            @PathVariable String branch,
+//            @PathVariable String department,
+//            @PathVariable String year,
+//            @PathVariable String category,
+//            @PathVariable String version,
+//            @PathVariable String fileName) {
+//
+//        try {
+//            category = URLDecoder.decode(category, StandardCharsets.UTF_8.name());
+//            fileName = URLDecoder.decode(fileName, StandardCharsets.UTF_8.name());
+//
+//            // Remote paths (EC2)
+//            String currentFilePath = String.format("%s/%s/%s/%s/%s/%s",
+//                    sftpBaseDir, branch, department, year, category, version);
+//
+//            String archiveFilePath = String.format("%s/%s/%s/%s/%s/%s",
+//                    documentArchivePath, branch, department, year, category, version);
+//
+//            String actualRemoteDir = null;
+//
+//            // 1️⃣ Try current storage first
+//            if (SftpUtil.exists(sftpHost, sftpPort, sftpUser, sftpPassword, currentFilePath + "/" + fileName)) {
+//                actualRemoteDir = currentFilePath;
+//                System.out.println("File found in EC2 storage: " + actualRemoteDir + "/" + fileName);
+//            }
+//            // 2️⃣ Try archive
+//            else if (SftpUtil.exists(sftpHost, sftpPort, sftpUser, sftpPassword, archiveFilePath + "/" + fileName)) {
+//                actualRemoteDir = archiveFilePath;
+//                System.out.println("File found in EC2 archive: " + actualRemoteDir + "/" + fileName);
+//            }
+//
+//            if (actualRemoteDir == null) {
+//                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+//            }
+//
+//            // Download from EC2 to temp file
+//            Path tempFile = Files.createTempFile("download_", "_" + fileName);
+//            try (OutputStream os = Files.newOutputStream(tempFile)) {
+//                SftpUtil.download(
+//                        actualRemoteDir, fileName,
+//                        os,
+//                        sftpHost, sftpPort, sftpUser, sftpPassword
+//                );
+//            }
+//
+//            Resource resource = new UrlResource(tempFile.toUri());
+//            if (!resource.exists() || !resource.isReadable()) {
+//                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+//            }
+//
+//            String mimeType = Files.probeContentType(tempFile);
+//            if (mimeType == null) {
+//                mimeType = "application/octet-stream";
+//            }
+//
+//            return ResponseEntity.ok()
+//                    .contentType(MediaType.parseMediaType(mimeType))
+//                    .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
+//                    .body(resource);
+//
+//        } catch (Exception e) {
+//            e.printStackTrace();
+//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
+//        }
+//    }
 
     @GetMapping("/download/{branch}/{department}/{year}/{category}/{version}/{fileName}")
     public ResponseEntity<Resource> downloadFile(
@@ -364,46 +430,36 @@ public class DocumentController {
             category = URLDecoder.decode(category, StandardCharsets.UTF_8.name());
             fileName = URLDecoder.decode(fileName, StandardCharsets.UTF_8.name());
 
-            // Remote paths (EC2)
-            String currentFilePath = String.format("%s/%s/%s/%s/%s/%s",
-                    sftpBaseDir, branch, department, year, category, version);
+            // Local paths
+            String currentFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
+                    documentStoragePath, branch, department, year, category, version, fileName);
 
-            String archiveFilePath = String.format("%s/%s/%s/%s/%s/%s",
-                    documentArchivePath, branch, department, year, category, version);
+            String archiveFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
+                    documentArchivePath, branch, department, year, category, version, fileName);
 
-            String actualRemoteDir = null;
+            Path filePath = null;
 
-            // 1️⃣ Try current storage first
-            if (SftpUtil.exists(sftpHost, sftpPort, sftpUser, sftpPassword, currentFilePath + "/" + fileName)) {
-                actualRemoteDir = currentFilePath;
-                System.out.println("File found in EC2 storage: " + actualRemoteDir + "/" + fileName);
+            // 1️⃣ Try storage first
+            if (Files.exists(Paths.get(currentFilePath))) {
+                filePath = Paths.get(currentFilePath);
+                System.out.println("File found in local storage: " + filePath);
             }
             // 2️⃣ Try archive
-            else if (SftpUtil.exists(sftpHost, sftpPort, sftpUser, sftpPassword, archiveFilePath + "/" + fileName)) {
-                actualRemoteDir = archiveFilePath;
-                System.out.println("File found in EC2 archive: " + actualRemoteDir + "/" + fileName);
+            else if (Files.exists(Paths.get(archiveFilePath))) {
+                filePath = Paths.get(archiveFilePath);
+                System.out.println("File found in local archive: " + filePath);
             }
 
-            if (actualRemoteDir == null) {
+            if (filePath == null) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
             }
 
-            // Download from EC2 to temp file
-            Path tempFile = Files.createTempFile("download_", "_" + fileName);
-            try (OutputStream os = Files.newOutputStream(tempFile)) {
-                SftpUtil.download(
-                        actualRemoteDir, fileName,
-                        os,
-                        sftpHost, sftpPort, sftpUser, sftpPassword
-                );
-            }
-
-            Resource resource = new UrlResource(tempFile.toUri());
+            Resource resource = new UrlResource(filePath.toUri());
             if (!resource.exists() || !resource.isReadable()) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
             }
 
-            String mimeType = Files.probeContentType(tempFile);
+            String mimeType = Files.probeContentType(filePath);
             if (mimeType == null) {
                 mimeType = "application/octet-stream";
             }
@@ -418,6 +474,7 @@ public class DocumentController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
         }
     }
+
 
 
     @GetMapping("/pendingByBranch/{branchId}/{departmentId}")
