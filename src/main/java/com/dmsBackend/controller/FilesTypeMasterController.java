@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.dmsBackend.response.ApiResponse;
@@ -25,10 +26,20 @@ public class FilesTypeMasterController {
 
 
     @PostMapping("/create")
-    public ResponseEntity<ApiResponse<FilesTypeMaster>> createFilesTypeMaster(@RequestBody FilesTypeMaster filesTypeMaster, HttpServletRequest request) {
+    public ResponseEntity<ApiResponse<FilesTypeMaster>> createFilesTypeMaster(
+            @RequestBody FilesTypeMaster filesTypeMaster,
+            HttpServletRequest request) {
+
         logger.info("Received request to create new FilesTypeMaster: {}", filesTypeMaster);
-        return ResponseEntity.ok(filesTypeMasterService.createFilesTypeMaster(filesTypeMaster,request));
+
+        ApiResponse<FilesTypeMaster> response = filesTypeMasterService.createFilesTypeMaster(filesTypeMaster, request);
+
+        // ✅ Use status from ApiResponse instead of always 200
+        return ResponseEntity
+                .status(response.getStatus() != 0 ? response.getStatus() : HttpStatus.OK.value())
+                .body(response);
     }
+
     @GetMapping("/getAll")
     public ResponseEntity<ApiResponse<List<FilesTypeMaster>>> getAllFilesTypeMaster() {
         logger.info("Received request to fetch all FilesTypeMaster.");

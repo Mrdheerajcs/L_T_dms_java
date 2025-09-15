@@ -9,6 +9,7 @@ import com.dmsBackend.repository.DepartmentMasterRepository;
 import com.dmsBackend.service.*;
 import com.dmsBackend.utils.ResponseUtils;
 import com.dmsBackend.utils.SftpUtil;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.FileNotFoundException;
@@ -117,20 +118,20 @@ public class DocumentController {
 
 
     @PostMapping("/save")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> saveDocumentWithFiles(@RequestBody DocumentSaveRequest documentSaveRequest) {
-        ApiResponse<Map<String, Object>> response = documentHeaderService.saveDocumentWithFiles(documentSaveRequest);
+    public ResponseEntity<ApiResponse<Map<String, Object>>> saveDocumentWithFiles(@RequestBody DocumentSaveRequest documentSaveRequest, HttpServletRequest request) {
+        ApiResponse<Map<String, Object>> response = documentHeaderService.saveDocumentWithFiles(documentSaveRequest,request);
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
     @PutMapping("/update")
     public ResponseEntity<ApiResponse<MessageResponse>> updateDocumentWithFiles(
             @RequestBody DocumentSaveRequest documentSaveRequest,
-            @RequestParam(required = false) String version) {
+            @RequestParam(required = false) String version,HttpServletRequest request) {
 
         DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
         List<DocumentSaveRequest.FilePathVersion> filePaths = documentSaveRequest.getFilePaths();
 
-        ApiResponse<MessageResponse> response = documentHeaderService.updateDocumentWithFiles(documentHeader, filePaths, version);
+        ApiResponse<MessageResponse> response = documentHeaderService.updateDocumentWithFiles(documentHeader, filePaths, version,request);
 
         return new ResponseEntity<>(response, HttpStatus.OK);
     }

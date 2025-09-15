@@ -34,6 +34,5 @@ public interface FilesTypeMasterRepository extends JpaRepository<FilesTypeMaster
     List<FilesTypeMaster> findAllFilesTypeMasterOrdered();
 
 
-
-
+    boolean existsByExtension(String extension);
 }

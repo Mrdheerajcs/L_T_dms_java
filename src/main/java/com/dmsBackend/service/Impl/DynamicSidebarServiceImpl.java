@@ -197,7 +197,7 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
     //create
 
     @Override
-    @Transactional
+
     public ApiResponse<MasApplicationResponse> createApplication(MasApplicationRequest request) {
         try {
             // Create new MasApplication

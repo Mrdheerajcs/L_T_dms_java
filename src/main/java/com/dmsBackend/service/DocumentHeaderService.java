@@ -5,6 +5,7 @@ import com.dmsBackend.entity.DocumentHeader;
 import com.dmsBackend.entity.DocApprovalStatus;
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.response.*;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.transaction.Transactional;
 
@@ -36,7 +37,7 @@ public interface DocumentHeaderService {
 
     DocumentHeader updateApprovalStatus(Integer id, DocApprovalStatus status, String rejectionReason, Integer employeeId);
 
-    ApiResponse<Map<String, Object>> saveDocumentWithFiles(DocumentSaveRequest documentSaveRequest);
+    ApiResponse<Map<String, Object>> saveDocumentWithFiles(DocumentSaveRequest documentSaveRequest, HttpServletRequest request);
 
     //update documents
 
@@ -44,7 +45,7 @@ public interface DocumentHeaderService {
     ApiResponse<MessageResponse> updateDocumentWithFiles(
             DocumentHeader documentHeader,
             List<DocumentSaveRequest.FilePathVersion> filePaths,
-            String version);
+            String version,HttpServletRequest request);
 
     DocumentHeader updateActiveStatus(Integer id, boolean isActive);
 
