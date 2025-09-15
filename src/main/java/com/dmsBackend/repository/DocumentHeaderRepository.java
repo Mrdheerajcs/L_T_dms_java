@@ -68,7 +68,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
 
     // Count documents by approval status
-    long countByApprovalStatus(DocApprovalStatus approvalStatus);
+    long countByApprovalStatusIn(List<DocApprovalStatus> approvalStatus);
 
     // Count documents by employee ID and approval status
     long countByApprovalStatusAndEmployeeId(DocApprovalStatus approvalStatus, Integer employeeId);
@@ -145,7 +145,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
     Long countByEmployee_BranchId(Integer branch);
 
-    Long countByEmployee_BranchIdAndApprovalStatus(Integer branch, DocApprovalStatus approvalStatus);
+    Long countByEmployee_BranchIdAndApprovalStatusIn(Integer branch, List<DocApprovalStatus> statuses);
 
     @Query("""
     SELECT d FROM DocumentHeader d
@@ -299,10 +299,11 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
     Optional<DocumentHeader> findByQrPath(String qrPath);
     long countByEmployee_Department_Id(Integer departmentId);
 
-    long countByEmployee_Department_IdAndApprovalStatus(Integer departmentId, DocApprovalStatus docApprovalStatus);
+    long countByEmployee_Department_IdAndApprovalStatusIn(Integer departmentId, List<DocApprovalStatus> docApprovalStatuses);
 
-    @Query("SELECT COUNT(d) FROM DocumentHeader d WHERE d.employee.id = :employeeId AND d.approvalStatus = :approvalStatus")
-    long countByEmployeeIdAndApprovalStatus(@Param("employeeId") Integer employeeId, @Param("approvalStatus") DocApprovalStatus approvalStatus);
+//    @Query("SELECT COUNT(d) FROM DocumentHeader d WHERE d.employee.id = :employeeId AND d.approvalStatus = :approvalStatus")
+//    long countByEmployeeIdAndApprovalStatus(@Param("employeeId") Integer employeeId, @Param("approvalStatus") DocApprovalStatus approvalStatus);
+      long countByEmployeeIdAndApprovalStatusIn(Integer employeeId, List<DocApprovalStatus> approvalStatuses);
 
 
 

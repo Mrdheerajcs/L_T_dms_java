@@ -733,19 +733,19 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     //Count All Approved Document
     @Override
     public long countApprovedDocuments() {
-        return documentHeaderRepository.countByApprovalStatus(DocApprovalStatus.APPROVED);
+        return documentHeaderRepository.countByApprovalStatusIn(List.of(DocApprovalStatus.APPROVED,DocApprovalStatus.PARTIALLY_APPROVED));
     }
 
     //Count All Reject Document
     @Override
     public long countRejectedDocuments() {
-        return documentHeaderRepository.countByApprovalStatus(DocApprovalStatus.REJECTED);
+        return documentHeaderRepository.countByApprovalStatusIn(List.of(DocApprovalStatus.REJECTED,DocApprovalStatus.PARTIALLY_REJECT));
     }
 
     //Count All Pending Document
     @Override
     public long countPendingDocuments() {
-        return documentHeaderRepository.countByApprovalStatus(DocApprovalStatus.PENDING);
+        return documentHeaderRepository.countByApprovalStatusIn(List.of(DocApprovalStatus.PENDING,DocApprovalStatus.PARTIALLY_PENDING));
     }
 
     //========================================== USER ==========================================
@@ -878,17 +878,17 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     public Long countPendingDocumentsByBranchId(Integer branch) {
-        return documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatus(branch, DocApprovalStatus.PENDING);
+        return documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatusIn(branch, List.of(DocApprovalStatus.PENDING,DocApprovalStatus.PARTIALLY_PENDING));
     }
 
     @Override
     public Long countApprovedByBranchId(Integer branch) {
-        return documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatus(branch, DocApprovalStatus.APPROVED);
+        return documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatusIn(branch, List.of(DocApprovalStatus.APPROVED,DocApprovalStatus.PARTIALLY_APPROVED));
     }
 
     @Override
     public Long countRejectedByBranchId(Integer branch) {
-        return documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatus(branch, DocApprovalStatus.REJECTED);
+        return documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatusIn(branch, List.of(DocApprovalStatus.REJECTED,DocApprovalStatus.PARTIALLY_REJECT));
     }
 
     @Override
@@ -930,17 +930,17 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     public long countPendingDocumentsByDepartmentId(Integer departmentId) {
-        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatus(departmentId, DocApprovalStatus.PENDING);
+        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatusIn(departmentId, List.of(DocApprovalStatus.PENDING,DocApprovalStatus.PARTIALLY_PENDING));
     }
 
     @Override
     public long countApprovedByDepartmentId(Integer departmentId) {
-        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatus(departmentId, DocApprovalStatus.APPROVED);
+        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatusIn(departmentId, List.of(DocApprovalStatus.APPROVED,DocApprovalStatus.PARTIALLY_APPROVED));
     }
 
     @Override
     public long countRejectedByDepartmentId(Integer departmentId) {
-        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatus(departmentId, DocApprovalStatus.REJECTED);
+        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatusIn(departmentId, List.of(DocApprovalStatus.REJECTED,DocApprovalStatus.PARTIALLY_REJECT));
     }
 
 

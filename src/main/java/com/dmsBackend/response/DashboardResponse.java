@@ -45,6 +45,9 @@ public class DashboardResponse {
     private long approvedDocsbyid;
     private long rejectedDocsbyid;
 
+    private long totalMenu;
+    private long totalTemplate;
+
 
 
 }

@@ -10,6 +10,8 @@ import com.dmsBackend.service.EmployeeService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 public class DashboardServiceImpl implements DashboardService {
 
@@ -66,7 +68,7 @@ public class DashboardServiceImpl implements DashboardService {
         // Set general counts (unchanged)
         dashboardResponse.setTotalUser(employeeRepository.count());
         dashboardResponse.setTotalDocument(documentHeaderRepository.count());
-        dashboardResponse.setPendingDocument(documentDetailRepository.count()); //
+        dashboardResponse.setPendingDocument(documentDetailRepository.count());
         dashboardResponse.setStorageUsed(documentDetailRepository.count());
         dashboardResponse.setTotalBranches(branchMasterRepository.count());
         dashboardResponse.setTotalFilesType(filesTypeMasterRepository.count());
@@ -84,9 +86,9 @@ public class DashboardServiceImpl implements DashboardService {
         long createdByCount = employeeRepository.countByCreatedById(empId);
         dashboardResponse.setCreatedByCount(createdByCount);
 
-        long pendingCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatus(empId, DocApprovalStatus.PENDING);//
-        long approvedCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatus(empId, DocApprovalStatus.APPROVED);//
-        long rejectedCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatus(empId, DocApprovalStatus.REJECTED);//
+        long pendingCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatusIn(empId, List.of(DocApprovalStatus.PENDING,DocApprovalStatus.PARTIALLY_PENDING));//
+        long approvedCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatusIn(empId, List.of(DocApprovalStatus.APPROVED,DocApprovalStatus.PARTIALLY_APPROVED));//
+        long rejectedCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatusIn(empId, List.of(DocApprovalStatus.REJECTED,DocApprovalStatus.PARTIALLY_REJECT));//
 
         dashboardResponse.setPendingDocsbyid(pendingCount);
         dashboardResponse.setApprovedDocsbyid(approvedCount);
