@@ -11,11 +11,17 @@ import org.springframework.stereotype.Service;
 import java.sql.Timestamp;
 
 @Service
-@RequiredArgsConstructor
+
 public class DocHeaderStatusService {
 
     private final DocumentDetailsRepository detailsRepo;
     private final DocumentsAuditLogService auditService;
+
+    public DocHeaderStatusService(DocumentDetailsRepository detailsRepo,
+                                  DocumentsAuditLogService auditService) {
+        this.detailsRepo = detailsRepo;
+        this.auditService = auditService;
+    }
 
     /**
      * Recalculate and update header.approvalStatus based on current detail statuses.
@@ -35,20 +41,28 @@ public class DocHeaderStatusService {
         long rejected = detailsRepo.countByDocumentHeaderIdAndStatus(headerId, DocApprovalStatus.REJECTED);
 
         DocApprovalStatus newStatus;
-        if (pending == total)      newStatus = DocApprovalStatus.PENDING;
-        else if (approved == total) newStatus = DocApprovalStatus.APPROVED;
-        else if (rejected == total) newStatus = DocApprovalStatus.REJECTED;
-        else {
-            // Mixed: majority?
-            if (pending > approved && pending > rejected)   newStatus = DocApprovalStatus.PARTIALLY_PENDING;
-            else if (approved > pending && approved > rejected) newStatus = DocApprovalStatus.PARTIALLY_APPROVED;
-            else if (rejected > approved && rejected > pending) newStatus = DocApprovalStatus.PARTIALLY_REJECT;
-            else {
-                // tie(s) -> priority PENDING > APPROVED > REJECTED
-                if (pending == approved && pending >= rejected) newStatus = DocApprovalStatus.PARTIALLY_PENDING;
-                else if (pending == rejected && pending >= approved) newStatus = DocApprovalStatus.PARTIALLY_PENDING;
-                else if (approved == rejected && approved > 0) newStatus = DocApprovalStatus.PARTIALLY_APPROVED;
-                else newStatus = DocApprovalStatus.PARTIALLY_PENDING; // safe default on unexpected tie
+
+        // ✅ Pure cases
+        if (pending == total) {
+            newStatus = DocApprovalStatus.PENDING;
+        } else if (approved == total) {
+            newStatus = DocApprovalStatus.APPROVED;
+        } else if (rejected == total) {
+            newStatus = DocApprovalStatus.REJECTED;
+        }
+        // ✅ Mixed cases
+        else if (pending > 0) {
+            // If ANY pending exists → Partially Pending
+            newStatus = DocApprovalStatus.PARTIALLY_PENDING;
+        } else {
+            // Only Approved + Rejected remain
+            if (approved > rejected) {
+                newStatus = DocApprovalStatus.PARTIALLY_APPROVED;
+            } else if (rejected > approved) {
+                newStatus = DocApprovalStatus.PARTIALLY_REJECT;
+            } else {
+                // Tie → choose PARTIALLY_APPROVED as default
+                newStatus = DocApprovalStatus.PARTIALLY_APPROVED;
             }
         }
 
@@ -61,6 +75,8 @@ public class DocHeaderStatusService {
             header.setApprovalStatus(newStatus);
             header.setApprovalStatusOn(new Timestamp(System.currentTimeMillis()));
             header.setApprovalStatusBy(by);
+
+            // optional: enable audit logging
 //            auditService.log(
 //                    "DocumentHeader",
 //                    header.getId().longValue(),
