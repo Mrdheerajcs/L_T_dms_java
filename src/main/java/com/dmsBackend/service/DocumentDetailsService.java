@@ -2,6 +2,7 @@ package com.dmsBackend.service;
 
 import com.dmsBackend.entity.*;
 import com.dmsBackend.response.*;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -22,7 +23,7 @@ public interface DocumentDetailsService {
     void saveFileDetails(DocumentHeader header, List<DocumentSaveRequest.FilePathVersion> files, String actor);
 
     @Transactional
-    void updateDetailStatus(Integer detailId, DocApprovalStatus newStatus, String reason);
+    void updateDetailStatus(Integer detailId, DocApprovalStatus newStatus, String reason, HttpServletRequest request);
 
     @Transactional
     List<DocumentDetails> updateFileDetails(

@@ -236,7 +236,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
                 auditLogUtil.logDocumentAction(
                         emp,
-                        "DocumentPage",
+                        "UploadDocument",
                         "Create",
                         "Success",
                         savedHeader.getId(),
@@ -265,26 +265,26 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         } catch (ResourceConflictException e) {
             api.setStatus(HttpStatus.CONFLICT.value());
             api.setMessage(e.getMessage());
-            auditLogUtil.logDocumentAction(null, "DocumentPage", "Create", "Failure",
+            auditLogUtil.logDocumentAction(null, "UploadDocument", "Create", "Failure",
                     null, null, Map.of("error", e.getMessage()), request);
 
         } catch (ResourceNotFoundException e) {
             api.setStatus(HttpStatus.NOT_FOUND.value());
             api.setMessage(e.getMessage());
-            auditLogUtil.logDocumentAction(null, "DocumentPage", "Create", "Failure",
+            auditLogUtil.logDocumentAction(null, "UploadDocument", "Create", "Failure",
                     null, null, Map.of("error", e.getMessage()), request);
 
         } catch (IllegalArgumentException e) {
             api.setStatus(HttpStatus.BAD_REQUEST.value());
             api.setMessage(e.getMessage());
-            auditLogUtil.logDocumentAction(null, "DocumentPage", "Create", "Failure",
+            auditLogUtil.logDocumentAction(null, "UploadDocument", "Create", "Failure",
                     null, null, Map.of("error", e.getMessage()), request);
 
         } catch (Exception e) {
             log.error("Error saving document and files", e);
             api.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
             api.setMessage("Error saving document and files");
-            auditLogUtil.logDocumentAction(null, "DocumentPage", "Create", "Failure",
+            auditLogUtil.logDocumentAction(null, "UploadDocument", "Create", "Failure",
                     null, null, Map.of("error", e.getMessage()), request);
         }
 
@@ -374,7 +374,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 // ❌ Failure audit log
                 auditLogUtil.logDocumentAction(
                         empObj,
-                        "DocumentPage",
+                        "UploadDocument",
                         "Update",
                         "Failure",
                         documentHeader.getId(),
@@ -484,7 +484,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
                 auditLogUtil.logDocumentAction(
                         empObj,
-                        "DocumentPage",
+                        "UploadDocument",
                         "Update",
                         "Success",
                         existingDocument.getId(),
@@ -502,7 +502,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             // ❌ Failure audit log
             auditLogUtil.logDocumentAction(
                     empObj,
-                    "DocumentPage",
+                    "UploadDocument",
                     "Update",
                     "Failure",
                     documentHeader.getId(),

@@ -8,10 +8,12 @@ import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
 import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentsAuditLogService;
+import com.dmsBackend.utils.AuditLogUtil;
 import com.dmsBackend.utils.CurrentUser;
 import com.dmsBackend.utils.ResponseUtils;
 import com.dmsBackend.utils.SftpUtil;
 import com.fasterxml.jackson.core.type.TypeReference;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.tika.Tika;
 
@@ -49,6 +51,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     @Autowired
     private FilesTypeMasterRepository filesTypeMasterRepository;
+
+    @Autowired
+    AuditLogUtil auditLogUtil;
 
     @Value("${document.storage.path}")
     private String documentStoragePath;
@@ -442,37 +447,103 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     @Override
     @Transactional
-    public void updateDetailStatus(Integer detailId, DocApprovalStatus newStatus, String reason) {
-     Employee empObj=  currentUser.getCurrentEmployeeOrThrow();
+    public void updateDetailStatus(Integer detailId, DocApprovalStatus newStatus, String reason, HttpServletRequest request) {
+        Employee empObj = currentUser.getCurrentEmployeeOrThrow();
+
         DocumentDetails d = documentDetailsRepository.findById(detailId)
                 .orElseThrow(() -> new ResourceNotFoundException("Detail not found"));
 
         DocApprovalStatus old = d.getStatus();
         if (old == newStatus) return;
 
-        d.setStatus(newStatus);
-        d.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
-        d.setUpdatedBy(empObj.getEmail());
+        try {
+            // Update document detail
+            d.setStatus(newStatus);
+            d.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+            d.setUpdatedBy(empObj.getEmail());
 
-        if (newStatus == DocApprovalStatus.APPROVED) {
-            d.setApprovedOn(new Timestamp(System.currentTimeMillis()));
-            d.setApprovedBy(empObj.getEmail());
-            d.setRejectionReason(null);
-        } else if (newStatus == DocApprovalStatus.REJECTED) {
-            d.setApprovedOn(null);
-            d.setApprovedBy(null);
-            d.setRejectionReason(reason);
-        } else {
-            d.setApprovedOn(null);
-            d.setApprovedBy(null);
-            d.setRejectionReason(null);
+            if (newStatus == DocApprovalStatus.APPROVED) {
+                d.setApprovedOn(new Timestamp(System.currentTimeMillis()));
+                d.setApprovedBy(empObj.getEmail());
+                d.setRejectionReason(null);
+            } else if (newStatus == DocApprovalStatus.REJECTED) {
+                d.setApprovedOn(null);
+                d.setApprovedBy(null);
+                d.setRejectionReason(reason);
+            } else {
+                d.setApprovedOn(null);
+                d.setApprovedBy(null);
+                d.setRejectionReason(null);
+            }
+
+            documentDetailsRepository.save(d);
+
+            // Recalculate header status
+            DocumentHeader header = d.getDocumentHeader();
+            docHeaderStatusService.recalcAndUpdateHeaderStatus(header, empObj.getEmail());
+
+            // Map entity to proper response object for audit
+            DocumentDetailsResponse fileDetail = new DocumentDetailsResponse();
+            fileDetail.setId(d.getId());
+            fileDetail.setYear(d.getYearMaster() != null ? d.getYearMaster().getName() : null);
+            fileDetail.setVersion(d.getVersion());
+            fileDetail.setDocName(d.getDocName());
+
+            // Build audit details JSON
+            Map<String, Object> detailsJson = new HashMap<>();
+            detailsJson.put("oldStatus", old != null ? old.name() : null);
+            detailsJson.put("newStatus", newStatus.name());
+            detailsJson.put("reason", reason);
+            detailsJson.put("title", header.getTitle());
+            detailsJson.put("subject", header.getSubject());
+            if (header.getCategoryMaster() != null) {
+                detailsJson.put("category", header.getCategoryMaster().getName());
+            }
+            if (d.getYearMaster() != null && d.getYearMaster().getName() != null) {
+                detailsJson.put("year", d.getYearMaster().getName());
+            }
+            if (d.getVersion() != null) {
+                detailsJson.put("version", d.getVersion());
+            }
+            if (d.getDocName() != null) {
+                detailsJson.put("fileName", d.getDocName());
+            }
+
+            // ✅ Log success audit
+            auditLogUtil.logDocumentAction(
+                    empObj,
+                    "DocumentPage",
+                    "StatusChange",
+                    "Success",
+                    header.getId(),
+                    List.of(fileDetail),
+                    detailsJson,
+                    request
+            );
+
+        } catch (Exception ex) {
+            // Build minimal audit details for failure
+            Map<String, Object> detailsJson = new HashMap<>();
+            detailsJson.put("oldStatus", old != null ? old.name() : null);
+            detailsJson.put("attemptedStatus", newStatus != null ? newStatus.name() : null);
+            detailsJson.put("reason", reason);
+            detailsJson.put("errorMessage", ex.getMessage());
+
+            // Log failure in audit
+            auditLogUtil.logDocumentAction(
+                    empObj,
+                    "DocumentPage",
+                    "StatusChange",
+                    "Failed",
+                    d.getDocumentHeader().getId(),
+                    null, // no file details on failure
+                    detailsJson,
+                    request
+            );
+
+            // Rethrow to trigger rollback
+            throw ex;
         }
-
-        documentDetailsRepository.save(d);
-
-        // Derive header
-        DocumentHeader header = d.getDocumentHeader();
-        docHeaderStatusService.recalcAndUpdateHeaderStatus(header, empObj.getEmail());
     }
 
 

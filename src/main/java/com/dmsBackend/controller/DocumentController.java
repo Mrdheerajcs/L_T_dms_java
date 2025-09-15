@@ -202,9 +202,9 @@ public class DocumentController {
     public ResponseEntity<DocumentHeader> updateApprovalStatus(
             @PathVariable Integer id,
             @RequestParam("status") DocApprovalStatus status,
-            @RequestParam(value = "rejectionReason", required = false) String rejectionReason) {
+            @RequestParam(value = "rejectionReason", required = false) String rejectionReason,HttpServletRequest request) {
 
-        documentDetailsService.updateDetailStatus(id, status, rejectionReason);
+        documentDetailsService.updateDetailStatus(id, status, rejectionReason,request);
 
         return new ResponseEntity<>(HttpStatus.OK);
     }
