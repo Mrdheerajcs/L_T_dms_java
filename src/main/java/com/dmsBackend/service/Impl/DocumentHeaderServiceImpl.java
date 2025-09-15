@@ -568,10 +568,11 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             ));
         } else if (employee.getRole().getRole().equalsIgnoreCase("BRANCH ADMIN")) {
             // If Branch Admin, fetch rejected documents in the branch
-            return documentHeaderRepository.findAllRejectedByBranch(employee.getBranch(), DocApprovalStatus.REJECTED);
+            return documentHeaderRepository.findAllRejectedByBranch(employee.getBranch(), List.of(DocApprovalStatus.REJECTED, DocApprovalStatus.PARTIALLY_REJECT));
+
         } else if (employee.getRole().getRole().equalsIgnoreCase("DEPARTMENT ADMIN")) {
             // If Department Admin, fetch rejected documents in the department
-            return documentHeaderRepository.findAllRejectedByDepartment(employee.getDepartment(), DocApprovalStatus.REJECTED);
+            return documentHeaderRepository.findAllRejectedByDepartment(employee.getDepartment(), List.of(DocApprovalStatus.REJECTED, DocApprovalStatus.PARTIALLY_REJECT));
         } else {
             throw new IllegalArgumentException("Unauthorized role for fetching rejected documents.");
         }
@@ -589,9 +590,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     DocApprovalStatus.PARTIALLY_APPROVED.name()
             ));
         } else if ("BRANCH ADMIN".equalsIgnoreCase(employee.getRole().getRole())) {
-            return documentHeaderRepository.findAllApprovedInBranchOrdered(employee.getBranch(), DocApprovalStatus.APPROVED);
+            return documentHeaderRepository.findAllApprovedInBranchOrdered(
+                    employee.getBranch(),
+                    List.of(DocApprovalStatus.APPROVED, DocApprovalStatus.PARTIALLY_APPROVED)
+            );
+
         } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(employee.getRole().getRole())) {
-            return documentHeaderRepository.findAllApprovedInDepartmentOrdered(employee.getDepartment(), DocApprovalStatus.APPROVED);
+            return documentHeaderRepository.findAllApprovedInDepartmentOrdered(employee.getDepartment(), List.of(DocApprovalStatus.APPROVED, DocApprovalStatus.PARTIALLY_APPROVED)
+            );
         } else {
             throw new IllegalArgumentException("Unauthorized role for fetching approved documents.");
         }
@@ -708,7 +714,11 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     public List<DocumentHeader> getPendingDocumentsByBranch(Integer branchId) {
-        return documentHeaderRepository.findPendingByBranch(branchId);
+        List<DocApprovalStatus> statuses = Arrays.asList(
+                DocApprovalStatus.PENDING,
+                DocApprovalStatus.PARTIALLY_PENDING
+        );
+        return documentHeaderRepository.findPendingByBranch(branchId,statuses);
 
     }
 
@@ -767,7 +777,11 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     public List<DocumentHeader> getPendingDocumentsByDepartment(Integer departmentId) {
-        return documentHeaderRepository.findPendingByDepartment(departmentId);
+        List<DocApprovalStatus> statuses = Arrays.asList(
+                DocApprovalStatus.PENDING,
+                DocApprovalStatus.PARTIALLY_PENDING
+        );
+        return documentHeaderRepository.findPendingByDepartment(departmentId,statuses);
     }
 
 

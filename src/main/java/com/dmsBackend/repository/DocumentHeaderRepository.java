@@ -98,16 +98,16 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
     @Query("SELECT dh FROM DocumentHeader dh " +
             "WHERE dh.employee.branch.id = :branchId " +
-            "AND dh.approvalStatus = 'PENDING' " +
+            "AND dh.approvalStatus IN (:statuses) " +
             "ORDER BY dh.updatedOn DESC, dh.createdOn DESC")
-    List<DocumentHeader> findPendingByBranch(@Param("branchId") Integer branchId);
+    List<DocumentHeader> findPendingByBranch(@Param("branchId") Integer branchId, @Param("statuses") List<DocApprovalStatus> statuses);
 
     List<DocumentHeader> findByEmployee_IdAndApprovalStatus(Integer employeeId, DocApprovalStatus approvalStatus);
 
     @Query("""
     SELECT d FROM DocumentHeader d
     WHERE d.employee.branch = :branch
-      AND d.approvalStatus = :approvalStatus
+      AND d.approvalStatus IN :statuses
     ORDER BY
         CASE
             WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
@@ -118,14 +118,13 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 """)
     List<DocumentHeader> findAllApprovedInBranchOrdered(
             @Param("branch") BranchMaster branch,
-            @Param("approvalStatus") DocApprovalStatus approvalStatus);
-
+            @Param("statuses") List<DocApprovalStatus> statuses);
 
 
     @Query("""
     SELECT d FROM DocumentHeader d
     WHERE d.employee.branch = :branch
-      AND d.approvalStatus = :approvalStatus
+      AND d.approvalStatus IN :statuses
     ORDER BY
         CASE
             WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
@@ -136,7 +135,9 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 """)
     List<DocumentHeader> findAllRejectedByBranch(
             @Param("branch") BranchMaster branch,
-            @Param("approvalStatus") DocApprovalStatus approvalStatus);
+            @Param("statuses") List<DocApprovalStatus> statuses);
+
+
 
 
     // Find documents by admin's ID and approval status
@@ -149,7 +150,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     @Query("""
     SELECT d FROM DocumentHeader d
     WHERE d.employee.department = :department
-      AND d.approvalStatus = :approvalStatus
+      AND d.approvalStatus IN :statuses
     ORDER BY
         CASE
             WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
@@ -157,16 +158,15 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
             ELSE 2
         END,
         d.updatedOn DESC
-    """)
+""")
     List<DocumentHeader> findAllApprovedInDepartmentOrdered(
             @Param("department") DepartmentMaster department,
-            @Param("approvalStatus") DocApprovalStatus approvalStatus);
-
+            @Param("statuses") List<DocApprovalStatus> statuses);
 
     @Query("""
     SELECT d FROM DocumentHeader d
     WHERE d.employee.department = :department
-      AND d.approvalStatus = :approvalStatus
+      AND d.approvalStatus IN :statuses
     ORDER BY
         CASE
             WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
@@ -177,7 +177,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 """)
     List<DocumentHeader> findAllRejectedByDepartment(
             @Param("department") DepartmentMaster department,
-            @Param("approvalStatus") DocApprovalStatus approvalStatus);
+            @Param("statuses") List<DocApprovalStatus> statuses);
 
 
 
@@ -219,9 +219,13 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     // Pending documents by Department - ordered with most recently updated first
     @Query("SELECT dh FROM DocumentHeader dh " +
             "WHERE dh.employee.department.id = :departmentId " +
-            "AND dh.approvalStatus = 'PENDING' " +
+            "AND dh.approvalStatus IN (:statuses) " +
             "ORDER BY dh.updatedOn DESC, dh.createdOn DESC")
-    List<DocumentHeader> findPendingByDepartment(@Param("departmentId") Integer departmentId);
+    List<DocumentHeader> findPendingByDepartment(
+            @Param("departmentId") Integer departmentId,
+            @Param("statuses") List<DocApprovalStatus> statuses);
+
+
 
     //for download report
     @Query("""
