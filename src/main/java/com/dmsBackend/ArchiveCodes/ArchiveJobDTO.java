@@ -26,4 +26,5 @@ public class ArchiveJobDTO {
     private Integer totalFiles;
     private Integer archivedFiles;
     private Integer failedFiles;
+    private Integer archivedDocuments;
 }

@@ -75,4 +75,7 @@ public class DocumentDetails {
 
     @Column(name = "archive_requestId")
     private Long requestId;
+
+    @Column(name = "failure_reason")
+    private String failureReason;
 }

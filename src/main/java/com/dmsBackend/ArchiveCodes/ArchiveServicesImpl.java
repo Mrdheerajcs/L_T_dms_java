@@ -13,10 +13,7 @@ import org.springframework.web.client.RestTemplate;
 
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Collectors;
 
 
@@ -30,6 +27,8 @@ public class ArchiveServicesImpl implements ArchiveService {
     private final DocumentDetailsRepository documentDetailsRepository;
     private final DocumentArchiveRepository documentArchiveRepository;
     private final RestTemplate restTemplate;
+
+    private final ObjectMapper mapper = new ObjectMapper();
 
     @Value("${archive.api.login-url}") private String loginUrl;
     @Value("${archive.api.archive-url}") private String archiveUrl;
@@ -57,10 +56,8 @@ public class ArchiveServicesImpl implements ArchiveService {
 
                     log.info("✅ Policy {} is due for archiving", policy.getId());
                     archiveJobRepository.findByRetentionPolicy(policy)
-                            .ifPresentOrElse(
-                                    job -> processArchive(policy, job),
-                                    () -> log.warn("⚠️ No ArchiveJob found for Policy {}", policy.getId())
-                            );
+                            .ifPresentOrElse(job -> processArchive(policy, job),
+                                    () -> log.warn("⚠️ No ArchiveJob found for Policy {}", policy.getId()));
                 }
             } catch (Exception e) {
                 log.error("❌ Error processing policy {}: {}", policy.getId(), e.getMessage(), e);
@@ -77,7 +74,7 @@ public class ArchiveServicesImpl implements ArchiveService {
             Integer deptId     = policy.getDepartment() != null ? policy.getDepartment().getId() : null;
             Integer categoryId = policy.getCategory() != null ? policy.getCategory().getId() : null;
 
-            // ✅ Fetch APPROVED & archive=false details
+            // fetch only APPROVED & not archived details
             List<DocumentDetails> details = documentDetailsRepository.findApprovedDetailsWithinPeriod(
                     policy.getFromdate(), policy.getTodate(), branchId, deptId, categoryId);
 
@@ -100,28 +97,25 @@ public class ArchiveServicesImpl implements ArchiveService {
             int failedDocs = 0;
             List<String> failureReasons = new ArrayList<>();
 
-            // ✅ Group by Header
-            Map<DocumentHeader, List<DocumentDetails>> grouped = details.stream()
-                    .collect(Collectors.groupingBy(DocumentDetails::getDocumentHeader));
+            // group by header
+            Map<DocumentHeader, List<DocumentDetails>> groupedByHeader =
+                    details.stream().collect(Collectors.groupingBy(DocumentDetails::getDocumentHeader));
 
-            for (Map.Entry<DocumentHeader, List<DocumentDetails>> entry : grouped.entrySet()) {
-                DocumentHeader header = entry.getKey();
-                List<DocumentDetails> headerDetails = entry.getValue();
+            for (Map.Entry<DocumentHeader, List<DocumentDetails>> headerEntry : groupedByHeader.entrySet()) {
+                DocumentHeader header = headerEntry.getKey();
+                List<DocumentDetails> headerDetails = headerEntry.getValue();
 
                 try {
-                    ArchiveResult result = processHeaderDetails(header, headerDetails, job);
-
-                    archivedDocs += result.archivedDocs;
-                    failedDocs   += result.failedDocs;
-
-                    if (!result.success) {
-                        failureReasons.add("Failed to archive header: " + header.getId());
+                    ArchiveResult ar = processHeaderDetails(header, headerDetails, job);
+                    archivedDocs += ar.archivedDocs;
+                    failedDocs += ar.failedDocs;
+                    if (!ar.success) {
+                        failureReasons.add("Header " + header.getId() + " had failures");
                     }
-
                 } catch (Exception e) {
                     failedDocs += headerDetails.size();
-                    failureReasons.add("Error archiving header " + header.getId() + ": " + e.getMessage());
-                    log.error("❌ Failed header {}: {}", header.getId(), e.getMessage(), e);
+                    failureReasons.add("Exception for header " + header.getId() + ": " + e.getMessage());
+                    log.error("❌ Failed processing header {}: {}", header.getId(), e.getMessage(), e);
                 }
 
                 job.setArchivedDocuments(archivedDocs);
@@ -129,7 +123,7 @@ public class ArchiveServicesImpl implements ArchiveService {
                 archiveJobRepository.save(job);
             }
 
-            // ✅ Final Job Status
+            // final job status
             if (failedDocs == 0 && archivedDocs > 0) {
                 job.setStatus(ArchiveJob.Status.ARCHIVED);
                 policy.setIsActive(false);
@@ -138,9 +132,11 @@ public class ArchiveServicesImpl implements ArchiveService {
             } else if (archivedDocs > 0) {
                 job.setStatus(ArchiveJob.Status.PARTIAL_SUCCESS);
                 job.setFailedReason(String.join("; ", failureReasons));
+                log.warn("⚠️ Partially archived for policy {}", policy.getId());
             } else {
                 job.setStatus(ArchiveJob.Status.FAILED);
                 job.setFailedReason(String.join("; ", failureReasons));
+                log.error("❌ No docs archived for policy {}", policy.getId());
             }
 
             job.setArchivedOn(LocalDateTime.now());
@@ -148,63 +144,104 @@ public class ArchiveServicesImpl implements ArchiveService {
 
         } catch (Exception e) {
             log.error("❌ Archiving failed for Policy {}: {}", policy.getId(), e.getMessage(), e);
-            job.setStatus(ArchiveJob.Status.FAILED);
-            job.setFailedReason(e.getMessage());
-            archiveJobRepository.save(job);
+            ArchiveJob jobFromDb = job;
+            jobFromDb.setStatus(ArchiveJob.Status.FAILED);
+            jobFromDb.setFailedReason(e.getMessage());
+            archiveJobRepository.save(jobFromDb);
         }
     }
 
-    private static class ArchiveResult {
-        boolean success;
-        int archivedDocs;
-        int failedDocs;
-    }
+    // small helper
+    private static class ArchiveResult { boolean success; int archivedDocs; int failedDocs; }
 
-    /**
-     * ✅ Handles grouping by version under each header
-     */
-    private ArchiveResult processHeaderDetails(DocumentHeader header, List<DocumentDetails> details, ArchiveJob job) {
+
+    private ArchiveResult processHeaderDetails(DocumentHeader header,
+                                               List<DocumentDetails> details,
+                                               ArchiveJob job) {
+
         ArchiveResult result = new ArchiveResult();
-        int archived = 0, failed = 0;
+        int archived = 0;
+        int failed = 0;
 
-        // Group details by version
-        Map<String, List<DocumentDetails>> versionGroups = details.stream()
+        // group by version (defensive: treat null/blank version as skip)
+        Map<String, List<DocumentDetails>> byVersion = details.stream()
+                .filter(d -> d.getVersion() != null && !d.getVersion().trim().isEmpty())
                 .collect(Collectors.groupingBy(DocumentDetails::getVersion));
 
-        for (Map.Entry<String, List<DocumentDetails>> versionEntry : versionGroups.entrySet()) {
-            String version = versionEntry.getKey();
-            List<DocumentDetails> versionDetails = versionEntry.getValue();
+        for (Map.Entry<String, List<DocumentDetails>> verEntry : byVersion.entrySet()) {
+            String version = verEntry.getKey();
+            List<DocumentDetails> versionDetails = verEntry.getValue();
+
+            if (versionDetails == null || versionDetails.isEmpty()) {
+                log.warn("Skipping empty version group for header {} version {}", header.getId(), version);
+                continue;
+            }
+
+            // components (filenames only)
+            List<String> docNames = versionDetails.stream()
+                    .map(DocumentDetails::getDocName)
+                    .filter(Objects::nonNull)
+                    .toList();
+
+            if (docNames.isEmpty()) {
+                log.warn("Skipping version {} for header {} because no docNames", version, header.getId());
+                continue;
+            }
+
+            // calculate common file path root in a robust way
+            List<String> paths = versionDetails.stream()
+                    .map(DocumentDetails::getPath)
+                    .filter(Objects::nonNull)
+                    .toList();
+
+            String commonRoot = computeCommonPathRoot(paths);
+
+            // forcefully ensure that filePathRoot never contains a filename
+            if (commonRoot != null && !commonRoot.isBlank()) {
+                String[] segments = commonRoot.replace("\\", "/").split("/");
+                if (segments.length > 0) {
+                    String last = segments[segments.length - 1];
+                    if (last.contains(".")) { // filename-like segment
+                        commonRoot = commonRoot.substring(0, commonRoot.lastIndexOf('/'));
+                    }
+                }
+            }
+
+            // add base prefix; ensure no duplicate slashes
+            String filePathRoot = (commonRoot == null || commonRoot.isBlank())
+                    ? "/DMS_Document"
+                    : "/DMS_Document/" + commonRoot.replaceAll("^/+", "").replaceAll("/+$", "");
+
+            // objectName = fileNo_version
+            String objectName = header.getFileNo() + "_" + version;
+
+            // build request
+            DocumentArchiveRequest request = DocumentArchiveRequest.builder()
+                    .collectionName(header.getCategoryMaster().getName())
+                    .comments(header.getTitle())
+                    .components(docNames)
+                    .filePathRoot(filePathRoot)
+                    .media(media)
+                    .objectName(objectName)
+                    .options(options)
+                    .priority(priority)
+                    .qos(qos)
+                    .sourceServer(sourceServer)
+                    .build();
 
             try {
-                List<String> docNames = versionDetails.stream()
-                        .map(DocumentDetails::getDocName).toList();
+                // Prevent duplicate archive rows: find existing by job+header+objectName
+                Optional<DocumentArchive> existingOpt =
+                        documentArchiveRepository.findFirstByArchiveJobAndDocumentHeaderAndObjectName(job, header, objectName);
 
-                // ✅ Build filePathRoot from first doc
-                String path = versionDetails.get(0).getPath();
-                String filePathRoot = "/DMS_Document/" + path.substring(0, path.lastIndexOf('/'));
+                DocumentArchive archive = existingOpt.orElseGet(DocumentArchive::new);
 
-                // ✅ ObjectName = fileNo_version
-                String objectName = header.getFileNo() + "_" + version;
-
-                DocumentArchiveRequest request = DocumentArchiveRequest.builder()
-                        .collectionName(header.getCategoryMaster().getName())
-                        .comments(header.getTitle())
-                        .components(docNames)
-                        .filePathRoot(filePathRoot)
-                        .media(media)
-                        .objectName(objectName)
-                        .options(options)
-                        .priority(priority)
-                        .qos(qos)
-                        .sourceServer(sourceServer)
-                        .build();
-
-                // Persist before sending
-                DocumentArchive archive = new DocumentArchive();
+                // populate archive
                 archive.setDocumentHeader(header);
                 archive.setCollectionName(header.getCategoryMaster().getName());
                 archive.setDocName(header.getTitle());
                 archive.setObjectName(objectName);
+                archive.setVersion(version);
                 archive.setFilePathRoot(filePathRoot);
                 archive.setMedia(media);
                 archive.setSourceServer(sourceServer);
@@ -212,9 +249,12 @@ public class ArchiveServicesImpl implements ArchiveService {
                 archive.setComments(header.getTitle());
                 archive.setStatus("PENDING");
                 archive.setArchiveJob(job);
-                archive.setComponents(new ObjectMapper().valueToTree(docNames));
-                archive.setRequestJson(new ObjectMapper().valueToTree(request));
-                documentArchiveRepository.save(archive);
+                archive.setComponents(mapper.valueToTree(docNames));
+                archive.setRequestJson(mapper.valueToTree(request));
+
+                // save (create or update)
+                archive = documentArchiveRepository.save(archive);
+                log.info("Saved archive row id={} objectName={} (status=PENDING)", archive.getArchiveId(), objectName);
 
                 // Call API
                 HttpHeaders headers = new HttpHeaders();
@@ -222,42 +262,120 @@ public class ArchiveServicesImpl implements ArchiveService {
                 headers.set("Authorization", getValidToken());
 
                 HttpEntity<DocumentArchiveRequest> entity = new HttpEntity<>(request, headers);
-                ResponseEntity<DocumentArchiveResponse> response =
-                        restTemplate.exchange(archiveUrl, HttpMethod.POST, entity, DocumentArchiveResponse.class);
 
-                if (response.getStatusCode().is2xxSuccessful() &&
-                        response.getBody() != null &&
-                        "ok".equalsIgnoreCase(response.getBody().getStatusName())) {
+                ResponseEntity<DocumentArchiveResponse> resp = restTemplate.exchange(
+                        archiveUrl, HttpMethod.POST, entity, DocumentArchiveResponse.class);
 
+                String returnedRequestId = null;
+                if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null
+                        && "ok".equalsIgnoreCase(resp.getBody().getStatusName())) {
+
+                    returnedRequestId = resp.getBody().getRequestId();
                     archive.setStatus("ARCHIVED");
-                    archive.setRequestId(response.getBody().getRequestId());
+                    archive.setRequestId(returnedRequestId);
                     documentArchiveRepository.save(archive);
 
+                    Long parsedId = null;
+                    if (returnedRequestId != null) {
+                        try {
+                            parsedId = Long.parseLong(returnedRequestId);
+                        } catch (NumberFormatException nfe) {
+                            log.warn("Returned requestId is not numeric: '{}' for archive id={}", returnedRequestId, archive.getArchiveId());
+                        }
+                    }
+
+                    // update details
                     for (DocumentDetails d : versionDetails) {
                         d.setArchive(true);
-                        d.setRequestId(Long.valueOf(response.getBody().getRequestId()));
+                        if (parsedId != null) {
+                            d.setRequestId(parsedId);
+                        }
                     }
                     documentDetailsRepository.saveAll(versionDetails);
 
                     archived += versionDetails.size();
+                    log.info("✅ Archived headerId={} version={} files={} requestId={}", header.getId(), version, versionDetails.size(), returnedRequestId);
 
                 } else {
+                    // API returned failure
                     archive.setStatus("FAILED");
-                    archive.setFailedReason("API error: " + response.getStatusCode());
+                    String reason = (resp == null) ? "Null response" : ("HTTP " + resp.getStatusCode());
+                    archive.setFailedReason(reason);
                     documentArchiveRepository.save(archive);
                     failed += versionDetails.size();
+                    log.error("❌ Archive API failed for header {} version {}: {}", header.getId(), version, reason);
                 }
 
-            } catch (Exception e) {
-                log.error("❌ Error archiving header {} version {}: {}", header.getId(), version, e.getMessage(), e);
+            } catch (Exception ex) {
+                log.error("❌ Exception during archiving header {} version {}: {}", header.getId(), version, ex.getMessage(), ex);
                 failed += versionDetails.size();
             }
-        }
+        } // end version loop
 
         result.archivedDocs = archived;
         result.failedDocs = failed;
-        result.success = failed == 0;
+        result.success = (failed == 0);
         return result;
+    }
+
+
+    private String computeCommonPathRoot(List<String> paths) {
+        if (paths == null || paths.isEmpty()) return "";
+
+        // Normalize separators and split
+        List<String[]> parts = paths.stream()
+                .map(p -> p.replace("\\", "/").split("/"))
+                .toList();
+
+        // find minimum length
+        int minLen = parts.stream().mapToInt(a -> a.length).min().orElse(0);
+        int sameCount = 0;
+
+        for (int i = 0; i < minLen; i++) {
+            String seg = parts.get(0)[i];
+            boolean allMatch = true;
+            for (int j = 1; j < parts.size(); j++) {
+                if (!seg.equals(parts.get(j)[i])) {
+                    allMatch = false;
+                    break;
+                }
+            }
+            if (!allMatch) break;
+            sameCount++;
+        }
+
+        if (sameCount == 0) return "";
+
+        // build common prefix
+        StringBuilder sb = new StringBuilder();
+        for (int k = 0; k < sameCount; k++) {
+            if (sb.length() > 0) sb.append('/');
+            sb.append(parts.get(0)[k]);
+        }
+        String common = sb.toString();
+
+        // If only one input path, the common will include the filename — remove last segment (parent dir)
+        if (paths.size() == 1) {
+            int lastSlash = common.lastIndexOf('/');
+            if (lastSlash > 0) {
+                return common.substring(0, lastSlash);
+            } else {
+                return "";
+            }
+        }
+
+        // For multiple paths, if the last common segment looks like a filename (contains a dot), remove it
+        String lastSegment = common.contains("/") ? common.substring(common.lastIndexOf('/') + 1) : common;
+        if (lastSegment.contains(".") || lastSegment.contains(" ")) { // dot likely signals an extension; space is extra defensive
+            int lastSlash = common.lastIndexOf('/');
+            if (lastSlash > 0) {
+                return common.substring(0, lastSlash);
+            } else {
+                return "";
+            }
+        }
+
+        return common;
     }
 
     private synchronized String getValidToken() {
@@ -307,11 +425,11 @@ public class ArchiveServicesImpl implements ArchiveService {
                 .description(job.getDescription())
                 .status(job.getStatus())
                 .totalFiles(job.getTotalFiles())
+                .archivedDocuments(job.getArchivedDocuments())
                 .archivedFiles(job.getArchivedFiles())
                 .failedFiles(job.getFailedFiles())
                 .build()
         ).toList();
     }
-
 }
 
