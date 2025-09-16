@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,6 +53,22 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
         year, fileCount DESC
 """, nativeQuery = true)
     List<Object[]> findAllFileTypeCountsByYear();
+
+
+    @Query("SELECT d FROM DocumentDetails d " +
+            "WHERE d.status = 'APPROVED' " +
+            "AND d.archive = false " +
+            "AND d.approvedOn BETWEEN :fromDate AND :toDate " +
+            "AND (:branchId IS NULL OR d.documentHeader.employee.branch.id = :branchId) " +
+            "AND (:deptId IS NULL OR d.documentHeader.employee.department.id = :deptId) " +
+            "AND (:categoryId IS NULL OR d.documentHeader.categoryMaster.id = :categoryId)")
+    List<DocumentDetails> findApprovedDetailsWithinPeriod(
+            @Param("fromDate") LocalDateTime fromDate,
+            @Param("toDate") LocalDateTime toDate,
+            @Param("branchId") Integer branchId,
+            @Param("deptId") Integer deptId,
+            @Param("categoryId") Integer categoryId
+    );
 
 
     @Query("SELECT dd FROM DocumentDetails dd WHERE dd.path NOT LIKE :archivePrefix AND dd.documentHeader.approvalStatus = 'APPROVED'")

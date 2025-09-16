@@ -447,13 +447,17 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
             @Param("toDate") Timestamp toDate);
 
 
-    @Query("SELECT d FROM DocumentHeader d " +
-            "WHERE d.approvalStatus = 'APPROVED' " +
-            "AND d.archive = false " +
-            "AND d.approvalStatusOn BETWEEN :fromDate AND :toDate " +
-            "AND (:branchId IS NULL OR d.employee.branch.id = :branchId) " +
-            "AND (:deptId IS NULL OR d.employee.department.id = :deptId) " +
-            "AND (:categoryId IS NULL OR d.categoryMaster.id = :categoryId)")
+    @Query("""
+    SELECT DISTINCT h
+    FROM DocumentHeader h
+    JOIN h.documentDetails d
+    WHERE d.status = com.dmsBackend.entity.DocApprovalStatus.APPROVED
+      AND d.archive = false
+      AND d.approvedOn BETWEEN :fromDate AND :toDate
+      AND (:branchId IS NULL OR h.employee.branch.id = :branchId)
+      AND (:deptId IS NULL OR h.employee.department.id = :deptId)
+      AND (:categoryId IS NULL OR h.categoryMaster.id = :categoryId)
+""")
     List<DocumentHeader> findApprovedDocsWithinPeriod(
             @Param("fromDate") LocalDateTime fromDate,
             @Param("toDate") LocalDateTime toDate,
@@ -490,5 +494,7 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
     List<DocumentHeader> findFilteredDocuments(@Param("branchId") Integer branchId,
                                                @Param("departmentId") Integer departmentId,
                                                @Param("employeeId") Integer employeeId);
+
+
 
 }

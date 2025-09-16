@@ -82,5 +82,9 @@ public class DocumentArchive {
     private ArchiveJob archiveJob;   // FK relation
 
     private String failedReason;
+
+    @Column(name = "request_json", columnDefinition = "json")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private JsonNode requestJson;
 }
 
