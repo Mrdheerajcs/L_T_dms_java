@@ -51,6 +51,13 @@ public class DashboardServiceImpl implements DashboardService {
     @Autowired
     FilesTypeMasterRepository filesTypeMasterRepository;
 
+    @Autowired
+    private UserApplicationRepository userApplicationRepository;
+
+    @Autowired
+    private MasTemplateRepo masTemplateRepo;
+
+
     @Override
     public DashboardResponse getAllUsers(String employeeId) {
         DashboardResponse dashboardResponse = new DashboardResponse();
@@ -81,6 +88,9 @@ public class DashboardServiceImpl implements DashboardService {
         dashboardResponse.setTotalRejectedDocuments(documentHeaderService.countRejectedDocuments());//
         dashboardResponse.setTotalPendingDocuments(documentHeaderService.countPendingDocuments());//
         dashboardResponse.setTotalNullEmployeeType(employeeService.countEmployeesByRoleNull());
+
+        dashboardResponse.setTotalUserApplications(userApplicationRepository.count());
+        dashboardResponse.setTotalTemplate(masTemplateRepo.count());
 
         // User-specific counts
         long createdByCount = employeeRepository.countByCreatedById(empId);
