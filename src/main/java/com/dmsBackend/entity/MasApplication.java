@@ -4,16 +4,15 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
-import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+@Entity
 @Getter
 @Setter
-@Entity
 @Table(name = "mas_application")
 public class MasApplication {
 
@@ -25,13 +24,12 @@ public class MasApplication {
     @Column(name = "name", length = 200)
     private String name;
 
-    @Column(name = "parent_id", length = Integer.MAX_VALUE)
+    @Column(name = "parent_id")
     private String parentId;
 
-    @Column(name = "url", length = Integer.MAX_VALUE)
+    @Column(name = "url")
     private String url;
 
-//    @ColumnDefault("nextval('mas_application_order_seq')")
     @Column(name = "order_no")
     private Long orderNo;
 

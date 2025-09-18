@@ -6,14 +6,22 @@ import com.dmsBackend.response.*;
 import com.dmsBackend.service.DynamicSidebarService;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -34,6 +42,11 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
     private final MasTemplateRepo masTemplateRepo;
 
     private final RoleTemplateRepo roleTemplateRepo;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    private final DataSource dataSource;
 
     //---------------------------------------------UserApplication---------------------------------------------------------//
 
@@ -197,18 +210,16 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
     //create
 
     @Override
-
+    @Transactional
     public ApiResponse<MasApplicationResponse> createApplication(MasApplicationRequest request) {
         try {
-            // Create new MasApplication
             MasApplication application = new MasApplication();
             application.setName(request.getName());
             application.setParentId(request.getParentId());
             application.setUrl(request.getUrl());
-            application.setStatus(request.getStatus()); // Keep original status logic for mas_application
-//        application.setLastChgDate(Instant.now());
+            application.setStatus(request.getStatus());
 
-            Long nextOrderNo = masApplicationRepo.getNextOrderNo();
+            Long nextOrderNo = getNextOrderNo();
             Long sequenceNo = masApplicationRepo.getNextAppSequenceNo(request.getParentId());
 
             application.setOrderNo(nextOrderNo);
@@ -217,26 +228,77 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
 
             MasApplication savedApplication = masApplicationRepo.save(application);
 
-            // Find and update the existing record in user_applications table by name
+            // update user_application status if already exists
             UserApplication existingUserApp = userApplicationRepository.findByUserAppName(request.getName());
             if (existingUserApp != null) {
-                // Only update the status to "n", keep other fields unchanged
                 existingUserApp.setStatus("n");
-//            existingUserApp.setLastChgDate(Instant.now());
-                // If you have lastChgBy field, update it here
-                // existingUserApp.setLastChgBy(getCurrentUserId());
-
                 userApplicationRepository.save(existingUserApp);
             }
 
-            return ResponseUtils.createSuccessResponse(convertToResponse(savedApplication), new TypeReference<>() {});
-        }catch (Exception e){
-            log.error("Unexpected Error :: ",e);
-            return ResponseUtils.createFailureResponse(null, new TypeReference<>() {},
-                    "Internal Server Error", HttpStatus.INTERNAL_SERVER_ERROR.value());
+            return ResponseUtils.createSuccessResponse(
+                    convertToResponse(savedApplication),
+                    new TypeReference<>() {}
+            );
+
+        } catch (Exception e) {
+            log.error("Unexpected Error :: {}", e.getMessage(), e);
+            return ResponseUtils.createFailureResponse(
+                    null,
+                    new TypeReference<>() {},
+                    e.getMessage(), // return actual cause for debugging
+                    HttpStatus.INTERNAL_SERVER_ERROR.value()
+            );
         }
     }
 
+    @Transactional
+    private Long getNextOrderNo() {
+        try (Connection conn = dataSource.getConnection()) {
+            String dbProductName = conn.getMetaData().getDatabaseProductName().toLowerCase();
+
+            if (dbProductName.contains("postgresql")) {
+                // PostgreSQL sequence
+                try (PreparedStatement ps = conn.prepareStatement("SELECT nextval('mas_application_order_seq')");
+                     ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return rs.getLong(1);
+                    }
+                }
+            } else if (dbProductName.contains("mysql")) {
+                // MySQL auto_increment table
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.executeUpdate("INSERT INTO mas_application_order_seq VALUES ()");
+                }
+
+                try (PreparedStatement ps = conn.prepareStatement("SELECT LAST_INSERT_ID()");
+                     ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return rs.getLong(1);
+                    }
+                }
+            } else {
+                throw new UnsupportedOperationException("Unsupported DB: " + dbProductName);
+            }
+
+            throw new RuntimeException("Failed to fetch next order number");
+
+        } catch (Exception e) {
+            log.error("Failed to generate next order number", e);
+            throw new RuntimeException("Failed to generate next order number", e);
+        }
+    }
+    private MasApplicationResponse convertToResponse(MasApplication app) {
+        // map entity → response DTO
+        MasApplicationResponse res = new MasApplicationResponse();
+        res.setAppId(app.getAppId());
+        res.setName(app.getName());
+        res.setParentId(app.getParentId());
+        res.setUrl(app.getUrl());
+        res.setOrderNo(app.getOrderNo());
+        res.setStatus(app.getStatus());
+        res.setAppSequenceNo(app.getAppSequenceNo());
+        return res;
+    }
 
     //find ALL
 
@@ -604,18 +666,18 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
 
 //convert to response
 
-    private MasApplicationResponse convertToResponse(MasApplication application){
-        MasApplicationResponse response = new MasApplicationResponse();
-        response.setAppId(application.getAppId());
-        response.setName(application.getName());
-        response.setParentId(application.getParentId());
-        response.setUrl(application.getUrl());
-        response.setOrderNo(application.getOrderNo());
-        response.setStatus(application.getStatus());
-        response.setLastChgDate(application.getLastChgDate());
-        response.setAppSequenceNo(application.getAppSequenceNo());
-        return response;
-    }
+//    private MasApplicationResponse convertToResponse(MasApplication application){
+//        MasApplicationResponse response = new MasApplicationResponse();
+//        response.setAppId(application.getAppId());
+//        response.setName(application.getName());
+//        response.setParentId(application.getParentId());
+//        response.setUrl(application.getUrl());
+//        response.setOrderNo(application.getOrderNo());
+//        response.setStatus(application.getStatus());
+//        response.setLastChgDate(application.getLastChgDate());
+//        response.setAppSequenceNo(application.getAppSequenceNo());
+//        return response;
+//    }
 
 
 
