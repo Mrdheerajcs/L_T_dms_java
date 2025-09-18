@@ -8,6 +8,7 @@ import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
 import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentsAuditLogService;
+import com.dmsBackend.service.NotificationService;
 import com.dmsBackend.utils.AuditLogUtil;
 import com.dmsBackend.utils.CurrentUser;
 import com.dmsBackend.utils.ResponseUtils;
@@ -48,6 +49,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     private final DocumentHeaderRepository documentHeaderRepository;
 
     private final CurrentUser currentUser;
+@Autowired
+    private NotificationService notificationService;
 
     @Autowired
     private FilesTypeMasterRepository filesTypeMasterRepository;
@@ -477,6 +480,10 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             }
 
             documentDetailsRepository.save(d);
+
+            // Create a notification
+            notificationService.createDocumentNotification(d);
+
 
             // Recalculate header status
             DocumentHeader header = d.getDocumentHeader();

@@ -557,7 +557,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         DocumentHeader updatedDocumentHeader = documentHeaderRepository.save(documentHeader);
 
         // Create a notification
-        notificationService.createDocumentNotification(updatedDocumentHeader);
+//        notificationService.createDocumentNotification(updatedDocumentHeader);
 
         return updatedDocumentHeader;
 

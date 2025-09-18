@@ -49,14 +49,17 @@ public class NotificationServiceImpl implements NotificationService {
     }
     // Create notification for document status change
 
-    public void createDocumentNotification(DocumentHeader document) {
+    public void createDocumentNotification(DocumentDetails detail) {
+        DocumentHeader header = detail.getDocumentHeader(); // get header metadata
+
         String title;
         String message;
         String detailedMessage;
 
-        if (document.getApprovalStatus() == DocApprovalStatus.APPROVED) {
+        if (detail.getStatus() == DocApprovalStatus.APPROVED) {
             title = "Document Approved";
-            message = "Your document " + document.getFileNo() + " has been approved";
+            message = "Your document " + header.getFileNo() + " has been approved";
+
             detailedMessage = String.format("""
             <!DOCTYPE html>
             <html>
@@ -79,12 +82,8 @@ public class NotificationServiceImpl implements NotificationService {
                         font-size: 1.25rem;
                         font-weight: 600;
                     }
-                    .content {
-                        padding: 20px;
-                    }
-                    .section {
-                        margin-bottom: 20px;
-                    }
+                    .content { padding: 20px; }
+                    .section { margin-bottom: 20px; }
                     .section-title {
                         font-size: 1.1rem;
                         font-weight: 600;
@@ -115,9 +114,7 @@ public class NotificationServiceImpl implements NotificationService {
                         color: #666;
                         font-style: italic;
                     }
-                    .emoji {
-                        margin-right: 8px;
-                    }
+                    .emoji { margin-right: 8px; }
                 </style>
             </head>
             <body>
@@ -128,64 +125,38 @@ public class NotificationServiceImpl implements NotificationService {
                     
                     <div class="content">
                         <div class="section">
-                            <div class="section-title">
-                                Document Details
-                            </div>
-                            <div class="info-row">
-                                <div class="label">
-                                    <span class="emoji">📎</span> Title
-                                </div>
-                                <div class="value">%s</div>
-                            </div>
-                            <div class="info-row">
-                                <div class="label">
-                                    <span class="emoji">📋</span> File No
-                                </div>
-                                <div class="value">%s</div>
-                            </div>
-                            <div class="info-row">
-                                <div class="label">
-                                    <span class="emoji">📌</span> Subject
-                                </div>
-                                <div class="value">%s</div>
-                            </div>
+                            <div class="section-title">Document Details</div>
+                            <div class="info-row"><div class="label">📎 Title</div><div class="value">%s</div></div>
+                            <div class="info-row"><div class="label">📋 File No</div><div class="value">%s</div></div>
+                            <div class="info-row"><div class="label">📌 Subject</div><div class="value">%s</div></div>
+                            <div class="info-row"><div class="label">📂 File Name</div><div class="value">%s (v%s)</div></div>
                         </div>
 
                         <div class="section">
-                            <div class="section-title">
-                                <span class="emoji">✅</span> Approval Information
-                            </div>
-                            <div class="info-row">
-                                <div class="label">
-                                    <span class="emoji">👤</span> ApprovedBy
-                                </div>
-                                <div class="value">%s</div>
-                            </div>
-                            <div class="info-row">
-                                <div class="label">
-                                    <span class="emoji">🕒</span> ApprovedOn
-                                </div>
-                                <div class="value">%s</div>
-                            </div>
+                            <div class="section-title">✅ Approval Information</div>
+                            <div class="info-row"><div class="label">👤 ApprovedBy</div><div class="value">%s</div></div>
+                            <div class="info-row"><div class="label">🕒 ApprovedOn</div><div class="value">%s</div></div>
                         </div>
                     </div>
 
-                    <div class="footer">
-                        <span class="emoji">✨</span> Thank you for your submission!
-                    </div>
+                    <div class="footer">✨ Thank you for your submission!</div>
                 </div>
             </body>
             </html>
             """,
-                    document.getTitle(),
-                    document.getFileNo(),
-                    document.getSubject(),
-                    document.getEmployee().getName(),
-                    document.getApprovalStatusOn()
+                    header.getTitle(),
+                    header.getFileNo(),
+                    header.getSubject(),
+                    detail.getDocName(),
+                    detail.getVersion() != null ? detail.getVersion() : "-",
+                    detail.getApprovedBy() != null ? detail.getApprovedBy() : "System",
+                    detail.getApprovedOn() != null ? detail.getApprovedOn().toString() : "N/A"
             );
-        } else if (document.getApprovalStatus() == DocApprovalStatus.REJECTED) {
+
+        } else if (detail.getStatus() == DocApprovalStatus.REJECTED) {
             title = "Document Rejected";
-            message = "Your document " + document.getFileNo() + " has been rejected";
+            message = "Your document " + header.getFileNo() + " has been rejected";
+
             detailedMessage = String.format("""
             <!DOCTYPE html>
             <html>
@@ -208,12 +179,8 @@ public class NotificationServiceImpl implements NotificationService {
                         font-size: 1.25rem;
                         font-weight: 600;
                     }
-                    .content {
-                        padding: 20px;
-                    }
-                    .section {
-                        margin-bottom: 20px;
-                    }
+                    .content { padding: 20px; }
+                    .section { margin-bottom: 20px; }
                     .section-title {
                         font-size: 1.1rem;
                         font-weight: 600;
@@ -244,9 +211,7 @@ public class NotificationServiceImpl implements NotificationService {
                         color: #666;
                         font-style: italic;
                     }
-                    .emoji {
-                        margin-right: 8px;
-                    }
+                    .emoji { margin-right: 8px; }
                 </style>
             </head>
             <body>
@@ -257,85 +222,55 @@ public class NotificationServiceImpl implements NotificationService {
                     
                     <div class="content">
                         <div class="section">
-                            <div class="section-title">
-                                Document Details
-                            </div>
-                            <div class="info-row">
-                                <div class="label">
-                                    <span class="emoji">📎</span> Title
-                                </div>
-                                <div class="value">%s</div>
-                            </div>
-                            <div class="info-row">
-                                <div class="label">
-                                    <span class="emoji">📋</span> File No
-                                </div>
-                                <div class="value">%s</div>
-                            </div>
-                            <div class="info-row">
-                                <div class="label">
-                                    <span class="emoji">📌</span> Subject
-                                </div>
-                                <div class="value">%s</div>
-                            </div>
+                            <div class="section-title">Document Details</div>
+                            <div class="info-row"><div class="label">📎 Title</div><div class="value">%s</div></div>
+                            <div class="info-row"><div class="label">📋 File No</div><div class="value">%s</div></div>
+                            <div class="info-row"><div class="label">📌 Subject</div><div class="value">%s</div></div>
+                            <div class="info-row"><div class="label">📂 File Name</div><div class="value">%s (v%s)</div></div>
                         </div>
 
                         <div class="section">
-                            <div class="section-title">
-                                <span class="emoji">❌</span> Rejection Information
-                            </div>
-                            <div class="info-row">
-                                <div class="label">
-                                    <span class="emoji">👤</span> RejectedBy
-                                </div>
-                                <div class="value">%s</div>
-                            </div>
-                            <div class="info-row">
-                                <div class="label">
-                                    <span class="emoji">❗</span> Reason
-                                </div>
-                                <div class="value">%s</div>
-                            </div>
-                            <div class="info-row">
-                                <div class="label">
-                                    <span class="emoji">🕒</span> RejectedOn
-                                </div>
-                                <div class="value">%s</div>
-                            </div>
+                            <div class="section-title">❌ Rejection Information</div>
+                            <div class="info-row"><div class="label">👤 RejectedBy</div><div class="value">%s</div></div>
+                            <div class="info-row"><div class="label">❗ Reason</div><div class="value">%s</div></div>
+                            <div class="info-row"><div class="label">🕒 RejectedOn</div><div class="value">%s</div></div>
                         </div>
                     </div>
 
-                    <div class="footer">
-                        <span class="emoji">📝</span> Please review and resubmit if needed.
-                    </div>
+                    <div class="footer">📝 Please review and resubmit if needed.</div>
                 </div>
             </body>
             </html>
             """,
-                    document.getTitle(),
-                    document.getFileNo(),
-                    document.getSubject(),
-                    document.getEmployee().getName(),
-//                    document.getRejectionReason(),
-                    document.getApprovalStatusOn()
+                    header.getTitle(),
+                    header.getFileNo(),
+                    header.getSubject(),
+                    detail.getDocName(),
+                    detail.getVersion() != null ? detail.getVersion() : "-",
+                    detail.getUpdatedBy() != null ? detail.getUpdatedBy() : "System",
+                    detail.getRejectionReason() != null ? detail.getRejectionReason() : "No reason provided",
+                    detail.getUpdatedOn() != null ? detail.getUpdatedOn().toString() : "N/A"
             );
+
         } else {
-            return; // Don't create notification for other statuses
+            return; // No notification for other statuses
         }
 
         Notification notification = Notification.builder()
-                .employee(document.getEmployee())
+                .employee(header.getEmployee()) // linked to document owner
                 .title(title)
                 .message(message)
                 .detailedMessage(detailedMessage)
-                .type(document.getApprovalStatus() == DocApprovalStatus.APPROVED ?
+                .type(detail.getStatus() == DocApprovalStatus.APPROVED ?
                         NotificationType.DOCUMENT_APPROVAL : NotificationType.DOCUMENT_REJECTION)
                 .isRead(false)
-                .referenceId(document.getId())
-                .referenceType("DOCUMENT")
+                .referenceId(detail.getId())  // 🔑 use detailId now
+                .referenceType("DOCUMENT_DETAIL")
                 .build();
+
         notificationRepository.save(notification);
     }
+
     // Create notification for employee updates
     public void createEmployeeUpdateNotification(Employee employee, String updateType, Map<String, Boolean> changedFields) {
         String title;
