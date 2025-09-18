@@ -1,5 +1,6 @@
 package com.dmsBackend.entity;
 
+import com.dmsBackend.ArchiveCodes.ArchiveJob;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -76,6 +77,13 @@ public class DocumentDetails {
     @Column(name = "archive_requestId")
     private Long requestId;
 
+    @Column(name = "archival_status")
+    private String archivalStatus;
+
     @Column(name = "failure_reason")
     private String failureReason;
+
+    @ManyToOne
+    @JoinColumn(name = "archive_job_id")
+    private ArchiveJob archiveJob;
 }

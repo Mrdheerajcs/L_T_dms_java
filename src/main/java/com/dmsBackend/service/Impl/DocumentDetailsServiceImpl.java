@@ -809,6 +809,10 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     response.setUpdatedOn(details.getUpdatedOn());
                     response.setYear(details.getYearMaster().getName());
                     response.setStatus(details.getStatus().name());
+                    response.setApprovedBy(details.getApprovedBy());
+                    response.setCreatedBy(details.getCreatedBy());
+                    response.setApprovedOn(details.getApprovedOn());
+                    response.setRejectionReason(details.getRejectionReason());
                     return response;
                 })
                 .collect(Collectors.toList());

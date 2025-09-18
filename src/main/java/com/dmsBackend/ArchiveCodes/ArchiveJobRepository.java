@@ -27,4 +27,6 @@ public interface ArchiveJobRepository extends JpaRepository<ArchiveJob, Long> {
             @Param("deptId") Integer deptId,
             @Param("status") ArchiveJob.Status status
     );
+
+    List<ArchiveJob> findByStatus(ArchiveJob.Status inProgress);
 }

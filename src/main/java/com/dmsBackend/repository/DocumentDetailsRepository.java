@@ -1,5 +1,6 @@
 package com.dmsBackend.repository;
 
+import com.dmsBackend.ArchiveCodes.ArchiveJob;
 import com.dmsBackend.entity.DocApprovalStatus;
 import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.DocumentHeader;
@@ -77,4 +78,6 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
 
     @Query("SELECT d FROM DocumentDetails d WHERE d.path = :filePath")
     DocumentDetails findByFilePath(@Param("filePath") String filePath);
+
+    List<DocumentDetails> findByArchiveJobAndDocumentHeader(ArchiveJob archiveJob, DocumentHeader documentHeader);
 }

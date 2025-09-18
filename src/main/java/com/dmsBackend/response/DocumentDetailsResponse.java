@@ -25,4 +25,13 @@ public class DocumentDetailsResponse {
     private Timestamp updatedOn;
 
     private String status;
+
+    private Timestamp approvedOn;
+
+    private String approvedBy;
+
+    private String rejectionReason;
+
+    private String createdBy;
+
 }
