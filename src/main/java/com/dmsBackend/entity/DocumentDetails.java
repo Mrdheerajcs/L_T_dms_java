@@ -73,7 +73,7 @@ public class DocumentDetails {
     private ArchiveJob archiveJob;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "DocArchive_id", nullable = false)
+    @JoinColumn(name = "DocArchive_id")
     private DocumentArchive documentArchive;
 
     // ───── Archive Info ─────
