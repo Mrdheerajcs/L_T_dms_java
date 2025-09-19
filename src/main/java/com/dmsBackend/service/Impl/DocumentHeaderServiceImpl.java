@@ -550,7 +550,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
 
             documentHeader.setEmployee(employee);
-            documentHeader.setApprovalStatusOn(new Timestamp(System.currentTimeMillis()));
         }
 
         // Save the updated document header

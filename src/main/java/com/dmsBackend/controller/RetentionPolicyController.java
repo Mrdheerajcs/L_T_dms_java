@@ -59,8 +59,8 @@ public class RetentionPolicyController {
         res.setPolicyType(policy.getPolicyType());
         res.setRetentionDate(policy.getRetentionDate());
         res.setRetentionTime(policy.getRetentionTime());
-        res.setFromdate(policy.getFromdate());
-        res.setTodate(policy.getTodate());
+        res.setFromdate(policy.getFromDate());
+        res.setTodate(policy.getToDate());
         res.setCreatedOn(policy.getCreatedOn());
         res.setUpdatedOn(policy.getUpdatedOn());
 

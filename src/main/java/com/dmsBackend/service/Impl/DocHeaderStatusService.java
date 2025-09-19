@@ -73,8 +73,7 @@ public class DocHeaderStatusService {
         DocApprovalStatus old = header.getApprovalStatus();
         if (old != newStatus) {
             header.setApprovalStatus(newStatus);
-            header.setApprovalStatusOn(new Timestamp(System.currentTimeMillis()));
-            header.setApprovalStatusBy(by);
+
 
             // optional: enable audit logging
 //            auditService.log(

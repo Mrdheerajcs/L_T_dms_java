@@ -69,7 +69,11 @@ public class ArchiveServicesImpl implements ArchiveService {
 
     private void processArchive(RetentionPolicy policy, ArchiveJob job) {
         try {
-            job.setStatus(ArchiveJob.Status.IN_PROGRESS);
+            // Set IN_PROGRESS only if still in WAITING
+            if (job.getStatus() == ArchiveJob.Status.WAITING) {
+                job.setStatus(ArchiveJob.Status.IN_PROGRESS);
+            }
+
             archiveJobRepository.save(job);
 
             Integer branchId   = policy.getBranch() != null ? policy.getBranch().getId() : null;
@@ -78,23 +82,26 @@ public class ArchiveServicesImpl implements ArchiveService {
 
             // fetch only APPROVED & not archived details
             List<DocumentDetails> details = documentDetailsRepository.findApprovedDetailsWithinPeriod(
-                    policy.getFromdate(), policy.getTodate(), branchId, deptId, categoryId);
+                    policy.getFromDate(), policy.getToDate(), branchId, deptId, categoryId);
 
             if (details.isEmpty()) {
                 log.info("No details to archive for policy {}", policy.getId());
-                job.setStatus(ArchiveJob.Status.ARCHIVED);
+                job.setStatus(ArchiveJob.Status.ARCHIVED);  // nothing to do, treat as archived
                 job.setArchivedOn(LocalDateTime.now());
                 archiveJobRepository.save(job);
                 return;
             }
 
-            // job totals
-            job.setTotalDocuments(details.size());
-            job.setArchivedDocuments(0);
-            job.setFailedDocuments(0);
-            job.setTotalFiles((int) details.stream().map(DocumentDetails::getDocumentHeader).distinct().count());
+            // initialize job counters
+            job.setTotalFiles(details.size());
             job.setArchivedFiles(0);
             job.setFailedFiles(0);
+            job.setTotalDocuments((int) details.stream()
+                    .map(DocumentDetails::getDocumentHeader)
+                    .distinct()
+                    .count());
+            job.setArchivedDocuments(0);
+            job.setFailedDocuments(0);
             archiveJobRepository.save(job);
 
             ensureValidToken();
@@ -117,7 +124,8 @@ public class ArchiveServicesImpl implements ArchiveService {
                 try {
                     ArchiveResult ar = processHeaderDetails(header, headerDetails, job);
                     archivedDocs += ar.archivedDocs;
-                    failedDocs += ar.failedDocs;
+                    failedDocs   += ar.failedDocs;
+
                     if (ar.success) {
                         archivedFiles++;
                     } else {
@@ -131,6 +139,7 @@ public class ArchiveServicesImpl implements ArchiveService {
                     log.error("❌ Failed processing header {}: {}", header.getId(), e.getMessage(), e);
                 }
 
+                // update counters during loop
                 job.setArchivedDocuments(archivedDocs);
                 job.setFailedDocuments(failedDocs);
                 job.setArchivedFiles(archivedFiles);
@@ -138,7 +147,7 @@ public class ArchiveServicesImpl implements ArchiveService {
                 archiveJobRepository.save(job);
             }
 
-            // final job status
+            // ---------- Finalize job status ----------
             if (failedDocs == 0 && archivedDocs > 0) {
                 job.setStatus(ArchiveJob.Status.ARCHIVED);
                 policy.setIsActive(false);
@@ -146,11 +155,9 @@ public class ArchiveServicesImpl implements ArchiveService {
                 log.info("✅ Archived {} docs for policy {}", archivedDocs, policy.getId());
             } else if (archivedDocs > 0) {
                 job.setStatus(ArchiveJob.Status.PARTIAL_SUCCESS);
-                job.setFailedReason(String.join("; ", failureReasons));
                 log.warn("⚠️ Partially archived for policy {}", policy.getId());
             } else {
                 job.setStatus(ArchiveJob.Status.FAILED);
-                job.setFailedReason(String.join("; ", failureReasons));
                 log.error("❌ No docs archived for policy {}", policy.getId());
             }
 
@@ -160,10 +167,10 @@ public class ArchiveServicesImpl implements ArchiveService {
         } catch (Exception e) {
             log.error("❌ Archiving failed for Policy {}: {}", policy.getId(), e.getMessage(), e);
             job.setStatus(ArchiveJob.Status.FAILED);
-            job.setFailedReason(e.getMessage());
             archiveJobRepository.save(job);
         }
     }
+
     // small helper
     private static class ArchiveResult { boolean success; int archivedDocs; int failedDocs; }
 
@@ -254,7 +261,6 @@ public class ArchiveServicesImpl implements ArchiveService {
                 // populate archive
                 archive.setDocumentHeader(header);
                 archive.setCollectionName(header.getCategoryMaster().getName());
-                archive.setDocName(header.getTitle());
                 archive.setObjectName(objectName);
                 archive.setVersion(version);
                 archive.setFilePathRoot(filePathRoot);

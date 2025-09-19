@@ -177,4 +177,9 @@ public class DynamicSidebarController {
         return dynamicSidebarService.getAllTemplateApplications(flag);
     }
 
+
+
+    //============================================get final==============================================
+
+
 }

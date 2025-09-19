@@ -3,7 +3,6 @@ package com.dmsBackend.entity;
 import com.dmsBackend.ArchiveCodes.ArchiveJob;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
-import lombok.Data;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -12,34 +11,54 @@ import java.sql.Timestamp;
 @Entity
 @Getter
 @Setter
-@Table(name = "document_details", indexes = {
-        @Index(name = "idx_doc_name", columnList = "docName"),
-        @Index(name = "idx_doc_path", columnList = "path"),
-        @Index(name = "idx_doc_version", columnList = "version"),
-        @Index(name = "idx_doc_archive", columnList = "archive"),
-        @Index(name = "idx_doc_header_id", columnList = "document_header_id"),
-        @Index(name = "idx_doc_status", columnList = "status"),
-        @Index(name = "idx_doc_year", columnList = "year_id")
-})
+@Table(
+        name = "document_details",
+        indexes = {
+                @Index(name = "idx_doc_id", columnList = "id"),
+                @Index(name = "idx_doc_file_name", columnList = "file_name"),
+                @Index(name = "idx_doc_file_path", columnList = "file_path"),
+                @Index(name = "idx_doc_version", columnList = "version"),
+                @Index(name = "idx_doc_status", columnList = "status"),
+                @Index(name = "idx_doc_header_id", columnList = "document_header_id"),
+                @Index(name = "idx_doc_year_id", columnList = "year_id"),
+                @Index(name = "idx_doc_archive_job_id", columnList = "archive_job_policy_id"),
+                @Index(name = "idx_doc_arc_id", columnList = "DocArchive_id"),
+                @Index(name = "idx_doc_archived", columnList = "archived"),
+                @Index(name = "idx_doc_request_id", columnList = "archive_requestId"),
+                @Index(name = "idx_doc_archival_status", columnList = "archival_status"),
+                @Index(name = "idx_doc_failure_reason", columnList = "archive_failure_reason"),
+                @Index(name = "idx_doc_approved_on", columnList = "approved_on"),
+                @Index(name = "idx_doc_approved_by", columnList = "approved_by"),
+                @Index(name = "idx_doc_rejection_reason", columnList = "rejection_reason"),
+                @Index(name = "idx_doc_created_on", columnList = "created_on"),
+                @Index(name = "idx_doc_created_by", columnList = "created_by"),
+                @Index(name = "idx_doc_updated_on", columnList = "updated_on"),
+                @Index(name = "idx_doc_updated_by", columnList = "updated_by")
+        }
+)
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class DocumentDetails {
 
+    // ───── Primary Key ─────
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    @Column(nullable = false)
+    // ───── Core Document Info ─────
+    @Column(name = "file_name", nullable = false)
     private String docName;
 
-    @Column(nullable = false)
+    @Column(name = "file_path", nullable = false)
     private String path;
 
+    @Column(name = "version")
     private String version;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     private DocApprovalStatus status = DocApprovalStatus.PENDING;
 
+    // ───── Relations ─────
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "document_header_id", nullable = false)
     @JsonIgnoreProperties({"documentDetails"})
@@ -49,7 +68,38 @@ public class DocumentDetails {
     @JoinColumn(name = "year_id", referencedColumnName = "id", nullable = false)
     private YearMaster yearMaster;
 
-    // Audit fields
+    @ManyToOne
+    @JoinColumn(name = "archive_job_policy_id")
+    private ArchiveJob archiveJob;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "DocArchive_id", nullable = false)
+    private DocumentArchive documentArchive;
+
+    // ───── Archive Info ─────
+    @Column(name = "archived", nullable = false)
+    private Boolean archive = false;
+
+    @Column(name = "archive_requestId")
+    private Long requestId;
+
+    @Column(name = "archival_status")
+    private String archivalStatus;
+
+    @Column(name = "archive_failure_reason")
+    private String failureReason;
+
+    // ───── Approval Info ─────
+    @Column(name = "approved_on")
+    private Timestamp approvedOn;
+
+    @Column(name = "approved_by")
+    private String approvedBy;
+
+    @Column(name = "rejection_reason")
+    private String rejectionReason;
+
+    // ───── Audit Fields ─────
     @Column(name = "created_on", nullable = false, updatable = false)
     private Timestamp createdOn;
 
@@ -61,29 +111,4 @@ public class DocumentDetails {
 
     @Column(name = "updated_by")
     private String updatedBy;
-
-    @Column(name = "approved_on")
-    private Timestamp approvedOn;
-
-    @Column(name = "approved_by")
-    private String approvedBy;
-
-    @Column(name = "rejection_reason")
-    private String rejectionReason;
-
-    @Column(name = "archive", nullable = false)
-    private Boolean archive = false;
-
-    @Column(name = "archive_requestId")
-    private Long requestId;
-
-    @Column(name = "archival_status")
-    private String archivalStatus;
-
-    @Column(name = "failure_reason")
-    private String failureReason;
-
-    @ManyToOne
-    @JoinColumn(name = "archive_job_id")
-    private ArchiveJob archiveJob;
 }

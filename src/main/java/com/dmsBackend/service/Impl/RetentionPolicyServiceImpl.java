@@ -53,8 +53,8 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         ArchiveJob job = ArchiveJob.builder()
                 .retentionPolicy(savedPolicy)
                 .policyType(savedPolicy.getPolicyType().name())
-                .fromDate(savedPolicy.getFromdate())
-                .toDate(savedPolicy.getTodate())
+                .fromDate(savedPolicy.getFromDate())
+                .toDate(savedPolicy.getToDate())
                 .createdOn(LocalDateTime.now())
                 .description(savedPolicy.getDescription())
                 .branch(savedPolicy.getBranch())
@@ -99,10 +99,10 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         existing.setDescription(req.getDescription());
 
         if (req.getFromdate() != null) {
-            existing.setFromdate(req.getFromdate().withHour(0).withMinute(0).withSecond(0).withNano(0));
+            existing.setFromDate(req.getFromdate().withHour(0).withMinute(0).withSecond(0).withNano(0));
         }
         if (req.getTodate() != null) {
-            existing.setTodate(req.getTodate().withHour(23).withMinute(59).withSecond(59).withNano(0));
+            existing.setToDate(req.getTodate().withHour(23).withMinute(59).withSecond(59).withNano(0));
         }
 
         existing.setRetentionDate(req.getRetentionDate());
@@ -125,8 +125,8 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         ArchiveJob job = archiveJobRepository.findByRetentionPolicyId(updatedPolicy.getId());
         if (job != null) {
             job.setPolicyType(updatedPolicy.getPolicyType().name());
-            job.setFromDate(updatedPolicy.getFromdate());
-            job.setToDate(updatedPolicy.getTodate());
+            job.setFromDate(updatedPolicy.getFromDate());
+            job.setToDate(updatedPolicy.getToDate());
             job.setDescription(updatedPolicy.getDescription());
             job.setBranch(updatedPolicy.getBranch());
             job.setDepartment(updatedPolicy.getDepartment());
@@ -188,13 +188,13 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         if (req.getFromdate() != null) {
             LocalDateTime from = req.getFromdate()
                     .withHour(0).withMinute(0).withSecond(0).withNano(0);
-            policy.setFromdate(from);
+            policy.setFromDate(from);
         }
 
         if (req.getTodate() != null) {
             LocalDateTime to = req.getTodate()
                     .withHour(23).withMinute(59).withSecond(59).withNano(0);
-            policy.setTodate(to);
+            policy.setToDate(to);
         }
 
         policy.setRetentionDate(req.getRetentionDate());
@@ -254,8 +254,8 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         if (!conflicts.isEmpty()) {
             RetentionPolicy existing = conflicts.get(0); // show first conflict
             String newPeriod = from.format(PERIOD_FMT) + " TO " + to.format(PERIOD_FMT);
-            String existingPeriod = existing.getFromdate().format(PERIOD_FMT)
-                    + " TO " + existing.getTodate().format(PERIOD_FMT);
+            String existingPeriod = existing.getFromDate().format(PERIOD_FMT)
+                    + " TO " + existing.getToDate().format(PERIOD_FMT);
 
             String statusMsg = Boolean.TRUE.equals(existing.getIsActive())
                     ? "when already archive is on waiting stage"

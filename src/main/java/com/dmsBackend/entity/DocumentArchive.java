@@ -12,12 +12,12 @@ import org.hibernate.type.SqlTypes;
 @Table(
         name = "document_archive",
         indexes = {
-                @Index(name = "idx_docarchive_docid", columnList = "docid"),
-                @Index(name = "idx_docarchive_archivejob", columnList = "archiveJobId"),
-                @Index(name = "idx_docarchive_docname", columnList = "docname"),
+                @Index(name = "idx_docarchive_doc_id", columnList = "doc_id"),
+                @Index(name = "idx_docarchive_archive_job_id", columnList = "archiveJobId"),
+                @Index(name = "idx_docarchive_comments", columnList = "comments"),
                 @Index(name = "idx_docarchive_version", columnList = "version"),
                 @Index(name = "idx_docarchive_status", columnList = "status"),
-                @Index(name = "idx_docarchive_requestid", columnList = "requestid")
+                @Index(name = "idx_docarchive_request_id", columnList = "requestid")
         }
 )
 @Getter
@@ -27,30 +27,30 @@ import org.hibernate.type.SqlTypes;
 @Builder
 public class DocumentArchive {
 
+    // ───── Primary Key ─────
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "archiveid")
     private Long archiveId;
 
+    // ───── Relations ─────
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "docid", nullable = false)
+    @JoinColumn(name = "doc_id", nullable = false)
     private DocumentHeader documentHeader;   // FK relation
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "archiveJobId", nullable = false)
+    private ArchiveJob archiveJob;   // FK relation
+
+    // ───── Core Document Info ─────
     @Column(name = "collectionname", length = 255)
     private String collectionName;
-
-    @Column(name = "docname", length = 255)
-    private String docName;
 
     @Column(name = "version", length = 10)
     private String version;
 
     @Column(name = "objectname", length = 255)
     private String objectName;
-
-    @Column(name = "components", columnDefinition = "json")
-    @JdbcTypeCode(SqlTypes.JSON)   // 👈 this tells Hibernate it's JSON
-    private JsonNode components; // Store JSON as String, or use JsonNode with Hibernate Types
 
     @Column(name = "filepathroot", length = 500)
     private String filePathRoot;
@@ -64,27 +64,31 @@ public class DocumentArchive {
     @Column(name = "priority")
     private Integer priority;
 
-    @Column(name = "comments", columnDefinition = "text")
-    private String comments;
+    // ───── JSON Fields ─────
+    @Column(name = "components", columnDefinition = "json")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private JsonNode components;
 
+    @Column(name = "request_json", columnDefinition = "json")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private JsonNode requestJson;
+
+    // ───── Archive Status Info ─────
     @Column(name = "requestid", length = 200)
     private String requestId;
 
     @Column(name = "status", length = 50)
     private String status;   // Archived / Restored / Failed
 
-    @Column(name = "createdat", updatable = false)
-    private LocalDateTime createdAt = LocalDateTime.now();
-
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "archiveJobId", nullable = false)
-    private ArchiveJob archiveJob;   // FK relation
-
+    @Column(name = "archive_failure_reason")
     private String failedReason;
 
-    @Column(name = "request_json", columnDefinition = "json")
-    @JdbcTypeCode(SqlTypes.JSON)
-    private JsonNode requestJson;
+    // ───── Audit Fields ─────
+    @Column(name = "comments", columnDefinition = "text")
+    private String comments;
+
+    @Column(name = "createdat", updatable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
 }
+
 
