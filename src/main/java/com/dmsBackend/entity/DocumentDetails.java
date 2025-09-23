@@ -62,14 +62,13 @@ public class DocumentDetails {
     private DocApprovalStatus status = DocApprovalStatus.PENDING;
 
     // ───── Relations ─────
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "document_header_id", nullable = false)
-    @JsonIgnoreProperties({"documentDetails"})
+    @JsonBackReference
     private DocumentHeader documentHeader;
 
     @ManyToOne
-//    @JsonManagedReference
+    @JsonManagedReference
     @JoinColumn(name = "year_id", referencedColumnName = "id", nullable = false)
     private YearMaster yearMaster;
 
