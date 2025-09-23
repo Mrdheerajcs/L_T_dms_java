@@ -45,10 +45,11 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
     @Override
     @Transactional
     public RetentionPolicy NewCreatePolicy(NewRetentionPolicyRequest newRequest) {
+        // validate before saving
         validatePolicyPeriod(newRequest, null);
 
         RetentionPolicy policy = mapToNewEntity(new RetentionPolicy(), newRequest);
-        RetentionPolicy savedPolicy = retentionPolicyRepository.save(policy); // save first
+        RetentionPolicy savedPolicy = retentionPolicyRepository.save(policy);
 
         ArchiveJob job = ArchiveJob.builder()
                 .retentionPolicy(savedPolicy)
@@ -62,7 +63,14 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                 .archiveDateTime(savedPolicy.getRetentionDateTime())
                 .archiveName(savedPolicy.getArchiveName())
                 .status(ArchiveJob.Status.WAITING)
+                .archivedDocuments(0)   // 👈 set explicitly
+                .failedDocuments(0)
+                .totalDocuments(0)
+                .archivedFiles(0)
+                .failedFiles(0)
+                .totalFiles(0)
                 .build();
+
 
         archiveJobRepository.save(job);
 

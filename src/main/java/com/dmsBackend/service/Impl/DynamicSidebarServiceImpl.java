@@ -11,7 +11,7 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -47,6 +47,9 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
     private EntityManager entityManager;
 
     private final DataSource dataSource;
+
+    @Autowired
+    private RoleTemplateRepository roleTemplateRepository;
 
     //---------------------------------------------UserApplication---------------------------------------------------------//
 
@@ -984,5 +987,90 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
         response.setLastChgDate(application.getLastChgDate());
 
         return response;
+    }
+
+
+    //=================================final url======================================
+    @Override
+    public ApiResponse<List<UrlByRoleResponse>> getAllUrlByRoleIds(List<Long> roleIds) {
+        // Step 1: Get all applications accessible to the provided roles
+        Set<MasApplication> accessibleApps = new HashSet<>();
+
+        for (Long roleId : roleIds) {
+            List<RoleTemplate> roleTemplates = roleTemplateRepository.findByRoleIdAndStatusIgnoreCase(roleId, "y");
+
+            for (RoleTemplate roleTemplate : roleTemplates) {
+                Long templateId = roleTemplate.getTemplate().getId();
+                List<TemplateApplication> activeTemplateApps = templateApplicationRepository.findByTemplateIdAndStatusIgnoreCase(templateId, "y");
+
+                for (TemplateApplication templateApp : activeTemplateApps) {
+                    MasApplication masApp = templateApp.getApp();
+                    if (masApp != null && "y".equalsIgnoreCase(masApp.getStatus())) {
+                        accessibleApps.add(masApp);
+                    }
+                }
+            }
+        }
+
+        // Step 2: Create a map of all applications by their appId for easy access
+        Map<String, MasApplication> appById = new HashMap<>();
+        // Also create a map to store parent-child relationships
+        Map<String, List<MasApplication>> childrenByParentId = new HashMap<>();
+
+        for (MasApplication app : accessibleApps) {
+            appById.put(app.getAppId(), app);
+
+            // Organize children by parent ID
+            String parentId = app.getParentId();
+            if (parentId != null) {
+                childrenByParentId.computeIfAbsent(parentId, k -> new ArrayList<>()).add(app);
+            }
+        }
+
+        // Step 3: Build the hierarchical structure starting with root nodes (parentId = "0")
+        List<UrlByRoleResponse> result = new ArrayList<>();
+        List<MasApplication> rootApps = childrenByParentId.getOrDefault("0", Collections.emptyList());
+
+        for (MasApplication rootApp : rootApps) {
+            UrlByRoleResponse rootNode = convertToResponseUrl(rootApp);
+            buildHierarchy(rootNode, rootApp.getAppId(), childrenByParentId);
+            result.add(rootNode);
+        }
+
+        // Sort by order number if available
+        result.sort(Comparator.comparing(r -> {
+            MasApplication app = appById.get(r.getAppId());
+            return app != null && app.getOrderNo() != null ? app.getOrderNo() : Long.MAX_VALUE;
+        }));
+
+        return Optional.of(result)
+                .filter(list -> !list.isEmpty())
+                .map(list -> ResponseUtils.createSuccessResponse(list, new TypeReference<List<UrlByRoleResponse>>() {}))
+                .orElseGet(() -> ResponseUtils.createNotFoundResponse("No application menu found for given roles", 404));
+    }
+
+    private UrlByRoleResponse convertToResponseUrl(MasApplication app) {
+        UrlByRoleResponse response = new UrlByRoleResponse();
+        response.setAppId(app.getAppId());
+        response.setName(app.getName());
+        response.setUrl(app.getUrl());
+        response.setChildren(new ArrayList<>());
+        return response;
+    }
+
+    private void buildHierarchy(UrlByRoleResponse parent, String parentId,
+                                Map<String, List<MasApplication>> childrenByParentId) {
+        List<MasApplication> children = childrenByParentId.getOrDefault(parentId, Collections.emptyList());
+
+        // Sort children by order number if available
+        children.sort(Comparator.comparing(app -> app.getOrderNo() != null ? app.getOrderNo() : Long.MAX_VALUE));
+
+        for (MasApplication childApp : children) {
+            UrlByRoleResponse childNode = convertToResponseUrl(childApp);
+            parent.getChildren().add(childNode);
+
+            // Recursively build child's hierarchy
+            buildHierarchy(childNode, childApp.getAppId(), childrenByParentId);
+        }
     }
 }
