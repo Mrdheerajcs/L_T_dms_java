@@ -45,12 +45,12 @@ public class DocumentHeader {
 
     // ───── Relations ─────
     @ManyToOne
-    @JsonIgnore
+    @JsonManagedReference
     @JoinColumn(name = "category_id", referencedColumnName = "id")
     private CategoryMaster categoryMaster;
 
     @ManyToOne
-    @JsonIgnore
+    @JsonManagedReference
     @JoinColumn(name = "employee_id", referencedColumnName = "id", nullable = false)
     private Employee employee;
 

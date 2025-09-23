@@ -4,6 +4,7 @@ import com.dmsBackend.ArchiveCodes.ArchiveJob;
 import com.fasterxml.jackson.annotation.JsonBackReference;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -67,18 +68,17 @@ public class DocumentDetails {
     private DocumentHeader documentHeader;
 
     @ManyToOne
-    @JsonIgnore
+    @JsonManagedReference
     @JoinColumn(name = "year_id", referencedColumnName = "id", nullable = false)
     private YearMaster yearMaster;
 
     @ManyToOne
-    @JsonIgnore
-    @JoinColumn(name = "archive_job_policy_id")
+    @JsonManagedReference    @JoinColumn(name = "archive_job_policy_id")
     private ArchiveJob archiveJob;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "DocArchive_id")
-    @JsonIgnore
+    @JsonManagedReference
     private DocumentArchive documentArchive;
 
     // ───── Archive Info ─────
