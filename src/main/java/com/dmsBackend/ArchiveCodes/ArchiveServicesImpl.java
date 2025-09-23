@@ -69,30 +69,26 @@ public class ArchiveServicesImpl implements ArchiveService {
 
     private void processArchive(RetentionPolicy policy, ArchiveJob job) {
         try {
-            // Set IN_PROGRESS only if still in WAITING
+            // Always move to IN_PROGRESS if still waiting
             if (job.getStatus() == ArchiveJob.Status.WAITING) {
                 job.setStatus(ArchiveJob.Status.IN_PROGRESS);
+                archiveJobRepository.save(job);
             }
-
-            archiveJobRepository.save(job);
 
             Integer branchId   = policy.getBranch() != null ? policy.getBranch().getId() : null;
             Integer deptId     = policy.getDepartment() != null ? policy.getDepartment().getId() : null;
             Integer categoryId = policy.getCategory() != null ? policy.getCategory().getId() : null;
 
-            // fetch only APPROVED & not archived details
             List<DocumentDetails> details = documentDetailsRepository.findApprovedDetailsWithinPeriod(
                     policy.getFromDate(), policy.getToDate(), branchId, deptId, categoryId);
 
             if (details.isEmpty()) {
                 log.info("No details to archive for policy {}", policy.getId());
-                job.setStatus(ArchiveJob.Status.ARCHIVED);  // nothing to do, treat as archived
                 job.setArchivedOn(LocalDateTime.now());
                 archiveJobRepository.save(job);
-                return;
+                return; // stays IN_PROGRESS
             }
 
-            // initialize job counters
             job.setTotalFiles(details.size());
             job.setArchivedFiles(0);
             job.setFailedFiles(0);
@@ -111,9 +107,6 @@ public class ArchiveServicesImpl implements ArchiveService {
             int archivedFiles = 0;
             int failedFiles = 0;
 
-            List<String> failureReasons = new ArrayList<>();
-
-            // group by header
             Map<DocumentHeader, List<DocumentDetails>> groupedByHeader =
                     details.stream().collect(Collectors.groupingBy(DocumentDetails::getDocumentHeader));
 
@@ -130,16 +123,15 @@ public class ArchiveServicesImpl implements ArchiveService {
                         archivedFiles++;
                     } else {
                         failedFiles++;
-                        failureReasons.add("Header " + header.getId() + " had failures");
+                        log.warn("Header {} had failures", header.getId());
                     }
                 } catch (Exception e) {
                     failedDocs += headerDetails.size();
                     failedFiles++;
-                    failureReasons.add("Exception for header " + header.getId() + ": " + e.getMessage());
                     log.error("❌ Failed processing header {}: {}", header.getId(), e.getMessage(), e);
                 }
 
-                // update counters during loop
+                // update counters live
                 job.setArchivedDocuments(archivedDocs);
                 job.setFailedDocuments(failedDocs);
                 job.setArchivedFiles(archivedFiles);
@@ -147,25 +139,20 @@ public class ArchiveServicesImpl implements ArchiveService {
                 archiveJobRepository.save(job);
             }
 
-            // ---------- Finalize job status ----------
-            if (failedDocs == 0 && archivedDocs > 0) {
-                job.setStatus(ArchiveJob.Status.ARCHIVED);
-                policy.setIsActive(false);
-                retentionPolicyRepository.save(policy);
-                log.info("✅ Archived {} docs for policy {}", archivedDocs, policy.getId());
-            } else if (archivedDocs > 0) {
-                job.setStatus(ArchiveJob.Status.PARTIAL_SUCCESS);
-                log.warn("⚠️ Partially archived for policy {}", policy.getId());
-            } else {
+            // ---------- Finalize ----------
+            if (failedDocs > 0) {
                 job.setStatus(ArchiveJob.Status.FAILED);
-                log.error("❌ No docs archived for policy {}", policy.getId());
+                log.error("❌ Archiving FAILED for policy {} ({} docs failed)", policy.getId(), failedDocs);
+            } else {
+                log.info("✅ Archiving completed for policy {} ({} docs archived) → stays IN_PROGRESS",
+                        policy.getId(), archivedDocs);
             }
 
             job.setArchivedOn(LocalDateTime.now());
             archiveJobRepository.save(job);
 
         } catch (Exception e) {
-            log.error("❌ Archiving failed for Policy {}: {}", policy.getId(), e.getMessage(), e);
+            log.error("❌ Archiving crashed for Policy {}: {}", policy.getId(), e.getMessage(), e);
             job.setStatus(ArchiveJob.Status.FAILED);
             archiveJobRepository.save(job);
         }
@@ -227,10 +214,9 @@ public class ArchiveServicesImpl implements ArchiveService {
                 }
             }
 
-            // add base prefix; ensure no duplicate slashes
             String filePathRoot = (commonRoot == null || commonRoot.isBlank())
-                    ? "/DMS_Document"
-                    : "/DMS_Document/" + commonRoot.replaceAll("^/+", "").replaceAll("/+$", "");
+                    ? "/DMS_Document/" + version
+                    : "/DMS_Document/" + commonRoot.replaceAll("^/+", "").replaceAll("/+$", "") + "/" + version;
 
             Random random = new Random();
             int ranNum = 100 + random.nextInt(900);
@@ -311,6 +297,7 @@ public class ArchiveServicesImpl implements ArchiveService {
                         d.setArchive(true);
                         if (parsedId != null) {
                             d.setRequestId(parsedId);
+                            d.setDocumentArchive(archive);
                         }
                     }
                     documentDetailsRepository.saveAll(versionDetails);
@@ -406,33 +393,53 @@ public class ArchiveServicesImpl implements ArchiveService {
     /**
      * Run every night at midnight
      */
-    @Scheduled(cron = "0 0 0 * * ?")
-//    @Scheduled(cron = "0 15 12 * * ?")
+//    @Scheduled(cron = "0 0 0 * * ?")
+    @Scheduled(cron = "0 09 18 * * ?")
     @Transactional
     public void reconcileInProgressJobs() {
+        log.info("🔔 Starting nightly reconciliation...");
+
+
+
         List<ArchiveJob> jobs = archiveJobRepository.findByStatus(ArchiveJob.Status.IN_PROGRESS);
-        log.info("Nightly reconciliation found {} jobs IN_PROGRESS", jobs.size());
+        log.info("📊 Found {} IN_PROGRESS jobs", jobs.size());
+
+        if (jobs.isEmpty()) {
+            log.info("No jobs to reconcile today.");
+        }
 
         for (ArchiveJob job : jobs) {
+            log.info("➡ Processing job id={} status={}", job.getId(), job.getStatus());
             try {
                 processJobStatus(job);
             } catch (Exception e) {
                 log.error("❌ Reconciliation failed for job {}: {}", job.getId(), e.getMessage(), e);
             }
         }
+
+        log.info("✅ Nightly reconciliation finished.");
     }
 
     private void processJobStatus(ArchiveJob job) {
+        log.info("   🔹 Reconciling job {}...", job.getId());
+
         int archivedDocs = 0;
         int failedDocs = 0;
 
         List<DocumentArchive> archives = documentArchiveRepository.findByArchiveJob(job);
+        log.info("   Found {} archives for job {}", archives.size(), job.getId());
 
         for (DocumentArchive archive : archives) {
+            log.info("      🔸 Processing archive id={} docHeaderId={}", archive.getArchiveId(),
+                    archive.getDocumentHeader() != null ? archive.getDocumentHeader().getId() : null);
+
             try {
                 String reqUrl = baseUrl + "/requests/" + archive.getRequestId();
                 String objUrl = baseUrl + "/objects/info?objectName=" + archive.getObjectName()
                         + "&collectionName=" + archive.getCollectionName();
+
+                log.info("         Request URL: {}", reqUrl);
+                log.info("         Object URL: {}", objUrl);
 
                 HttpHeaders headers = new HttpHeaders();
                 headers.set("Authorization", getValidToken());
@@ -440,26 +447,37 @@ public class ArchiveServicesImpl implements ArchiveService {
 
                 ResponseEntity<RequestResponse> reqResp =
                         restTemplate.exchange(reqUrl, HttpMethod.GET, entity, RequestResponse.class);
-
                 ResponseEntity<ObjectResponse> objResp =
                         restTemplate.exchange(objUrl, HttpMethod.GET, entity, ObjectResponse.class);
 
+                log.info("         API responses → reqStatus={}, objStatus={}",
+                        reqResp.getBody() != null ? reqResp.getBody().getStatusName() : "null",
+                        objResp.getBody() != null ? objResp.getBody().getStatusName() : "null");
+
                 boolean success = isArchiveSuccess(reqResp.getBody(), objResp.getBody());
+                log.info("         Archive success? {}", success);
+
                 if (success) {
                     archive.setStatus("ARCHIVED");
                     updateDetails(archive, "ARCHIVED", null);
                     archivedDocs += archive.getComponents().size();
+                    log.info("         Archive id={} marked as ARCHIVED, components={}", archive.getArchiveId(),
+                            archive.getComponents().size());
                 } else {
                     String reason = extractFailureReason(reqResp.getBody(), objResp.getBody());
                     archive.setStatus("FAILED");
                     archive.setFailedReason(reason);
                     updateDetails(archive, "FAILED", reason);
                     failedDocs += archive.getComponents().size();
+                    log.info("         Archive id={} FAILED: {}, components={}", archive.getArchiveId(), reason,
+                            archive.getComponents().size());
                 }
+
                 documentArchiveRepository.save(archive);
+                log.info("         Archive id={} saved to DB", archive.getArchiveId());
 
             } catch (Exception e) {
-                log.error("❌ API error for archive {}: {}", archive.getArchiveId(), e.getMessage());
+                log.error("         ❌ API error for archive {}: {}", archive.getArchiveId(), e.getMessage(), e);
                 archive.setStatus("FAILED");
                 archive.setFailedReason("API call error: " + e.getMessage());
                 documentArchiveRepository.save(archive);
@@ -469,9 +487,9 @@ public class ArchiveServicesImpl implements ArchiveService {
         }
 
         // update job counters
-        job.setArchivedDocuments(archivedDocs);
-        job.setFailedDocuments(failedDocs);
-        job.setTotalDocuments(archivedDocs + failedDocs);
+        job.setArchivedFiles(archivedDocs);
+        job.setFailedFiles(failedDocs);
+        job.setTotalFiles(archivedDocs + failedDocs);
 
         if (failedDocs == 0 && archivedDocs > 0) {
             job.setStatus(ArchiveJob.Status.ARCHIVED);
@@ -483,7 +501,7 @@ public class ArchiveServicesImpl implements ArchiveService {
         job.setArchivedOn(LocalDateTime.now());
         archiveJobRepository.save(job);
 
-        log.info("Reconciled job {} → status={} (archived={}, failed={})",
+        log.info("   🔹 Job {} reconciled → status={} (archived={}, failed={})",
                 job.getId(), job.getStatus(), archivedDocs, failedDocs);
     }
 
@@ -505,15 +523,21 @@ public class ArchiveServicesImpl implements ArchiveService {
         return "Unknown error";
     }
 
+
     private void updateDetails(DocumentArchive archive, String status, String reason) {
         List<DocumentDetails> details =
                 documentDetailsRepository.findByArchiveJobAndDocumentHeader(archive.getArchiveJob(),
                         archive.getDocumentHeader());
+
+        log.info("         Updating {} document details for archive id={}", details.size(), archive.getArchiveId());
+
         for (DocumentDetails d : details) {
             d.setArchivalStatus(status);
-            d.setFailureReason(reason);
+            d.setFailedReason(reason);
         }
+
         documentDetailsRepository.saveAll(details);
+        log.info("         Document details saved for archive id={}", archive.getArchiveId());
     }
 
 
