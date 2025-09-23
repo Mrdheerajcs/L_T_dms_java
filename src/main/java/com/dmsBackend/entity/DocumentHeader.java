@@ -45,17 +45,18 @@ public class DocumentHeader {
 
     // ───── Relations ─────
     @ManyToOne
-    @JsonManagedReference
+//    @JsonManagedReference
     @JoinColumn(name = "category_id", referencedColumnName = "id")
     private CategoryMaster categoryMaster;
 
     @ManyToOne
-    @JsonManagedReference
+//    @JsonManagedReference
     @JoinColumn(name = "employee_id", referencedColumnName = "id", nullable = false)
     private Employee employee;
 
-    @OneToMany(mappedBy = "documentHeader", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-    @JsonManagedReference
+
+    @OneToMany(mappedBy = "documentHeader", fetch = FetchType.EAGER)
+    @JsonIgnoreProperties("documentHeader")
     private List<DocumentDetails> documentDetails;
 
     // ───── Approval Info ─────
