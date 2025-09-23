@@ -1,6 +1,8 @@
 package com.dmsBackend.entity;
 
 import com.dmsBackend.ArchiveCodes.ArchiveJob;
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -61,19 +63,22 @@ public class DocumentDetails {
     // ───── Relations ─────
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "document_header_id", nullable = false)
-    @JsonIgnoreProperties({"documentDetails"})
+    @JsonBackReference
     private DocumentHeader documentHeader;
 
     @ManyToOne
+    @JsonIgnore
     @JoinColumn(name = "year_id", referencedColumnName = "id", nullable = false)
     private YearMaster yearMaster;
 
     @ManyToOne
+    @JsonIgnore
     @JoinColumn(name = "archive_job_policy_id")
     private ArchiveJob archiveJob;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "DocArchive_id")
+    @JsonIgnore
     private DocumentArchive documentArchive;
 
     // ───── Archive Info ─────
@@ -86,8 +91,11 @@ public class DocumentDetails {
     @Column(name = "archival_status")
     private String archivalStatus;
 
+
+    @Lob
     @Column(name = "archive_failure_reason")
-    private String failureReason;
+    private String failedReason;
+
 
     // ───── Approval Info ─────
     @Column(name = "approved_on")

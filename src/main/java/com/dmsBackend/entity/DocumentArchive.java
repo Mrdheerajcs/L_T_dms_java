@@ -35,7 +35,7 @@ public class DocumentArchive {
 
     // ───── Relations ─────
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "doc_id", nullable = false)
+    @JoinColumn(name = "doc_id")
     private DocumentHeader documentHeader;   // FK relation
 
     @ManyToOne(fetch = FetchType.LAZY)

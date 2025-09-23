@@ -1,6 +1,8 @@
 package com.dmsBackend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -43,15 +45,17 @@ public class DocumentHeader {
 
     // ───── Relations ─────
     @ManyToOne
+    @JsonIgnore
     @JoinColumn(name = "category_id", referencedColumnName = "id")
     private CategoryMaster categoryMaster;
 
     @ManyToOne
+    @JsonIgnore
     @JoinColumn(name = "employee_id", referencedColumnName = "id", nullable = false)
     private Employee employee;
 
     @OneToMany(mappedBy = "documentHeader", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
-    @JsonIgnoreProperties("documentHeader")
+    @JsonManagedReference
     private List<DocumentDetails> documentDetails;
 
     // ───── Approval Info ─────
