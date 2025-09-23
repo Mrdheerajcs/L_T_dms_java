@@ -58,6 +58,4 @@ public interface DynamicSidebarService {
     ApiResponse<List<TemplateApplicationResponse>> getAllTemplateApplications(int flag);
     ApiResponse<List<TemplateApplicationResponse>> getAllTemplateById(Long templateId);
 
-    ApiResponse<List<UrlByRoleResponse>> getAllUrlByRoleIds(List<Long> roleIds);
-
 }

@@ -134,7 +134,7 @@ public class AuthController {
 
             String token = jwtUtil.generateToken(employee.getEmail(), roles, employee.getName(), employee.getId());
 
-            return ResponseEntity.ok(new AuthResponse(token, "OTP verified successfully.", roles,employee.getRole().getId(), employee.getName(), employee.getId()));
+            return ResponseEntity.ok(new AuthResponse(token, "OTP verified successfully.", roles, employee.getName(), employee.getId()));
         } catch (Exception e) {
             e.printStackTrace();
             return createErrorResponse("Unable to verify OTP. Please try again.");
@@ -194,7 +194,7 @@ public class AuthController {
             String sessionId = jsonObject.getString("Details");
             otpService.storeForgotPasswordSession(identifier, sessionId, employee.getEmail());
 
-            return ResponseEntity.ok(new AuthResponse(null, "OTP sent to your registered mobile number.", null, null,null, null));
+            return ResponseEntity.ok(new AuthResponse(null, "OTP sent to your registered mobile number.", null, null, null));
 
         } catch (Exception e) {
             logger.error("Error sending SMS OTP: {}", e.getMessage(), e);
@@ -236,7 +236,7 @@ public class AuthController {
             // OTP verified successfully
             String userEmail = otpService.getForgotPasswordUserEmail(identifier);
 
-            return ResponseEntity.ok(new AuthResponse(null, "OTP verified successfully. You can now reset your password.", null, null,null, null));
+            return ResponseEntity.ok(new AuthResponse(null, "OTP verified successfully. You can now reset your password.", null, null, null));
 
         } catch (Exception e) {
             logger.error("Error verifying forgot password OTP: {}", e.getMessage(), e);
@@ -288,7 +288,7 @@ public class AuthController {
             // Clear the session
             otpService.clearForgotPasswordSession(identifier);
 
-            return ResponseEntity.ok(new AuthResponse(null, "Password reset successfully.", null, null,null, null));
+            return ResponseEntity.ok(new AuthResponse(null, "Password reset successfully.", null, null, null));
 
         } catch (Exception e) {
             logger.error("Error resetting password: {}", e.getMessage(), e);
@@ -406,7 +406,7 @@ public class AuthController {
 
             otpService.storeSessionId(email, sessionId);
 
-            return ResponseEntity.ok(new AuthResponse(null, "OTP sent to registered mobile number.", roles,employee.getRole().getId(), employee.getName(), employee.getId()));
+            return ResponseEntity.ok(new AuthResponse(null, "OTP sent to registered mobile number.", roles, employee.getName(), employee.getId()));
         } catch (Exception e) {
             e.printStackTrace();
             return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Unable to send OTP.");
@@ -499,17 +499,13 @@ public class AuthController {
         private String token;
         private String message;
         private String roles;
-
-        private Integer currRoleId;
-
         private String name;
         private Integer id;
 
-        public AuthResponse(String token, String message, String roles, Integer currRoleId, String name, Integer id) {
+        public AuthResponse(String token, String message, String roles, String name, Integer id) {
             this.token = token;
             this.message = message;
             this.roles = roles;
-            this.currRoleId = currRoleId;
             this.name = name;
             this.id = id;
         }
@@ -519,11 +515,7 @@ public class AuthController {
         public String getMessage() { return message; }
         public void setMessage(String message) { this.message = message; }
         public String getRoles() { return roles; }
-
-        public Integer getCurrRoleId(){return currRoleId; }
         public void setRoles(String roles) { this.roles = roles; }
-
-        public void setCurrRoleId(Integer roleId){this.currRoleId=currRoleId;}
         public String getName() { return name; }
         public void setName(String name) { this.name = name; }
         public Integer getId() { return id; }

@@ -11,7 +11,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class  DocumentArchiveRequest {
+public class DocumentArchiveRequest {
 
     private String collectionName;   // CategoryMaster.name
     private String comments;         // DocumentHeader.title

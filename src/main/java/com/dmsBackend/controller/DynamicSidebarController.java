@@ -8,9 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @RestController
 @Tag(name = "Dynamic Sidebar Controller", description = "Controller for handling Dynamic Sidebar")
@@ -183,14 +181,5 @@ public class DynamicSidebarController {
 
     //============================================get final==============================================
 
-    @GetMapping("/getAllUrlByRoles/{roleIds}")
-    public ApiResponse getTemplatesByRoleIds(@PathVariable String roleIds) {
-        List<Long> roleIdList = Arrays.stream(roleIds.split(","))
-                .map(String::trim)
-                .map(Long::parseLong)
-                .collect(Collectors.toList());
-
-        return dynamicSidebarService.getAllUrlByRoleIds(roleIdList);
-    }
 
 }
