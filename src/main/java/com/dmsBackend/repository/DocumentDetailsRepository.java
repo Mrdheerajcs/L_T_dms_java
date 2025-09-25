@@ -2,6 +2,7 @@ package com.dmsBackend.repository;
 
 import com.dmsBackend.ArchiveCodes.ArchiveJob;
 import com.dmsBackend.entity.DocApprovalStatus;
+import com.dmsBackend.entity.DocumentArchive;
 import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.DocumentHeader;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,6 +17,7 @@ import java.util.Optional;
 
 @Repository
 public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails, Integer> {
+
 
     long countByDocumentHeaderId(Integer headerId);
     long countByDocumentHeaderIdAndStatus(Integer headerId, DocApprovalStatus status);
@@ -80,4 +82,7 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     DocumentDetails findByFilePath(@Param("filePath") String filePath);
 
     List<DocumentDetails> findByArchiveJobAndDocumentHeader(ArchiveJob archiveJob, DocumentHeader documentHeader);
+
+
+    List<DocumentDetails> findByDocumentArchiveAndArchivalStatus(DocumentArchive archive, String archived);
 }

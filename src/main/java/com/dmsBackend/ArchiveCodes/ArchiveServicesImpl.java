@@ -2,6 +2,7 @@ package com.dmsBackend.ArchiveCodes;
 
 import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.*;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -41,6 +44,8 @@ public class ArchiveServicesImpl implements ArchiveService {
     @Value("${archive.api.qos}") private Integer qos;
     @Value("${archive.api.source-server}") private String sourceServer;
     @Value("${archive.api.options}") private String options;
+
+    @Value("${document.storage.base.path}") private String baseFilePath;
 
     private String authToken;
     private LocalDateTime tokenExpiry;
@@ -86,6 +91,11 @@ public class ArchiveServicesImpl implements ArchiveService {
                 log.info("No details to archive for policy {}", policy.getId());
                 job.setArchivedOn(LocalDateTime.now());
                 archiveJobRepository.save(job);
+
+                // ✅ Mark policy inactive since processing is done
+                policy.setIsActive(false);
+                retentionPolicyRepository.save(policy);
+
                 return; // stays IN_PROGRESS
             }
 
@@ -151,10 +161,18 @@ public class ArchiveServicesImpl implements ArchiveService {
             job.setArchivedOn(LocalDateTime.now());
             archiveJobRepository.save(job);
 
+            // ✅ After job is finalized → deactivate policy
+            policy.setIsActive(false);
+            retentionPolicyRepository.save(policy);
+
         } catch (Exception e) {
             log.error("❌ Archiving crashed for Policy {}: {}", policy.getId(), e.getMessage(), e);
             job.setStatus(ArchiveJob.Status.FAILED);
             archiveJobRepository.save(job);
+
+            // ✅ Even if exception, mark policy inactive
+            policy.setIsActive(false);
+            retentionPolicyRepository.save(policy);
         }
     }
 
@@ -195,32 +213,23 @@ public class ArchiveServicesImpl implements ArchiveService {
                 continue;
             }
 
-            // calculate common file path root in a robust way
+
+//            String commonRoot = computeCommonPathRoot(paths);
             List<String> paths = versionDetails.stream()
                     .map(DocumentDetails::getPath)
                     .filter(Objects::nonNull)
                     .toList();
 
-            String commonRoot = computeCommonPathRoot(paths);
+            String commonRoot = computeCommonPathRoot(paths, version);
 
-            // forcefully ensure that filePathRoot never contains a filename
-            if (commonRoot != null && !commonRoot.isBlank()) {
-                String[] segments = commonRoot.replace("\\", "/").split("/");
-                if (segments.length > 0) {
-                    String last = segments[segments.length - 1];
-                    if (last.contains(".")) { // filename-like segment
-                        commonRoot = commonRoot.substring(0, commonRoot.lastIndexOf('/'));
-                    }
-                }
-            }
-
+// build filePathRoot
             String filePathRoot = (commonRoot == null || commonRoot.isBlank())
-                    ? "/DMS_Document/" + version
-                    : "/DMS_Document/" + commonRoot.replaceAll("^/+", "").replaceAll("/+$", "") + "/" + version;
+                    ? "/DMS_Document/"
+                    : "/DMS_Document/" + commonRoot.replaceAll("^/+", "").replaceAll("/+$", "");
 
+// object name
             Random random = new Random();
             int ranNum = 100 + random.nextInt(900);
-            // objectName = fileNo_version
             String objectName = header.getFileNo() + "_" + version + "_" + ranNum;
 
             // build request
@@ -327,19 +336,24 @@ public class ArchiveServicesImpl implements ArchiveService {
         return result;
     }
 
-
-    private String computeCommonPathRoot(List<String> paths) {
+    private String computeCommonPathRoot(List<String> paths, String version) {
         if (paths == null || paths.isEmpty()) return "";
 
-        // Normalize separators and split
+        // Normalize separators and strip filenames first
         List<String[]> parts = paths.stream()
-                .map(p -> p.replace("\\", "/").split("/"))
+                .map(p -> {
+                    String norm = p.replace("\\", "/");
+                    int lastSlash = norm.lastIndexOf('/');
+                    if (lastSlash > 0) {
+                        norm = norm.substring(0, lastSlash); // drop filename
+                    }
+                    return norm.split("/");
+                })
                 .toList();
 
-        // find minimum length
+        // Find common prefix length
         int minLen = parts.stream().mapToInt(a -> a.length).min().orElse(0);
         int sameCount = 0;
-
         for (int i = 0; i < minLen; i++) {
             String seg = parts.get(0)[i];
             boolean allMatch = true;
@@ -355,7 +369,7 @@ public class ArchiveServicesImpl implements ArchiveService {
 
         if (sameCount == 0) return "";
 
-        // build common prefix
+        // Build common prefix
         StringBuilder sb = new StringBuilder();
         for (int k = 0; k < sameCount; k++) {
             if (sb.length() > 0) sb.append('/');
@@ -363,30 +377,15 @@ public class ArchiveServicesImpl implements ArchiveService {
         }
         String common = sb.toString();
 
-        // If only one input path, the common will include the filename — remove last segment (parent dir)
-        if (paths.size() == 1) {
-            int lastSlash = common.lastIndexOf('/');
-            if (lastSlash > 0) {
-                return common.substring(0, lastSlash);
-            } else {
-                return "";
-            }
-        }
-
-        // For multiple paths, if the last common segment looks like a filename (contains a dot), remove it
-        String lastSegment = common.contains("/") ? common.substring(common.lastIndexOf('/') + 1) : common;
-        if (lastSegment.contains(".") || lastSegment.contains(" ")) { // dot likely signals an extension; space is extra defensive
-            int lastSlash = common.lastIndexOf('/');
-            if (lastSlash > 0) {
-                return common.substring(0, lastSlash);
-            } else {
-                return "";
+        // ✅ Ensure version folder is included only once
+        if (version != null && !version.isBlank()) {
+            if (!common.endsWith("/" + version)) {
+                common = common + "/" + version;
             }
         }
 
         return common;
     }
-
 
     // ==================== Nightly Reconciliation ====================
 
@@ -394,7 +393,7 @@ public class ArchiveServicesImpl implements ArchiveService {
      * Run every night at midnight
      */
 //    @Scheduled(cron = "0 0 0 * * ?")
-    @Scheduled(cron = "0 09 18 * * ?")
+    @Scheduled(cron = "0 52 16 * * ?")
     @Transactional
     public void reconcileInProgressJobs() {
         log.info("🔔 Starting nightly reconciliation...");
@@ -438,9 +437,6 @@ public class ArchiveServicesImpl implements ArchiveService {
                 String objUrl = baseUrl + "/objects/info?objectName=" + archive.getObjectName()
                         + "&collectionName=" + archive.getCollectionName();
 
-                log.info("         Request URL: {}", reqUrl);
-                log.info("         Object URL: {}", objUrl);
-
                 HttpHeaders headers = new HttpHeaders();
                 headers.set("Authorization", getValidToken());
                 HttpEntity<Void> entity = new HttpEntity<>(headers);
@@ -450,21 +446,35 @@ public class ArchiveServicesImpl implements ArchiveService {
                 ResponseEntity<ObjectResponse> objResp =
                         restTemplate.exchange(objUrl, HttpMethod.GET, entity, ObjectResponse.class);
 
-                log.info("         API responses → reqStatus={}, objStatus={}",
-                        reqResp.getBody() != null ? reqResp.getBody().getStatusName() : "null",
-                        objResp.getBody() != null ? objResp.getBody().getStatusName() : "null");
+                RequestResponse reqBody = reqResp.getBody();
+                ObjectResponse objBody = objResp.getBody();
 
-                boolean success = isArchiveSuccess(reqResp.getBody(), objResp.getBody());
+                log.info("         API responses → reqStatus={}, objStatus={}, stateName={}",
+                        reqBody != null ? reqBody.getStatusName() : "null",
+                        objBody != null ? objBody.getStatusName() : "null",
+                        reqBody != null ? reqBody.getStateName() : "null");
+
+                // 🆕 Skip if waiting for resources
+                if (reqBody != null && "WAITING_FOR_RESOURCES".equalsIgnoreCase(reqBody.getStateName())) {
+                    log.info("         Archive id={} is WAITING_FOR_RESOURCES → skipping reconciliation.", archive.getArchiveId());
+                    continue;
+                }
+
+                boolean success = isArchiveSuccess(reqBody, objBody);
                 log.info("         Archive success? {}", success);
 
                 if (success) {
                     archive.setStatus("ARCHIVED");
                     updateDetails(archive, "ARCHIVED", null);
                     archivedDocs += archive.getComponents().size();
+
+                    // 🆕 Delete local files
+                    deleteArchivedFiles(archive);
+
                     log.info("         Archive id={} marked as ARCHIVED, components={}", archive.getArchiveId(),
                             archive.getComponents().size());
                 } else {
-                    String reason = extractFailureReason(reqResp.getBody(), objResp.getBody());
+                    String reason = extractFailureReason(reqBody, objBody);
                     archive.setStatus("FAILED");
                     archive.setFailedReason(reason);
                     updateDetails(archive, "FAILED", reason);
@@ -521,6 +531,38 @@ public class ArchiveServicesImpl implements ArchiveService {
             return "Object check failed: " + obj.getStatusDescription();
         }
         return "Unknown error";
+    }
+
+    private void deleteArchivedFiles(DocumentArchive archive) {
+        try {
+            List<DocumentDetails> details =
+                    documentDetailsRepository.findByDocumentArchiveAndArchivalStatus(archive, "ARCHIVED");
+
+            if (details.isEmpty()) {
+                log.warn("         ⚠ No DocumentDetails with ARCHIVED status found for archive id={}", archive.getArchiveId());
+                return;
+            }
+
+            if (archive.getComponents() == null || !archive.getComponents().isArray()) {
+                log.warn("         ⚠ No components found for archive id={}", archive.getArchiveId());
+                return;
+            }
+
+            for (JsonNode component : archive.getComponents()) {
+                String fileName = component.asText();   // ✅ direct string
+                Path filePath = Paths.get(baseFilePath, archive.getFilePathRoot(), fileName);
+
+                if (Files.exists(filePath)) {
+                    log.info("         Deleting file: {}", filePath);
+                    Files.delete(filePath);
+                    log.info("         ✅ Deleted file: {}", filePath);
+                } else {
+                    log.warn("         ⚠ File not found for deletion: {}", filePath);
+                }
+            }
+        } catch (Exception e) {
+            log.error("         ❌ Error deleting files for archive {}: {}", archive.getArchiveId(), e.getMessage(), e);
+        }
     }
 
 

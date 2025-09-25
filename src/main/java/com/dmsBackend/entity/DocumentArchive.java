@@ -80,11 +80,14 @@ public class DocumentArchive {
     @Column(name = "status", length = 50)
     private String status;   // Archived / Restored / Failed
 
-    @Column(name = "archive_failure_reason")
+    @Lob
+    @Column(name = "archive_failure_reason", columnDefinition = "LONGTEXT")
     private String failedReason;
 
+
     // ───── Audit Fields ─────
-    @Column(name = "comments", columnDefinition = "text")
+    @Lob
+    @Column(name = "comments", columnDefinition = "LONGTEXT")
     private String comments;
 
     @Column(name = "createdat", updatable = false)

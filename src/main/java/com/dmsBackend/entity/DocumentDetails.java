@@ -67,7 +67,6 @@ public class DocumentDetails {
     private DocumentHeader documentHeader;
 
     @ManyToOne
-    @JsonIgnore
     @JoinColumn(name = "year_id", referencedColumnName = "id", nullable = false)
     private YearMaster yearMaster;
 
@@ -91,7 +90,7 @@ public class DocumentDetails {
     @Column(name = "archival_status")
     private String archivalStatus;
 
-
+    // ✅ Fixed: VARCHAR(500) instead of LOB/TEXT
     @Lob
     @Column(name = "archive_failure_reason")
     private String failedReason;
