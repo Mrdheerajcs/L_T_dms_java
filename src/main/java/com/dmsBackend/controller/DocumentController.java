@@ -1,11 +1,11 @@
 package com.dmsBackend.controller;
 
+import com.dmsBackend.ArchiveCodes.ArchiveServicesImpl;
 import com.dmsBackend.entity.*;
 
 import java.io.File;
 
-import com.dmsBackend.repository.BranchMasterRepository;
-import com.dmsBackend.repository.DepartmentMasterRepository;
+import com.dmsBackend.repository.*;
 import com.dmsBackend.service.*;
 import com.dmsBackend.utils.ResponseUtils;
 import com.dmsBackend.utils.SftpUtil;
@@ -25,7 +25,6 @@ import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-import com.dmsBackend.repository.DocumentHeaderRepository;
 import com.dmsBackend.response.*;
 import com.dmsBackend.response.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,7 +34,6 @@ import org.springframework.format.annotation.DateTimeFormat;
 
 import com.dmsBackend.exception.ResourceConflictException;
 import com.dmsBackend.exception.ResourceNotFoundException;
-import com.dmsBackend.repository.CategoryMasterRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -79,6 +77,12 @@ public class DocumentController {
 
     @Autowired
     private EmployeeService employeeService;
+
+    @Autowired
+    private ArchiveServicesImpl archiveServices;
+
+    @Autowired
+    private DocumentDetailsRepository documentDetailsRepository;
 
     @Autowired
     private CategoryMasterRepository categoryMasterRepository;
@@ -431,49 +435,133 @@ public class DocumentController {
             category = URLDecoder.decode(category, StandardCharsets.UTF_8.name());
             fileName = URLDecoder.decode(fileName, StandardCharsets.UTF_8.name());
 
-            // Local paths
-            String currentFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
-                    documentStoragePath, branch, department, year, category, version, fileName);
-
-            String archiveFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
-                    documentArchivePath, branch, department, year, category, version, fileName);
-
-            Path filePath = null;
-
-            // 1️⃣ Try storage first
-            if (Files.exists(Paths.get(currentFilePath))) {
-                filePath = Paths.get(currentFilePath);
-                System.out.println("File found in local storage: " + filePath);
-            }
-            // 2️⃣ Try archive
-            else if (Files.exists(Paths.get(archiveFilePath))) {
-                filePath = Paths.get(archiveFilePath);
-                System.out.println("File found in local archive: " + filePath);
-            }
-
-            if (filePath == null) {
+            // 🔍 Step 1: Lookup document by docName
+            DocumentDetails doc = documentDetailsRepository.findByDocName(fileName);
+            if (doc == null) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
             }
 
-            Resource resource = new UrlResource(filePath.toUri());
-            if (!resource.exists() || !resource.isReadable()) {
-                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+            // 🔍 Step 2: If NOT archived → serve from storage/archive folder
+            if (!Boolean.TRUE.equals(doc.getArchive())) {
+                return serveFromLocal(branch, department, year, category, version, fileName);
             }
 
-            String mimeType = Files.probeContentType(filePath);
-            if (mimeType == null) {
-                mimeType = "application/octet-stream";
+            // 🔍 Step 3: Archived but check status
+//            if ("ARCHIVED".equalsIgnoreCase(doc.getArchivalStatus())) {
+//
+//                DocumentArchive archive = doc.getDocumentArchive();
+//                if (archive == null) {
+//                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+//                }
+//
+//                // ✅ Build request payload for restore
+//                Map<String, Object> restoreRequest = new HashMap<>();
+//                restoreRequest.put("collectionName", archive.getCollectionName());
+//                restoreRequest.put("destinationServer", archive.getSourceServer()); // as per your note
+//                restoreRequest.put("filePathRoot", archive.getFilePathRoot());
+//                restoreRequest.put("instance", 0);
+//                restoreRequest.put("objectName", archive.getObjectName());
+//                restoreRequest.put("options", " ");
+//                restoreRequest.put("priority", archive.getPriority() != null ? archive.getPriority() : 50);
+//                restoreRequest.put("qos", 0);
+//
+//                // ✅ Call API
+//                boolean restored = archiveServices.restoreFile(restoreRequest);
+//
+//                if (restored) {
+//                    // Now file should be available in storage path
+//                    return serveFromLocal(branch, department, year, category, version, fileName);
+//                } else {
+//                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+//                            .body(null);
+//                }
+//            }
+
+            if ("ARCHIVED".equalsIgnoreCase(doc.getArchivalStatus())) {
+                DocumentArchive archive = doc.getDocumentArchive();
+                if (archive == null) {
+                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+                }
+
+                // ✅ Build request payload
+                Map<String, Object> restoreRequest = new HashMap<>();
+                restoreRequest.put("collectionName", archive.getCollectionName());
+                restoreRequest.put("destinationServer", archive.getSourceServer());
+                restoreRequest.put("filePathRoot", archive.getFilePathRoot());
+                restoreRequest.put("instance", 0);
+                restoreRequest.put("objectName", archive.getObjectName());
+                restoreRequest.put("options", " ");
+                restoreRequest.put("priority", archive.getPriority() != null ? archive.getPriority() : 50);
+                restoreRequest.put("qos", 0);
+
+                boolean restored = archiveServices.restoreFile(restoreRequest);
+
+                if (restored) {
+                    // ⏳ Retry check: wait until file appears
+                    int maxAttempts = 5;
+                    int attempt = 0;
+                    while (attempt < maxAttempts) {
+                        attempt++;
+                        ResponseEntity<Resource> fileResponse = serveFromLocal(branch, department, year, category, version, fileName);
+                        if (fileResponse.getStatusCode().is2xxSuccessful()) {
+                            return fileResponse; // ✅ File ready → serve it
+                        }
+                        Thread.sleep(2000); // wait 2s before retry
+                    }
+
+                    // ❌ File not available after retries
+                    return ResponseEntity.status(HttpStatus.ACCEPTED)
+                            .body(null); // 202 = still processing
+                } else {
+                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                            .body(null);
+                }
             }
 
-            return ResponseEntity.ok()
-                    .contentType(MediaType.parseMediaType(mimeType))
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
-                    .body(resource);
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
 
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
         }
+    }
+
+
+    //helper for download
+
+    private ResponseEntity<Resource> serveFromLocal(String branch, String department,
+                                                    String year, String category,
+                                                    String version, String fileName) throws IOException {
+        String currentFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
+                documentStoragePath, branch, department, year, category, version, fileName);
+
+        String archiveFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
+                documentArchivePath, branch, department, year, category, version, fileName);
+
+        Path filePath = null;
+
+        if (Files.exists(Paths.get(currentFilePath))) {
+            filePath = Paths.get(currentFilePath);
+        } else if (Files.exists(Paths.get(archiveFilePath))) {
+            filePath = Paths.get(archiveFilePath);
+        }
+
+        if (filePath == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+        }
+
+        Resource resource = new UrlResource(filePath.toUri());
+        if (!resource.exists() || !resource.isReadable()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+        }
+
+        String mimeType = Files.probeContentType(filePath);
+        if (mimeType == null) mimeType = "application/octet-stream";
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(mimeType))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
+                .body(resource);
     }
 
 

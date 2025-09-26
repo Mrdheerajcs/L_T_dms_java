@@ -36,6 +36,8 @@ public class ArchiveServicesImpl implements ArchiveService {
 
     @Value("${archive.api.login-url}") private String loginUrl;
     @Value("${archive.api.archive-url}") private String archiveUrl;
+
+    @Value("${archive.api.restore-url}") private String restoreUrl;
     @Value("${archive.api.base-url}") private String baseUrl;
     @Value("${archive.api.username}") private String apiUsername;
     @Value("${archive.api.password}") private String apiPassword;
@@ -120,24 +122,55 @@ public class ArchiveServicesImpl implements ArchiveService {
             Map<DocumentHeader, List<DocumentDetails>> groupedByHeader =
                     details.stream().collect(Collectors.groupingBy(DocumentDetails::getDocumentHeader));
 
+//            for (Map.Entry<DocumentHeader, List<DocumentDetails>> headerEntry : groupedByHeader.entrySet()) {
+//                DocumentHeader header = headerEntry.getKey();
+//                List<DocumentDetails> headerDetails = headerEntry.getValue();
+//
+//                try {
+//                    ArchiveResult ar = processHeaderDetails(header, headerDetails, job);
+//                    archivedDocs += ar.archivedDocs;
+//                    failedDocs   += ar.failedDocs;
+//
+//                    if (ar.success) {
+//                        archivedFiles++;
+//                    } else {
+//                        failedFiles++;
+//                        log.warn("Header {} had failures", header.getId());
+//                    }
+//                } catch (Exception e) {
+//                    failedDocs += headerDetails.size();
+//                    failedFiles++;
+//                    log.error("❌ Failed processing header {}: {}", header.getId(), e.getMessage(), e);
+//                }
+//
+//                // update counters live
+//                job.setArchivedDocuments(archivedDocs);
+//                job.setFailedDocuments(failedDocs);
+//                job.setArchivedFiles(archivedFiles);
+//                job.setFailedFiles(failedFiles);
+//                archiveJobRepository.save(job);
+//            }
+
             for (Map.Entry<DocumentHeader, List<DocumentDetails>> headerEntry : groupedByHeader.entrySet()) {
                 DocumentHeader header = headerEntry.getKey();
                 List<DocumentDetails> headerDetails = headerEntry.getValue();
 
                 try {
                     ArchiveResult ar = processHeaderDetails(header, headerDetails, job);
-                    archivedDocs += ar.archivedDocs;
-                    failedDocs   += ar.failedDocs;
 
+                    // Files = DocumentDetails
+                    archivedFiles += ar.archivedDocs;  // was archivedDocs → actually file count
+                    failedFiles   += ar.failedDocs;
+
+                    // Documents = DocumentHeader
                     if (ar.success) {
-                        archivedFiles++;
+                        archivedDocs++;  // one header (document) processed fully
                     } else {
-                        failedFiles++;
-                        log.warn("Header {} had failures", header.getId());
+                        failedDocs++;    // one header (document) failed
                     }
                 } catch (Exception e) {
-                    failedDocs += headerDetails.size();
-                    failedFiles++;
+                    failedFiles += headerDetails.size(); // all details failed
+                    failedDocs++; // the document failed as a whole
                     log.error("❌ Failed processing header {}: {}", header.getId(), e.getMessage(), e);
                 }
 
@@ -393,7 +426,7 @@ public class ArchiveServicesImpl implements ArchiveService {
      * Run every night at midnight
      */
 //    @Scheduled(cron = "0 0 0 * * ?")
-    @Scheduled(cron = "0 52 16 * * ?")
+    @Scheduled(cron = "0 26 15 * * ?")
     @Transactional
     public void reconcileInProgressJobs() {
         log.info("🔔 Starting nightly reconciliation...");
@@ -610,6 +643,30 @@ public class ArchiveServicesImpl implements ArchiveService {
             log.error("❌ API login failed: {}", e.getMessage(), e);
             throw new RuntimeException("API authentication failed", e);
         }
+    }
+
+
+    //===================================Restore==========================================
+
+    public boolean restoreFile(Map<String, Object> restoreRequest) {
+        ensureValidToken();
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.setBearerAuth(authToken);
+
+            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(restoreRequest, headers);
+            ResponseEntity<Map> response = restTemplate.postForEntity(restoreUrl, entity, Map.class);
+
+            if (response.getStatusCode().is2xxSuccessful() &&
+                    "Success".equalsIgnoreCase((String) response.getBody().get("statusDescription"))) {
+                log.info("✅ Restore request successful: {}", response.getBody());
+                return true;
+            }
+        } catch (Exception e) {
+            log.error("❌ Restore API call failed: {}", e.getMessage(), e);
+        }
+        return false;
     }
 
     @Override

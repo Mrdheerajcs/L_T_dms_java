@@ -91,9 +91,9 @@ public class DocumentDetails {
     private String archivalStatus;
 
     // ✅ Fixed: VARCHAR(500) instead of LOB/TEXT
-    @Lob
-    @Column(name = "archive_failure_reason")
+    @Column(name = "archive_failure_reason", length = 500)
     private String failedReason;
+
 
 
     // ───── Approval Info ─────
