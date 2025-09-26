@@ -21,6 +21,9 @@ public class WaitingRoomScheduler {
     @Value("${waitingroom.storage.path}")
     private String storagePath;
 
+
+
+
     @Scheduled(fixedRate = 60000) // every 1 minute
     @Transactional
     public void scanAndSaveDocuments() {
