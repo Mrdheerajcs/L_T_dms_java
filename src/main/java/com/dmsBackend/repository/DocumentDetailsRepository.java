@@ -5,6 +5,7 @@ import com.dmsBackend.entity.DocApprovalStatus;
 import com.dmsBackend.entity.DocumentArchive;
 import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.DocumentHeader;
+import jakarta.transaction.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -85,4 +86,14 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
 
 
     List<DocumentDetails> findByDocumentArchiveAndArchivalStatus(DocumentArchive archive, String archived);
+
+    @Transactional
+    @Modifying
+    @Query("UPDATE DocumentDetails d SET d.restored = true WHERE d.documentArchive = :archive")
+    int markRestored(@Param("archive") DocumentArchive archive);
+
+
+    List<DocumentDetails> findByRestoredTrue();
+
+    List<DocumentDetails> findByDocumentArchive(DocumentArchive archive);
 }

@@ -55,4 +55,15 @@ public class ArchiveJobController {
         return ResponseEntity.ok(jobs);
     }
 
+    @PostMapping("/retry/{jobId}")
+    public ResponseEntity<String> retryArchives(@PathVariable Long jobId) {
+        archiveService.retryFailedArchives(jobId);
+        return ResponseEntity.ok("Retry triggered for jobId=" + jobId);
+    }
+
+    @PostMapping("/delete/archivedFile")
+    public ArchivedDelete delete(@RequestBody ArchivedDeleteRequest request) {
+        return archiveService.deleteObject(request);
+    }
+
 }

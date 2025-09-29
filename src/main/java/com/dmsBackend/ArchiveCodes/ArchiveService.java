@@ -11,5 +11,10 @@ public interface ArchiveService {
     @Transactional
     void executeDueArchives();
 
-    List<ArchiveJobDTO> getArchiveJobs(Integer branch, Integer department, ArchiveJob.Status status);
+    @jakarta.transaction.Transactional
+    void retryFailedArchives(Long archiveJobId);
+
+//    List<ArchiveJobDTO> getArchiveJobs(Integer branch, Integer department, ArchiveJob.Status status);
+
+    ArchivedDelete deleteObject(ArchivedDeleteRequest request);
 }

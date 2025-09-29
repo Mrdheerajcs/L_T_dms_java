@@ -2,6 +2,7 @@ package com.dmsBackend.ArchiveCodes;
 
 import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.*;
+import com.dmsBackend.utils.CurrentUser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.transaction.Transactional;
@@ -11,8 +12,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -32,27 +35,242 @@ public class ArchiveServicesImpl implements ArchiveService {
     private final DocumentArchiveRepository documentArchiveRepository;
     private final RestTemplate restTemplate;
 
+    private final CurrentUser currentUser;
+    private final ArchivedDeleteRepository archivedDeleteRepository;
+
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Value("${archive.api.login-url}") private String loginUrl;
     @Value("${archive.api.archive-url}") private String archiveUrl;
 
+    @Value("${archive.api.delete-url}") private String deleteUrl;
     @Value("${archive.api.restore-url}") private String restoreUrl;
     @Value("${archive.api.base-url}") private String baseUrl;
     @Value("${archive.api.username}") private String apiUsername;
     @Value("${archive.api.password}") private String apiPassword;
     @Value("${archive.api.media}") private String media;
     @Value("${archive.api.priority}") private Integer priority;
+
+    @Value("${archive.api.instance}") private Integer instance;
+
     @Value("${archive.api.qos}") private Integer qos;
     @Value("${archive.api.source-server}") private String sourceServer;
     @Value("${archive.api.options}") private String options;
 
     @Value("${document.storage.base.path}") private String baseFilePath;
 
+    @Value("${document.storage.path}")
+    private String documentStoragePath;
+
+
     private String authToken;
     private LocalDateTime tokenExpiry;
 
+    //================================force try============================================
 
+    @Transactional
+    public void retryFailedArchives(Long jobId) {
+        ArchiveJob job = archiveJobRepository.findById(jobId)
+                .orElseThrow(() -> new IllegalArgumentException("ArchiveJob not found: " + jobId));
+
+        // mark job as in-progress
+        job.setStatus(ArchiveJob.Status.IN_PROGRESS);
+        archiveJobRepository.save(job);
+
+        ensureValidToken(); // ensures auth token is present
+
+        List<DocumentArchive> archives = documentArchiveRepository.findByArchiveJob(job);
+        if (archives == null || archives.isEmpty()) {
+            log.warn("No DocumentArchive rows found for jobId={}", jobId);
+        }
+
+        for (DocumentArchive archive : archives) {
+            // only retry FAILED archives
+            if (!"FAILED".equalsIgnoreCase(archive.getStatus())) {
+                continue;
+            }
+
+            try {
+                DocumentArchiveRequest request = mapper.treeToValue(archive.getRequestJson(), DocumentArchiveRequest.class);
+
+                HttpHeaders headers = new HttpHeaders();
+                headers.setContentType(MediaType.APPLICATION_JSON);
+                headers.set("Authorization", "Bearer " + getValidToken());
+                HttpEntity<DocumentArchiveRequest> entity = new HttpEntity<>(request, headers);
+
+                // this will throw HttpStatusCodeException for non-2xx responses
+                ResponseEntity<DocumentArchiveResponse> resp = restTemplate.exchange(
+                        archiveUrl, HttpMethod.POST, entity, DocumentArchiveResponse.class);
+
+                // 2xx responses here
+                if (resp != null && resp.getBody() != null) {
+                    DocumentArchiveResponse body = resp.getBody();
+
+                    if ("ok".equalsIgnoreCase(body.getStatusName())) {
+                        // Success
+                        String requestId = body.getRequestId();
+                        archive.setStatus("ARCHIVED");
+                        archive.setFailedReason(null);
+                        archive.setRequestId(requestId);
+                        documentArchiveRepository.save(archive);
+
+                        updateLinkedDetails(archive, requestId);
+
+                        log.info("✅ Retry success for archiveId={} requestId={}", archive.getArchiveId(), requestId);
+
+                    } else if ("ERR_OBJECT_ALREADY_EXISTS".equalsIgnoreCase(body.getStatusName())) {
+                        // API returned 2xx but with ERR_OBJECT_ALREADY_EXISTS — treat as archived
+                        log.info("ℹ️ Archive already exists (2xx+body) for archiveId={} objectName={}",
+                                archive.getArchiveId(), archive.getObjectName());
+
+                        archive.setStatus("ARCHIVED");
+                        archive.setFailedReason(null);
+                        // keep existing requestId
+                        documentArchiveRepository.save(archive);
+
+                        updateLinkedDetails(archive, archive.getRequestId());
+
+                    } else {
+                        // unexpected 2xx body (treat as failure)
+                        archive.setStatus("FAILED");
+                        archive.setFailedReason("Retry API returned unexpected statusName: " + body.getStatusName());
+                        documentArchiveRepository.save(archive);
+
+                        log.error("❌ Retry returned unexpected body for archiveId={} statusName={}", archive.getArchiveId(),
+                                body.getStatusName());
+                    }
+                } else {
+                    archive.setStatus("FAILED");
+                    archive.setFailedReason("Retry API returned empty response");
+                    documentArchiveRepository.save(archive);
+                    log.error("❌ Retry returned empty response for archiveId={}", archive.getArchiveId());
+                }
+
+            } catch (HttpStatusCodeException hsce) {
+                // Non-2xx response: try to parse body and specially handle ERR_OBJECT_ALREADY_EXISTS
+                String responseBody = hsce.getResponseBodyAsString();
+                try {
+                    DocumentArchiveResponse errorResp = mapper.readValue(responseBody, DocumentArchiveResponse.class);
+                    if ("ERR_OBJECT_ALREADY_EXISTS".equalsIgnoreCase(errorResp.getStatusName())) {
+                        // treat as archived (already exists)
+                        log.info("ℹ️ Archive already exists (HTTP {}) for archiveId={} objectName={}",
+                                hsce.getStatusCode(), archive.getArchiveId(), archive.getObjectName());
+
+                        archive.setStatus("ARCHIVED");
+                        archive.setFailedReason(null);
+                        // keep existing requestId
+                        documentArchiveRepository.save(archive);
+
+                        updateLinkedDetails(archive, archive.getRequestId());
+
+                    } else {
+                        archive.setStatus("FAILED");
+                        archive.setFailedReason("HTTP " + hsce.getStatusCode() + " : " + responseBody);
+                        documentArchiveRepository.save(archive);
+
+                        log.error("❌ Retry failed for archiveId={} HTTP {} body={}",
+                                archive.getArchiveId(), hsce.getStatusCode(), responseBody);
+                    }
+                } catch (Exception parseEx) {
+                    // couldn't parse error body — mark failed with raw info
+                    archive.setStatus("FAILED");
+                    archive.setFailedReason("HTTP " + hsce.getStatusCode() + " body: " + responseBody);
+                    documentArchiveRepository.save(archive);
+
+                    log.error("❌ Retry failed for archiveId={} HTTP {} (unparseable body)", archive.getArchiveId(), hsce.getStatusCode());
+                }
+
+                // continue to next archive (do NOT return)
+            } catch (Exception ex) {
+                // general exception
+                archive.setStatus("FAILED");
+                archive.setFailedReason("Exception: " + ex.getMessage());
+                documentArchiveRepository.save(archive);
+
+                log.error("❌ Exception retrying archiveId={}: {}", archive.getArchiveId(), ex.getMessage(), ex);
+                // continue to next archive
+            }
+        } // end for archives
+
+        // ---------- recompute job counters (robust) ----------
+        List<DocumentArchive> allArchives = documentArchiveRepository.findByArchiveJob(job);
+
+        int totalFiles = 0;
+        int finalArchivedFiles = 0;
+        int finalFailedFiles = 0;
+
+        // group archives by header id for document level calculation
+        Map<Long, List<DocumentArchive>> byHeader = new HashMap<>();
+        for (DocumentArchive a : allArchives) {
+            int comps = componentsCount(a);
+            totalFiles += comps;
+            if ("ARCHIVED".equalsIgnoreCase(a.getStatus())) finalArchivedFiles += comps;
+            if ("FAILED".equalsIgnoreCase(a.getStatus())) finalFailedFiles += comps;
+
+            Long headerId = Long.valueOf(a.getDocumentHeader() != null ? a.getDocumentHeader().getId() : null);
+            if (headerId != null) {
+                byHeader.computeIfAbsent(headerId, k -> new ArrayList<>()).add(a);
+            }
+        }
+
+        int finalArchivedDocs = 0;
+        int finalFailedDocs = 0;
+        for (Map.Entry<Long, List<DocumentArchive>> e : byHeader.entrySet()) {
+            boolean anyFailed = e.getValue().stream().anyMatch(ar -> "FAILED".equalsIgnoreCase(ar.getStatus()));
+            if (anyFailed) finalFailedDocs++; else finalArchivedDocs++;
+        }
+
+        // update job with recomputed values
+        job.setTotalFiles(totalFiles);
+        job.setArchivedFiles(finalArchivedFiles);
+        job.setFailedFiles(finalFailedFiles);
+        job.setArchivedDocuments(finalArchivedDocs);
+        job.setFailedDocuments(finalFailedDocs);
+
+        // final job status: FAILED if any document still failed, otherwise ARCHIVED (or your preferred final state)
+        if (finalFailedDocs > 0) {
+            job.setStatus(ArchiveJob.Status.FAILED);
+        } else {
+            job.setStatus(ArchiveJob.Status.ARCHIVED);
+        }
+
+        job.setArchivedOn(LocalDateTime.now());
+        archiveJobRepository.save(job);
+
+        log.info("🔄 Retry finished for jobId={} → totalFiles={} archivedFiles={} failedFiles={} archivedDocs={} failedDocs={}",
+                jobId, totalFiles, finalArchivedFiles, finalFailedFiles, finalArchivedDocs, finalFailedDocs);
+    }
+
+    /* helper */
+    private int componentsCount(DocumentArchive archive) {
+        if (archive == null) return 0;
+        JsonNode comps = archive.getComponents();
+        if (comps == null) return 0;
+        return comps.isArray() ? comps.size() : 1;
+    }
+
+    /* helper (unchanged) */
+    private void updateLinkedDetails(DocumentArchive archive, String requestId) {
+        List<DocumentDetails> linkedDetails = documentDetailsRepository.findByDocumentArchive(archive);
+        for (DocumentDetails d : linkedDetails) {
+            d.setArchive(true);
+            d.setDocumentArchive(archive);
+            d.setFailedReason(null);
+            d.setArchivalStatus("ARCHIVED");
+            if (requestId != null) {
+                try {
+                    d.setRequestId(Long.parseLong(requestId));
+                } catch (NumberFormatException nfe) {
+                    log.warn("Non-numeric requestId '{}' for detailId={}", requestId, d.getId());
+                }
+            }
+        }
+        documentDetailsRepository.saveAll(linkedDetails);
+    }
+
+
+
+    //===================================scheduler try======================================
     @Override
     @Transactional
     public void executeDueArchives() {
@@ -122,34 +340,6 @@ public class ArchiveServicesImpl implements ArchiveService {
             Map<DocumentHeader, List<DocumentDetails>> groupedByHeader =
                     details.stream().collect(Collectors.groupingBy(DocumentDetails::getDocumentHeader));
 
-//            for (Map.Entry<DocumentHeader, List<DocumentDetails>> headerEntry : groupedByHeader.entrySet()) {
-//                DocumentHeader header = headerEntry.getKey();
-//                List<DocumentDetails> headerDetails = headerEntry.getValue();
-//
-//                try {
-//                    ArchiveResult ar = processHeaderDetails(header, headerDetails, job);
-//                    archivedDocs += ar.archivedDocs;
-//                    failedDocs   += ar.failedDocs;
-//
-//                    if (ar.success) {
-//                        archivedFiles++;
-//                    } else {
-//                        failedFiles++;
-//                        log.warn("Header {} had failures", header.getId());
-//                    }
-//                } catch (Exception e) {
-//                    failedDocs += headerDetails.size();
-//                    failedFiles++;
-//                    log.error("❌ Failed processing header {}: {}", header.getId(), e.getMessage(), e);
-//                }
-//
-//                // update counters live
-//                job.setArchivedDocuments(archivedDocs);
-//                job.setFailedDocuments(failedDocs);
-//                job.setArchivedFiles(archivedFiles);
-//                job.setFailedFiles(failedFiles);
-//                archiveJobRepository.save(job);
-//            }
 
             for (Map.Entry<DocumentHeader, List<DocumentDetails>> headerEntry : groupedByHeader.entrySet()) {
                 DocumentHeader header = headerEntry.getKey();
@@ -420,13 +610,13 @@ public class ArchiveServicesImpl implements ArchiveService {
         return common;
     }
 
-    // ==================== Nightly Reconciliation ====================
+    // ==================== Nightly Reconciliation ==========================================
 
     /**
      * Run every night at midnight
      */
 //    @Scheduled(cron = "0 0 0 * * ?")
-    @Scheduled(cron = "0 26 15 * * ?")
+    @Scheduled(cron = "0 32 0 * * ?")
     @Transactional
     public void reconcileInProgressJobs() {
         log.info("🔔 Starting nightly reconciliation...");
@@ -615,6 +805,7 @@ public class ArchiveServicesImpl implements ArchiveService {
         log.info("         Document details saved for archive id={}", archive.getArchiveId());
     }
 
+    //===========================Authentication=====================================
 
     private synchronized String getValidToken() {
         if (authToken == null || tokenExpiry == null || tokenExpiry.isBefore(LocalDateTime.now().minusMinutes(5))) {
@@ -669,29 +860,113 @@ public class ArchiveServicesImpl implements ArchiveService {
         return false;
     }
 
-    @Override
-    public List<ArchiveJobDTO> getArchiveJobs(Integer branch, Integer department, ArchiveJob.Status status) {
-        List<ArchiveJob> jobs = archiveJobRepository.findByFilters(branch, department, status);
-        return jobs.stream().map(job -> ArchiveJobDTO.builder()
-                .id(job.getId())
-                .policyType(job.getPolicyType())
-                .fromDate(job.getFromDate())
-                .toDate(job.getToDate())
-                .archiveDateTime(job.getArchiveDateTime())
-                .archivedDateTime(job.getArchivedOn())
-                .archiveName(job.getArchiveName())
-                .branchName(job.getBranch() != null ? job.getBranch().getName() : null)
-                .branchId(job.getBranch() != null ? job.getBranch().getId() : null)
-                .departmentName(job.getDepartment() != null ? job.getDepartment().getName() : null)
-                .departmentId(job.getDepartment() != null ? job.getDepartment().getId() : null)
-                .description(job.getDescription())
-                .status(job.getStatus())
-                .totalFiles(job.getTotalFiles())
-                .archivedDocuments(job.getArchivedDocuments())
-                .archivedFiles(job.getArchivedFiles())
-                .failedFiles(job.getFailedFiles())
-                .build()
-        ).toList();
+    @Scheduled(cron = "0 54 17 * * ?")
+    @Transactional
+    public void cleanRestoredFiles() {
+        List<DocumentDetails> restoredFiles = documentDetailsRepository.findByRestoredTrue();
+
+        for (DocumentDetails doc : restoredFiles) {
+            try {
+                String filePath = documentStoragePath + "/" + doc.getPath();
+                File file = new File(filePath);
+
+                log.info("🛠 Trying to delete: {}", file.getAbsolutePath());
+
+                if (file.exists()) {
+                    boolean deleted = file.delete();
+                    if (deleted) {
+                        log.info("✅ Deleted file: {}", filePath);
+                    } else {
+                        log.error("❌ Failed to delete file (maybe locked or permission issue): {}", filePath);
+                    }
+                } else {
+                    log.warn("⚠️ File not found: {}", filePath);
+                }
+
+                // reset restored flag
+                doc.setRestored(false);
+                documentDetailsRepository.save(doc);
+
+            } catch (Exception e) {
+                log.error("❌ Exception while deleting file {}: {}", doc.getPath(), e.getMessage(), e);
+            }
+        }
+
+        log.info("Restored files cleanup completed. Total files processed: {}", restoredFiles.size());
     }
+
+
+    //=============================Deleting=====================================================
+
+    @Override
+    public ArchivedDelete deleteObject(ArchivedDeleteRequest request) {
+        Employee employee = currentUser.getCurrentEmployeeOrThrow();
+
+        // build external request
+        DeleteApiRequest apiRequest = DeleteApiRequest.builder()
+                .objectName(request.getObjectName())
+                .collectionName(request.getCollectionName())
+                .priority(priority)
+                .instance(instance)
+                .build();
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("Authorization", "Bearer " + getValidToken());
+        HttpEntity<DeleteApiRequest> entity = new HttpEntity<>(apiRequest, headers);
+
+        ResponseEntity<DeleteApiResponse> response = restTemplate.exchange(
+                deleteUrl,
+                HttpMethod.POST,
+                entity,
+                DeleteApiResponse.class
+        );
+
+        DeleteApiResponse body = response.getBody();
+
+        // persist to DB
+        ArchivedDelete archivedDelete = ArchivedDelete.builder()
+                .objectName(request.getObjectName())
+                .collectionName(request.getCollectionName())
+                .priority(priority)
+                .instance(instance)
+                .statusCode(body != null ? body.getStatusCode() : null)
+                .statusName(body != null ? body.getStatusName() : null)
+                .statusDescription(body != null ? body.getStatusDescription() : null)
+                .requestId(body != null ? body.getRequestId() : null)
+                .deletedReason(request.getDeletedReason())
+                .deletedBy(employee)
+                .deletedAt(LocalDateTime.now())
+                .build();
+
+        return archivedDeleteRepository.save(archivedDelete);
+    }
+
+
+//    @Override
+//    public List<ArchiveJobDTO> getArchiveJobs(Integer branch, Integer department, ArchiveJob.Status status) {
+//        List<ArchiveJob> jobs = archiveJobRepository.findByFilters(branch, department, status);
+//        return jobs.stream().map(job -> ArchiveJobDTO.builder()
+//                .id(job.getId())
+//                .policyType(job.getPolicyType())
+//                .fromDate(job.getFromDate())
+//                .toDate(job.getToDate())
+//                .archiveDateTime(job.getArchiveDateTime())
+//                .archivedDateTime(job.getArchivedOn())
+//                .archiveName(job.getArchiveName())
+//                .branchName(job.getBranch() != null ? job.getBranch().getName() : null)
+//                .branchId(job.getBranch() != null ? job.getBranch().getId() : null)
+//                .departmentName(job.getDepartment() != null ? job.getDepartment().getName() : null)
+//                .departmentId(job.getDepartment() != null ? job.getDepartment().getId() : null)
+//                .description(job.getDescription())
+//                .status(job.getStatus())
+//                .totalFiles(job.getTotalFiles())
+//                .archivedDocuments(job.getArchivedDocuments())
+//                .archivedFiles(job.getArchivedFiles())
+//                .failedFiles(job.getFailedFiles())
+//                .build()
+//        ).toList();
+//    }
+
 }
 

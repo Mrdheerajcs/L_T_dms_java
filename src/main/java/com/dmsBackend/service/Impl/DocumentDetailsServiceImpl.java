@@ -2,6 +2,7 @@
 
 package com.dmsBackend.service.Impl;
 
+import com.dmsBackend.ArchiveCodes.ArchiveJob;
 import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.*;
@@ -703,7 +704,72 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 ));
 
         // ✅ 1. Process existing DB files
+//        for (DocumentDetails oldFile : oldFiles) {
+//            DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(oldFile.getDocName());
+//
+//            if (newFile == null) {
+//                // Case 4: File deleted (local)
+//                Path oldLocalPath = Paths.get(documentStoragePath, oldFile.getPath());
+//                try {
+//                    Files.deleteIfExists(oldLocalPath);
+//                    log.info("🗑️ Deleted local file: {}", oldLocalPath);
+//                } catch (Exception e) {
+//                    throw new RuntimeException("Failed to delete local file: " + oldLocalPath, e);
+//                }
+//                documentDetailsRepository.delete(oldFile);
+//                continue;
+//            }
+//
+//            String newFileName = Paths.get(newFile.getPath()).getFileName().toString();
+//
+//            // Resolve year per file
+//            YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
+//                    .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
+//
+//            // Regenerate path
+//            String newRelativePath = generateNewPath(branch, department, newYearMaster, categoryMaster, newFile.getVersion(), newFileName);
+//
+//            boolean pathChanged = !oldFile.getPath().equals(newRelativePath);
+//            boolean versionChanged = !oldFile.getVersion().equals(newFile.getVersion());
+//            boolean yearChanged = !oldFile.getYearMaster().getId().equals(newFile.getYearId());
+//
+//            if (pathChanged || versionChanged || yearChanged) {
+//                // Case 2: Move locally
+//                Path oldLocalPath = Paths.get(documentStoragePath, oldFile.getPath());
+//                Path newLocalDir = Paths.get(documentStoragePath, newRelativePath).getParent();
+//
+//                try {
+//                    Files.createDirectories(newLocalDir); // ensure dir exists
+//                    Files.move(oldLocalPath, newLocalDir.resolve(newFileName), StandardCopyOption.REPLACE_EXISTING);
+//                    log.info("📂 Moved local file: {} → {}", oldLocalPath, newRelativePath);
+//                } catch (Exception e) {
+//                    throw new RuntimeException("Failed to move local file: " + oldLocalPath + " → " + newRelativePath, e);
+//                }
+//
+//                oldFile.setPath(newRelativePath);
+//                oldFile.setVersion(newFile.getVersion());
+//                oldFile.setDocName(newFileName);
+//                oldFile.setYearMaster(newYearMaster);
+//            } else {
+//                // Case 1: No change
+//                log.info("✅ Unchanged file: {}", oldFile.getPath());
+//            }
+//
+//            oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+//            documentDetailsRepository.save(oldFile);
+//            updatedFiles.add(oldFile);
+//        }
+
+        // ✅ 2. Process new files
         for (DocumentDetails oldFile : oldFiles) {
+
+            if (ArchiveJob.Status.ARCHIVED.name().equals(oldFile.getArchivalStatus())) {
+                log.info("📌 Skipping archived file: {}", oldFile.getPath());
+                updatedFiles.add(oldFile);
+                continue;
+            }
+
+
             DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(oldFile.getDocName());
 
             if (newFile == null) {
@@ -759,7 +825,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             updatedFiles.add(oldFile);
         }
 
-        // ✅ 2. Process new files
+
         for (DocumentSaveRequest.FilePathVersion newFile : filePaths) {
             String fileName = Paths.get(newFile.getPath()).getFileName().toString();
 

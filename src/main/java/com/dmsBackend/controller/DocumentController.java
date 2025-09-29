@@ -10,6 +10,7 @@ import com.dmsBackend.service.*;
 import com.dmsBackend.utils.ResponseUtils;
 import com.dmsBackend.utils.SftpUtil;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.io.FileNotFoundException;
@@ -63,6 +64,7 @@ import java.nio.file.Paths;
 //@CrossOrigin(origins = "https://happytyagi.github.io/DmsFrontend/")
 //@CrossOrigin(origins = "http://localhost:3000")
 @RestController
+@Slf4j
 @RequestMapping("/api/documents")
 public class DocumentController {
 
@@ -441,46 +443,23 @@ public class DocumentController {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
             }
 
-            // 🔍 Step 2: If NOT archived → serve from storage/archive folder
+            // 🔍 Step 2: If NOT archived → serve from storage folder
             if (!Boolean.TRUE.equals(doc.getArchive())) {
                 return serveFromLocal(branch, department, year, category, version, fileName);
             }
 
-            // 🔍 Step 3: Archived but check status
-//            if ("ARCHIVED".equalsIgnoreCase(doc.getArchivalStatus())) {
-//
-//                DocumentArchive archive = doc.getDocumentArchive();
-//                if (archive == null) {
-//                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
-//                }
-//
-//                // ✅ Build request payload for restore
-//                Map<String, Object> restoreRequest = new HashMap<>();
-//                restoreRequest.put("collectionName", archive.getCollectionName());
-//                restoreRequest.put("destinationServer", archive.getSourceServer()); // as per your note
-//                restoreRequest.put("filePathRoot", archive.getFilePathRoot());
-//                restoreRequest.put("instance", 0);
-//                restoreRequest.put("objectName", archive.getObjectName());
-//                restoreRequest.put("options", " ");
-//                restoreRequest.put("priority", archive.getPriority() != null ? archive.getPriority() : 50);
-//                restoreRequest.put("qos", 0);
-//
-//                // ✅ Call API
-//                boolean restored = archiveServices.restoreFile(restoreRequest);
-//
-//                if (restored) {
-//                    // Now file should be available in storage path
-//                    return serveFromLocal(branch, department, year, category, version, fileName);
-//                } else {
-//                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-//                            .body(null);
-//                }
-//            }
-
+            // 🔍 Step 3: Archived → handle restoration
             if ("ARCHIVED".equalsIgnoreCase(doc.getArchivalStatus())) {
                 DocumentArchive archive = doc.getDocumentArchive();
                 if (archive == null) {
                     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+                }
+
+                // ⚡ First check: maybe already restored & file exists
+                ResponseEntity<Resource> existingResponse = serveFromLocal(branch, department, year, category, version, fileName);
+                if (existingResponse.getStatusCode().is2xxSuccessful()) {
+                    log.info("✅ File already restored, skipping restore API call: {}", fileName);
+                    return existingResponse;
                 }
 
                 // ✅ Build request payload
@@ -497,35 +476,34 @@ public class DocumentController {
                 boolean restored = archiveServices.restoreFile(restoreRequest);
 
                 if (restored) {
+                    documentDetailsRepository.markRestored(archive);
+
                     // ⏳ Retry check: wait until file appears
                     int maxAttempts = 5;
-                    int attempt = 0;
-                    while (attempt < maxAttempts) {
-                        attempt++;
-                        ResponseEntity<Resource> fileResponse = serveFromLocal(branch, department, year, category, version, fileName);
+                    for (int attempt = 0; attempt < maxAttempts; attempt++) {
+                        ResponseEntity<Resource> fileResponse =
+                                serveFromLocal(branch, department, year, category, version, fileName);
+
                         if (fileResponse.getStatusCode().is2xxSuccessful()) {
-                            return fileResponse; // ✅ File ready → serve it
+                            return fileResponse; // ✅ File ready
                         }
                         Thread.sleep(2000); // wait 2s before retry
                     }
 
                     // ❌ File not available after retries
-                    return ResponseEntity.status(HttpStatus.ACCEPTED)
-                            .body(null); // 202 = still processing
+                    return ResponseEntity.status(HttpStatus.ACCEPTED).body(null); // 202 = still processing
                 } else {
-                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                            .body(null);
+                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(null);
                 }
             }
 
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
 
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("❌ Download failed: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
         }
     }
-
 
     //helper for download
 
@@ -535,18 +513,9 @@ public class DocumentController {
         String currentFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
                 documentStoragePath, branch, department, year, category, version, fileName);
 
-        String archiveFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
-                documentArchivePath, branch, department, year, category, version, fileName);
+        Path filePath = Paths.get(currentFilePath);
 
-        Path filePath = null;
-
-        if (Files.exists(Paths.get(currentFilePath))) {
-            filePath = Paths.get(currentFilePath);
-        } else if (Files.exists(Paths.get(archiveFilePath))) {
-            filePath = Paths.get(archiveFilePath);
-        }
-
-        if (filePath == null) {
+        if (!Files.exists(filePath)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
         }
 
@@ -563,7 +532,6 @@ public class DocumentController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
                 .body(resource);
     }
-
 
 
     @GetMapping("/pendingByBranch/{branchId}/{departmentId}")

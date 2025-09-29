@@ -15,4 +15,6 @@ public interface DocumentArchiveRepository extends JpaRepository<DocumentArchive
                                                                                   String objectName);
 
     List<DocumentArchive> findByArchiveJob(ArchiveJob job);
+    List<DocumentArchive> findByArchiveJobId(Long jobId);
+
 }

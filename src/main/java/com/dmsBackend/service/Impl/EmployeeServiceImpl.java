@@ -884,6 +884,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
     }
 
+
     @Override
     @Transactional
     public Employee updateProfile(Employee employee, Integer loggedInEmployeeId) {

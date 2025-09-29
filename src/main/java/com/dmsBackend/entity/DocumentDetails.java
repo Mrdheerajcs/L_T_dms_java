@@ -94,7 +94,8 @@ public class DocumentDetails {
     @Column(name = "archive_failure_reason", length = 500)
     private String failedReason;
 
-
+    @Column(name = "restored", nullable = false)
+    private Boolean restored = false;
 
     // ───── Approval Info ─────
     @Column(name = "approved_on")
