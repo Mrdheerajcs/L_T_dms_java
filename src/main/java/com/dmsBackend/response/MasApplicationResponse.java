@@ -18,6 +18,7 @@ public class MasApplicationResponse {
     private String status;
     private Instant lastChgDate;
     private Long appSequenceNo;
+    private Long serialNo;
     private boolean assigned;
     private List<MasApplicationResponse> children;
 }

@@ -943,30 +943,30 @@ public class ArchiveServicesImpl implements ArchiveService {
     }
 
 
-//    @Override
-//    public List<ArchiveJobDTO> getArchiveJobs(Integer branch, Integer department, ArchiveJob.Status status) {
-//        List<ArchiveJob> jobs = archiveJobRepository.findByFilters(branch, department, status);
-//        return jobs.stream().map(job -> ArchiveJobDTO.builder()
-//                .id(job.getId())
-//                .policyType(job.getPolicyType())
-//                .fromDate(job.getFromDate())
-//                .toDate(job.getToDate())
-//                .archiveDateTime(job.getArchiveDateTime())
-//                .archivedDateTime(job.getArchivedOn())
-//                .archiveName(job.getArchiveName())
-//                .branchName(job.getBranch() != null ? job.getBranch().getName() : null)
-//                .branchId(job.getBranch() != null ? job.getBranch().getId() : null)
-//                .departmentName(job.getDepartment() != null ? job.getDepartment().getName() : null)
-//                .departmentId(job.getDepartment() != null ? job.getDepartment().getId() : null)
-//                .description(job.getDescription())
-//                .status(job.getStatus())
-//                .totalFiles(job.getTotalFiles())
-//                .archivedDocuments(job.getArchivedDocuments())
-//                .archivedFiles(job.getArchivedFiles())
-//                .failedFiles(job.getFailedFiles())
-//                .build()
-//        ).toList();
-//    }
+    @Override
+    public List<ArchiveJobDTO> getArchiveJobs(Integer branch, Integer department, ArchiveJob.Status status) {
+        List<ArchiveJob> jobs = archiveJobRepository.findByFilters(branch, department, status);
+        return jobs.stream().map(job -> ArchiveJobDTO.builder()
+                .id(job.getId())
+                .policyType(job.getPolicyType())
+                .fromDate(job.getFromDate())
+                .toDate(job.getToDate())
+                .archiveDateTime(job.getArchiveDateTime())
+                .archivedDateTime(job.getArchivedOn())
+                .archiveName(job.getArchiveName())
+                .branchName(job.getBranch() != null ? job.getBranch().getName() : null)
+                .branchId(job.getBranch() != null ? job.getBranch().getId() : null)
+                .departmentName(job.getDepartment() != null ? job.getDepartment().getName() : null)
+                .departmentId(job.getDepartment() != null ? job.getDepartment().getId() : null)
+                .description(job.getDescription())
+                .status(job.getStatus())
+                .totalFiles(job.getTotalFiles())
+                .archivedDocuments(job.getArchivedDocuments())
+                .archivedFiles(job.getArchivedFiles())
+                .failedFiles(job.getFailedFiles())
+                .build()
+        ).toList();
+    }
 
 }
 

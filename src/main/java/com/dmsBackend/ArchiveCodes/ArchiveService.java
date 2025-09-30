@@ -14,7 +14,7 @@ public interface ArchiveService {
     @jakarta.transaction.Transactional
     void retryFailedArchives(Long archiveJobId);
 
-//    List<ArchiveJobDTO> getArchiveJobs(Integer branch, Integer department, ArchiveJob.Status status);
+    List<ArchiveJobDTO> getArchiveJobs(Integer branch, Integer department, ArchiveJob.Status status);
 
     ArchivedDelete deleteObject(ArchivedDeleteRequest request);
 }

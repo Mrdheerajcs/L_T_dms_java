@@ -6,6 +6,16 @@ public class UrlByRoleResponse {
     private String appId;
     private String name;
     private String url;
+
+    public Long getSerialNo() {
+        return serialNo;
+    }
+
+    public void setSerialNo(Long serialNo) {
+        this.serialNo = serialNo;
+    }
+
+    private Long serialNo;
     private List<UrlByRoleResponse> children;
 
     // Getters and setters

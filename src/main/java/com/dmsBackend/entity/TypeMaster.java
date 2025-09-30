@@ -11,6 +11,7 @@ import java.sql.Timestamp;
 @Getter
 @Setter
 public class TypeMaster {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id", nullable = false)

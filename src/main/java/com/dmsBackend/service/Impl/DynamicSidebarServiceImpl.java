@@ -221,6 +221,7 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
             application.setParentId(request.getParentId());
             application.setUrl(request.getUrl());
             application.setStatus(request.getStatus());
+            application.setSerialNo(request.getSerialNo());
 
             Long nextOrderNo = getNextOrderNo();
             Long sequenceNo = masApplicationRepo.getNextAppSequenceNo(request.getParentId());
@@ -228,6 +229,8 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
             application.setOrderNo(nextOrderNo);
             application.setAppId("A" + nextOrderNo);
             application.setAppSequenceNo(sequenceNo);
+
+            validateSerialNo(application);
 
             MasApplication savedApplication = masApplicationRepo.save(application);
 
@@ -296,6 +299,7 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
         res.setAppId(app.getAppId());
         res.setName(app.getName());
         res.setParentId(app.getParentId());
+        res.setSerialNo(app.getSerialNo());
         res.setUrl(app.getUrl());
         res.setOrderNo(app.getOrderNo());
         res.setStatus(app.getStatus());
@@ -413,6 +417,8 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
                 application.setParentId(request.getParentId());
                 application.setUrl(request.getUrl());
                 application.setStatus(request.getStatus());
+                application.setSerialNo(request.getSerialNo());
+                validateSerialNo(application);
                 MasApplication updatedApplication = masApplicationRepo.save(application);
                 return ResponseUtils.createSuccessResponse(convertToResponse(updatedApplication), new TypeReference<>() {});
             } else {
@@ -1053,6 +1059,7 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
         UrlByRoleResponse response = new UrlByRoleResponse();
         response.setAppId(app.getAppId());
         response.setName(app.getName());
+        response.setSerialNo(app.getSerialNo());
         response.setUrl(app.getUrl());
         response.setChildren(new ArrayList<>());
         return response;
@@ -1073,4 +1080,20 @@ public class DynamicSidebarServiceImpl implements DynamicSidebarService {
             buildHierarchy(childNode, childApp.getAppId(), childrenByParentId);
         }
     }
+
+    //============================validation helper====================================
+    public void validateSerialNo(MasApplication app) {
+        List<MasApplication> siblings = masApplicationRepo.findByParentId(app.getParentId());
+
+        boolean duplicateExists = siblings.stream()
+                .anyMatch(s -> !s.getAppId().equals(app.getAppId()) &&
+                        Objects.equals(s.getSerialNo(), app.getSerialNo()));
+
+        if (duplicateExists) {
+            throw new IllegalArgumentException(
+                    String.format("Duplicate serial number %d found under parentId=%s",
+                            app.getSerialNo(), app.getParentId()));
+        }
+    }
+
 }

@@ -11,4 +11,5 @@ public class MasApplicationRequest {
     private String parentId;
     private String url;
     private String status;
+    private Long serialNo;
 }

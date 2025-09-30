@@ -44,6 +44,9 @@ public class MasApplication {
     @Column(name = "app_sequence_no")
     private Long appSequenceNo;
 
+    @Column(name = "serial_no")
+    private Long serialNo;
+
     @OneToMany(mappedBy = "app")
     private Set<TemplateApplication> templateApplications = new LinkedHashSet<>();
 

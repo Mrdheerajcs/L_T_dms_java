@@ -13,6 +13,7 @@ import java.time.Instant;
 @Table(name = "role_template")
 public class RoleTemplate {
 
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "role_template_id", nullable = false)

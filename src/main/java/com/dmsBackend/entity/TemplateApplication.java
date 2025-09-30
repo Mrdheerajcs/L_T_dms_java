@@ -14,6 +14,7 @@ import java.time.Instant;
 @Table(name = "template_application")
 public class TemplateApplication {
 
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "temp_app_id", nullable = false)
