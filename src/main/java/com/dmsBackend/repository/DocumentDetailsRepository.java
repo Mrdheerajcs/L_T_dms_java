@@ -96,4 +96,17 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     List<DocumentDetails> findByRestoredTrue();
 
     List<DocumentDetails> findByDocumentArchive(DocumentArchive archive);
+
+    @Query("""
+        SELECT dd 
+        FROM DocumentDetails dd
+        WHERE dd.documentHeader.id = :documentHeaderId
+          AND dd.archiveJob.id = :archiveJobId
+          AND dd.version = :version
+          AND dd.archive = true
+    """)
+    List<DocumentDetails> findArchivedDocs(
+            @Param("documentHeaderId") Integer documentHeaderId,
+            @Param("archiveJobId") Long archiveJobId,
+            @Param("version") String version);
 }

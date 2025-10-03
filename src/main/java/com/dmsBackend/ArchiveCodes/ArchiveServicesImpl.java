@@ -943,6 +943,8 @@ public class ArchiveServicesImpl implements ArchiveService {
     }
 
 
+    //=================================dashboard==============================================
+
     @Override
     public List<ArchiveJobDTO> getArchiveJobs(Integer branch, Integer department, ArchiveJob.Status status) {
         List<ArchiveJob> jobs = archiveJobRepository.findByFilters(branch, department, status);
@@ -962,10 +964,50 @@ public class ArchiveServicesImpl implements ArchiveService {
                 .status(job.getStatus())
                 .totalFiles(job.getTotalFiles())
                 .archivedDocuments(job.getArchivedDocuments())
+                .failedDocuments(job.getFailedDocuments())
+                .totalDocuments(job.getTotalDocuments())
                 .archivedFiles(job.getArchivedFiles())
                 .failedFiles(job.getFailedFiles())
                 .build()
         ).toList();
+    }
+
+
+    @Override
+    public List<DocumentHeaderArchivedDTO> getGroupedArchives(Long archiveJobId) {
+        List<DocumentArchive> archives = documentArchiveRepository.findByArchivedJobId(archiveJobId);
+
+        // Group by DocumentHeader
+        Map<DocumentHeader, List<DocumentArchive>> grouped = archives.stream()
+                .collect(Collectors.groupingBy(DocumentArchive::getDocumentHeader));
+
+        // Convert to DTO
+        return grouped.entrySet().stream()
+                .map(entry -> {
+                    DocumentHeader dh = entry.getKey();
+                    List<String> versions = entry.getValue().stream()
+                            .map(DocumentArchive::getVersion)
+                            .filter(Objects::nonNull)
+                            .toList();
+
+                    return new DocumentHeaderArchivedDTO(
+                            UUID.randomUUID().toString(), // uniqueId
+                            dh.getFileNo(),
+                            dh.getTitle(),
+                            dh.getCategoryMaster(),
+                            dh.getEmployee().getBranch(),
+                            dh.getEmployee().getDepartment(),
+                            dh.getId(),
+                            archiveJobId,
+                            versions
+                    );
+                })
+                .toList();
+    }
+
+    @Override
+    public List<DocumentDetails> getArchivedDocs(Integer documentHeaderId, Long archiveJobId, String version) {
+        return documentDetailsRepository.findArchivedDocs(documentHeaderId, archiveJobId, version);
     }
 
 }

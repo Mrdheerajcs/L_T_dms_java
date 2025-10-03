@@ -1,6 +1,7 @@
 package com.dmsBackend.controller;
 
 import com.dmsBackend.ArchiveCodes.*;
+import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.repository.RetentionPolicyRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.InputStreamResource;
@@ -54,6 +55,25 @@ public class ArchiveJobController {
         List<ArchiveJobDTO> jobs = archiveService.getArchiveJobs(branchId, deptId, status);
         return ResponseEntity.ok(jobs);
     }
+
+
+    @GetMapping("/grouped/{archiveJobId}")
+    public ResponseEntity<List<DocumentHeaderArchivedDTO>> getGroupedArchives(
+            @PathVariable Long archiveJobId) {
+        return ResponseEntity.ok(archiveService.getGroupedArchives(archiveJobId));
+    }
+
+    @GetMapping("/archived/files")
+    public ResponseEntity<List<DocumentDetails>> getArchivedDocs(
+            @RequestParam Integer documentHeaderId,
+            @RequestParam Long archiveJobId,
+            @RequestParam String version) {
+        return ResponseEntity.ok(
+                archiveService.getArchivedDocs(documentHeaderId, archiveJobId, version)
+        );
+    }
+
+
 
     @PostMapping("/retry/{jobId}")
     public ResponseEntity<String> retryArchives(@PathVariable Long jobId) {

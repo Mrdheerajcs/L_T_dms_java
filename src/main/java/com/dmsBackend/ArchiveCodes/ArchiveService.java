@@ -1,5 +1,6 @@
 package com.dmsBackend.ArchiveCodes;
 
+import com.dmsBackend.entity.DocumentDetails;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
@@ -17,4 +18,8 @@ public interface ArchiveService {
     List<ArchiveJobDTO> getArchiveJobs(Integer branch, Integer department, ArchiveJob.Status status);
 
     ArchivedDelete deleteObject(ArchivedDeleteRequest request);
+
+    List<DocumentHeaderArchivedDTO> getGroupedArchives(Long archiveJobId);
+
+    List<DocumentDetails> getArchivedDocs(Integer documentHeaderId, Long archiveJobId, String version);
 }
