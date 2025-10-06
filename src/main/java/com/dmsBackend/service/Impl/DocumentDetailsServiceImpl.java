@@ -10,10 +10,7 @@ import com.dmsBackend.response.*;
 import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentsAuditLogService;
 import com.dmsBackend.service.NotificationService;
-import com.dmsBackend.utils.AuditLogUtil;
-import com.dmsBackend.utils.CurrentUser;
-import com.dmsBackend.utils.ResponseUtils;
-import com.dmsBackend.utils.SftpUtil;
+import com.dmsBackend.utils.*;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -78,11 +75,14 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     private final DocHeaderStatusService docHeaderStatusService;
 
-    public DocumentDetailsServiceImpl(DocumentDetailsRepository documentDetailsRepository, DocumentHeaderRepository documentHeaderRepository,
+    private final DocHelper docHelper;
+
+    public DocumentDetailsServiceImpl(DocumentDetailsRepository documentDetailsRepository, DocumentHeaderRepository documentHeaderRepository, DocHelper docHelper,
                                       CategoryMasterRepository categoryMasterRepository,CurrentUser currentUser , DocumentsAuditLogService documentsAuditLogService,YearMasterRepository yearMasterRepository, DocHeaderStatusService docHeaderStatusService) {
         this.documentDetailsRepository = documentDetailsRepository;
         this.documentHeaderRepository = documentHeaderRepository;
         this.categoryMasterRepository = categoryMasterRepository;
+        this.docHelper = docHelper;
         this.yearMasterRepository=yearMasterRepository;
         this.documentsAuditLogService=documentsAuditLogService;
         this.docHeaderStatusService=docHeaderStatusService;
@@ -329,13 +329,15 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         List<String> activeExt = filesTypeMasterRepository.findActiveFileExtensions(); // e.g. [".pdf",".docx"]
         Set<String> allowed = activeExt.stream().map(String::toLowerCase).collect(Collectors.toSet());
 
-        List<Map<String, String>> uploaded = new CopyOnWriteArrayList<>();
+        List<Map<String, Object>> uploaded = new CopyOnWriteArrayList<>();
         List<Map<String, String>> errors = new CopyOnWriteArrayList<>();
 
         // Thread pool capped to avoid IO thrash
         int threads = Math.max(2, Math.min(Runtime.getRuntime().availableProcessors(), 8));
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         List<Future<?>> futures = new ArrayList<>();
+
+        DocHelper docHelper = new DocHelper();
 
         for (MultipartFile f : files) {
             if (f == null || f.isEmpty()) continue;
@@ -356,17 +358,17 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                         return;
                     }
 
-                    // Basic MIME sniff (optional)
+                    // MIME type
                     String contentType = f.getContentType() != null ? f.getContentType() : "application/octet-stream";
 
-                    // Sanitize file name only (no timestamp)
+                    // Sanitize file name
                     String safeName = original.replaceAll("[^a-zA-Z0-9._-]", "_");
 
-                    // ✅ Local directory path
+                    // Directory path
                     Path targetDir = Paths.get(documentStoragePath, relativeDir);
-                    Files.createDirectories(targetDir); // ensure directory exists
+                    Files.createDirectories(targetDir);
 
-                    // ✅ Local file path
+                    // File path
                     Path targetFile = targetDir.resolve(safeName);
 
                     // Save locally
@@ -374,12 +376,26 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                         Files.copy(in, targetFile, StandardCopyOption.REPLACE_EXISTING);
                     }
 
+                    // Extract page/sheet/slide count
+                    int pageCount = docHelper.getPageCount(targetFile, ext);
+
+                    // File size formatting
+                    long sizeBytes = f.getSize();
+                    String humanSize = docHelper.humanReadableSize(sizeBytes);
+
+                    // Response entry
                     String relPath = relativeDir + "/" + safeName;
-                    uploaded.add(Map.of(
-                            "originalName", original,
-                            "storedName", safeName,
-                            "relativePath", relPath,
-                            "contentType", contentType));
+                    Map<String, Object> fileMeta = new LinkedHashMap<>();
+                    fileMeta.put("originalName", original);
+                    fileMeta.put("storedName", safeName);
+                    fileMeta.put("path", relPath);
+                    fileMeta.put("contentType", contentType);
+                    fileMeta.put("fileSizeBytes", sizeBytes);
+                    fileMeta.put("fileSizeHuman", humanSize);
+                    fileMeta.put("fileType", ext);
+                    fileMeta.put("pageCount", pageCount);
+
+                    uploaded.add(fileMeta);
 
                 } catch (Exception ex) {
                     errors.add(Map.of("file", original, "error", ex.getMessage()));
@@ -388,14 +404,14 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         }
 
         for (Future<?> fu : futures) {
-            try { fu.get(); }
-            catch (InterruptedException ie) {
+            try {
+                fu.get();
+            } catch (InterruptedException ie) {
                 Thread.currentThread().interrupt();
-                errors.add(Map.of("file","unknown","error","Interrupted"));
-            }
-            catch (ExecutionException ee) {
-                errors.add(Map.of("file","unknown","error",
-                        ee.getCause()!=null ? ee.getCause().getMessage() : ee.getMessage()));
+                errors.add(Map.of("file", "unknown", "error", "Interrupted"));
+            } catch (ExecutionException ee) {
+                errors.add(Map.of("file", "unknown", "error",
+                        ee.getCause() != null ? ee.getCause().getMessage() : ee.getMessage()));
             }
         }
         pool.shutdown();
@@ -405,8 +421,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         resp.put("errors", errors);
         return resp;
     }
-
-
 
 
     // ---------- Helpers ----------
@@ -421,6 +435,14 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         return (i >= 0) ? filename.substring(i) : "";
     }
 
+    private String humanReadableSize(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        int exp = (int) (Math.log(bytes) / Math.log(1024));
+        char unit = "KMGTPE".charAt(exp - 1);
+        return String.format("%.2f %sB", bytes / Math.pow(1024, exp), unit);
+    }
+
+
 
     @Override
     public void saveFileDetails(DocumentHeader header, List<DocumentSaveRequest.FilePathVersion> files, String actor) {
@@ -434,6 +456,11 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             d.setVersion(fpv.getVersion());
             d.setDocumentHeader(header);
             d.setStatus(DocApprovalStatus.PENDING); // default
+            d.setMimeType(fpv.getMimeType());
+            d.setFileType(fpv.getFileType());
+            d.setFileSizeBytes(fpv.getFileSizeBytes());
+            d.setFileSizeHuman(fpv.getFileSizeHuman());
+            d.setPageCounts(fpv.getPageCounts());
             d.setCreatedOn(now);
             d.setUpdatedOn(now);
             d.setCreatedBy(actor);
@@ -843,6 +870,11 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 documentDetails.setVersion(newFile.getVersion());
                 documentDetails.setDocumentHeader(documentHeader);
                 documentDetails.setYearMaster(newYearMaster);
+                documentDetails.setPageCounts(newFile.getPageCounts());
+                documentDetails.setFileSizeHuman(newFile.getFileSizeHuman());
+                documentDetails.setFileSizeBytes(newFile.getFileSizeBytes());
+                documentDetails.setMimeType(newFile.getMimeType());
+                documentDetails.setFileType(newFile.getFileType());
                 documentDetails.setCreatedOn(new Timestamp(System.currentTimeMillis()));
 
                 documentDetailsRepository.save(documentDetails);

@@ -968,6 +968,7 @@ public class ArchiveServicesImpl implements ArchiveService {
                 .totalDocuments(job.getTotalDocuments())
                 .archivedFiles(job.getArchivedFiles())
                 .failedFiles(job.getFailedFiles())
+                .totalVersion(documentArchiveRepository.findByArchiveJob(job).toArray().length)
                 .build()
         ).toList();
     }
@@ -990,6 +991,12 @@ public class ArchiveServicesImpl implements ArchiveService {
                             .filter(Objects::nonNull)
                             .toList();
 
+                    String status = entry.getValue().stream()
+                            .map(DocumentArchive::getStatus)
+                            .filter(Objects::nonNull)
+                            .distinct()
+                            .collect(Collectors.joining(", "));
+
                     return new DocumentHeaderArchivedDTO(
                             UUID.randomUUID().toString(), // uniqueId
                             dh.getFileNo(),
@@ -999,7 +1006,9 @@ public class ArchiveServicesImpl implements ArchiveService {
                             dh.getEmployee().getDepartment(),
                             dh.getId(),
                             archiveJobId,
-                            versions
+                            versions,
+                            documentDetailsRepository.countByArchiveJob_IdAndDocumentHeader_Id(archiveJobId,dh.getId()),
+                            status
                     );
                 })
                 .toList();

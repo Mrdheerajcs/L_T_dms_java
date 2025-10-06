@@ -119,4 +119,12 @@ public class DocumentDetails {
 
     @Column(name = "updated_by")
     private String updatedBy;
+
+
+    // file data
+    private String mimeType;
+    private String fileType;
+    private String fileSizeBytes;
+    private String fileSizeHuman;
+    private Integer pageCounts;
 }

@@ -654,10 +654,38 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     }
 
     //Find All Approved Document For User
+//    @Override
+//    public List<DocumentHeader> getAllApprovedByEmployeeId(Integer employeeId) {
+//        return documentHeaderRepository.findAllByEmployeeIdAndApprovalStatuses(employeeId, List.of(DocApprovalStatus.APPROVED.name(), DocApprovalStatus.PARTIALLY_APPROVED.name()));
+//    }
+
     @Override
     public List<DocumentHeader> getAllApprovedByEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.findAllByEmployeeIdAndApprovalStatuses(employeeId, List.of(DocApprovalStatus.APPROVED.name(), DocApprovalStatus.PARTIALLY_APPROVED.name()));
+        List<DocumentHeader> headers = documentHeaderRepository
+                .findAllByEmployeeIdAndApprovalStatuses(
+                        employeeId,
+                        List.of(DocApprovalStatus.APPROVED.name(),
+                                DocApprovalStatus.PARTIALLY_APPROVED.name())
+                );
+
+        headers.forEach(header -> {
+            if (header.getDocumentDetails() != null) {
+                // group by version and then flatten
+                List<DocumentDetails> rearranged = header.getDocumentDetails().stream()
+                        .collect(Collectors.groupingBy(DocumentDetails::getVersion,
+                                LinkedHashMap::new, Collectors.toList())) // keep insertion order
+                        .values()
+                        .stream()
+                        .flatMap(List::stream)
+                        .collect(Collectors.toList());
+
+                header.setDocumentDetails(rearranged);
+            }
+        });
+
+        return headers;
     }
+
 
     //Find All Reject Document For User
     @Override

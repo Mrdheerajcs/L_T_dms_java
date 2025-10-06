@@ -29,6 +29,54 @@ public class DocumentSaveRequest {
         private String path;
         private String version;
 
+        private String mimeType;
+
+        public Integer getPageCounts() {
+            return pageCounts;
+        }
+
+        public void setPageCounts(Integer pageCounts) {
+            this.pageCounts = pageCounts;
+        }
+
+        private Integer pageCounts;
+
+        public String getMimeType() {
+            return mimeType;
+        }
+
+        public void setMimeType(String mimeType) {
+            this.mimeType = mimeType;
+        }
+
+        public String getFileType() {
+            return fileType;
+        }
+
+        public void setFileType(String fileType) {
+            this.fileType = fileType;
+        }
+
+        public String getFileSizeBytes() {
+            return fileSizeBytes;
+        }
+
+        public void setFileSizeBytes(String fileSizeBytes) {
+            this.fileSizeBytes = fileSizeBytes;
+        }
+
+        public String getFileSizeHuman() {
+            return fileSizeHuman;
+        }
+
+        public void setFileSizeHuman(String fileSizeHuman) {
+            this.fileSizeHuman = fileSizeHuman;
+        }
+
+        private String fileType;
+        private String fileSizeBytes;
+        private String fileSizeHuman;
+
         public Long getYearId() {
             return yearId;
         }

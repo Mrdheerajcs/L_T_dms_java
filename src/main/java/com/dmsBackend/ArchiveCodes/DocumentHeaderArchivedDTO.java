@@ -22,5 +22,7 @@ public class DocumentHeaderArchivedDTO {
     private Integer documentHeaderId;
     private Long archiveJobId;
     private List<String> versions; // grouped versions
+    private Integer files;
+    private String status;
 }
 

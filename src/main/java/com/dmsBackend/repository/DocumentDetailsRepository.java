@@ -84,6 +84,8 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
 
     List<DocumentDetails> findByArchiveJobAndDocumentHeader(ArchiveJob archiveJob, DocumentHeader documentHeader);
 
+    Integer countByArchiveJob_IdAndDocumentHeader_Id(Long archiveJobId, Integer documentHeaderId);
+
 
     List<DocumentDetails> findByDocumentArchiveAndArchivalStatus(DocumentArchive archive, String archived);
 
