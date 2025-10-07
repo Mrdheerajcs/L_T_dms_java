@@ -439,64 +439,70 @@ public class DocumentController {
 
             // 🔍 Step 1: Lookup document by docName
             DocumentDetails doc = documentDetailsRepository.findByDocName(fileName);
-            if (doc == null) {
-                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+
+            // ⚡ Case A: File exists on disk even if DB record missing
+            ResponseEntity<Resource> localResponse = serveFromLocal(branch, department, year, category, version, fileName);
+            if (localResponse.getStatusCode().is2xxSuccessful()) {
+                if (doc == null) {
+                    log.warn("⚠️ File '{}' not found in DB but exists locally — serving directly.", fileName);
+                }
+                return localResponse; // ✅ Serve file directly
             }
 
-            // 🔍 Step 2: If NOT archived → serve from storage folder
-            if (!Boolean.TRUE.equals(doc.getArchive())) {
-                return serveFromLocal(branch, department, year, category, version, fileName);
-            }
-
-            // 🔍 Step 3: Archived → handle restoration
-            if ("ARCHIVED".equalsIgnoreCase(doc.getArchivalStatus())) {
-                DocumentArchive archive = doc.getDocumentArchive();
-                if (archive == null) {
-                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+            // ⚡ Case B: DB entry present but archived → handle normally
+            if (doc != null) {
+                if (!Boolean.TRUE.equals(doc.getArchive())) {
+                    return serveFromLocal(branch, department, year, category, version, fileName);
                 }
 
-                // ⚡ First check: maybe already restored & file exists
-                ResponseEntity<Resource> existingResponse = serveFromLocal(branch, department, year, category, version, fileName);
-                if (existingResponse.getStatusCode().is2xxSuccessful()) {
-                    log.info("✅ File already restored, skipping restore API call: {}", fileName);
-                    return existingResponse;
-                }
-
-                // ✅ Build request payload
-                Map<String, Object> restoreRequest = new HashMap<>();
-                restoreRequest.put("collectionName", archive.getCollectionName());
-                restoreRequest.put("destinationServer", archive.getSourceServer());
-                restoreRequest.put("filePathRoot", archive.getFilePathRoot());
-                restoreRequest.put("instance", 0);
-                restoreRequest.put("objectName", archive.getObjectName());
-                restoreRequest.put("options", " ");
-                restoreRequest.put("priority", archive.getPriority() != null ? archive.getPriority() : 50);
-                restoreRequest.put("qos", 0);
-
-                boolean restored = archiveServices.restoreFile(restoreRequest);
-
-                if (restored) {
-                    documentDetailsRepository.markRestored(archive);
-
-                    // ⏳ Retry check: wait until file appears
-                    int maxAttempts = 5;
-                    for (int attempt = 0; attempt < maxAttempts; attempt++) {
-                        ResponseEntity<Resource> fileResponse =
-                                serveFromLocal(branch, department, year, category, version, fileName);
-
-                        if (fileResponse.getStatusCode().is2xxSuccessful()) {
-                            return fileResponse; // ✅ File ready
-                        }
-                        Thread.sleep(2000); // wait 2s before retry
+                if ("ARCHIVED".equalsIgnoreCase(doc.getArchivalStatus())) {
+                    DocumentArchive archive = doc.getDocumentArchive();
+                    if (archive == null) {
+                        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
                     }
 
-                    // ❌ File not available after retries
-                    return ResponseEntity.status(HttpStatus.ACCEPTED).body(null); // 202 = still processing
-                } else {
-                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(null);
+                    // ✅ Check again before restoring
+                    ResponseEntity<Resource> existingResponse = serveFromLocal(branch, department, year, category, version, fileName);
+                    if (existingResponse.getStatusCode().is2xxSuccessful()) {
+                        log.info("✅ File already restored, skipping restore API call: {}", fileName);
+                        return existingResponse;
+                    }
+
+                    // 🧩 Prepare restore payload
+                    Map<String, Object> restoreRequest = new HashMap<>();
+                    restoreRequest.put("collectionName", archive.getCollectionName());
+                    restoreRequest.put("destinationServer", archive.getSourceServer());
+                    restoreRequest.put("filePathRoot", archive.getFilePathRoot());
+                    restoreRequest.put("instance", 0);
+                    restoreRequest.put("objectName", archive.getObjectName());
+                    restoreRequest.put("options", " ");
+                    restoreRequest.put("priority", archive.getPriority() != null ? archive.getPriority() : 50);
+                    restoreRequest.put("qos", 0);
+
+                    boolean restored = archiveServices.restoreFile(restoreRequest);
+
+                    if (restored) {
+                        documentDetailsRepository.markRestored(archive);
+
+                        // ⏳ Retry check until file available
+                        int maxAttempts = 5;
+                        for (int attempt = 0; attempt < maxAttempts; attempt++) {
+                            ResponseEntity<Resource> fileResponse =
+                                    serveFromLocal(branch, department, year, category, version, fileName);
+                            if (fileResponse.getStatusCode().is2xxSuccessful()) {
+                                return fileResponse;
+                            }
+                            Thread.sleep(2000);
+                        }
+
+                        return ResponseEntity.status(HttpStatus.ACCEPTED).body(null); // still processing
+                    } else {
+                        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(null);
+                    }
                 }
             }
 
+            // ❌ If neither DB nor file found
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
 
         } catch (Exception e) {
@@ -504,6 +510,8 @@ public class DocumentController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(null);
         }
     }
+
+
 
     //helper for download
 
