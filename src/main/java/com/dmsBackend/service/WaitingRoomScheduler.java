@@ -1,6 +1,7 @@
 package com.dmsBackend.service;
 
 import com.dmsBackend.entity.WaitingRoom;
+import com.dmsBackend.entity.WaitingRoomStatus;
 import com.dmsBackend.repository.WaitingRoomRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -85,6 +86,7 @@ public class WaitingRoomScheduler {
                     wr.setFileType(fileType); // ✅ save extension
                     wr.setFilepath(file.getAbsolutePath());
                     wr.setCreatedOn(Timestamp.from(Instant.now()));
+                    wr.setStatus(WaitingRoomStatus.PENDING);
 
                     waitingRoomRepository.save(wr);
                     System.out.println("✅ Saved file details: " + fileName);

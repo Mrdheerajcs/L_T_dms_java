@@ -36,4 +36,9 @@ public class WaitingRoom {
 
     @Column(name="createdOn")
     private Timestamp createdOn;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", columnDefinition = "ENUM('PENDING','MOVED','FAILED')")
+    private WaitingRoomStatus status; // e.g. "PENDING", "MOVED", "FAILED"
 }
+
