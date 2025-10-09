@@ -327,12 +327,14 @@ public class DocumentController {
             @RequestParam("year") String year,
             @RequestParam("branch") String branch,
             @RequestParam("department") String department,
-            @RequestParam("version") String version) {
+            @RequestParam("version") String version,
+            @RequestParam(value = "waitingRoomIds", required = false) List<Integer> waitingRoomIds) { // ✅ Add this
         try {
-            Map<String, Object> result = documentDetailsService.uploadFiles(files, branch, department, category, year, version);
+            Map<String, Object> result = documentDetailsService.uploadFiles(
+                    files, branch, department, category, year, version, waitingRoomIds); // ✅ Pass it
 
-            List<String> uploadedFiles = (List<String>) result.get("uploadedFiles");
-            List<String> errors = (List<String>) result.get("errors");
+            List<Map<String, Object>> uploadedFiles = (List<Map<String, Object>>) result.get("uploadedFiles");
+            List<Map<String, String>> errors = (List<Map<String, String>>) result.get("errors");
 
             Map<String, Object> response = new HashMap<>();
             response.put("uploadedFiles", uploadedFiles);
@@ -347,7 +349,7 @@ public class DocumentController {
             logger.error("Error occurred during file upload: {}", e.getMessage());
             Map<String, Object> errorResponse = new HashMap<>();
             errorResponse.put("uploadedFiles", Collections.emptyList());
-            errorResponse.put("errors", List.of("Error uploading files: " + e.getMessage()));
+            errorResponse.put("errors", List.of(Map.of("file", "unknown", "error", e.getMessage())));
 
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
         }

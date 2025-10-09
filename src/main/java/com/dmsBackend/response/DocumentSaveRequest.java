@@ -1,6 +1,7 @@
 package com.dmsBackend.response;
 
 import com.dmsBackend.entity.DocumentHeader;
+import lombok.Data;
 
 import java.util.List;
 
@@ -25,11 +26,17 @@ public class DocumentSaveRequest {
         this.filePaths = filePaths;
     }
 
+    @Data
     public static class FilePathVersion {
         private String path;
         private String version;
 
         private String mimeType;
+
+        private String displayName;
+
+        private Integer waitingRoomId; // Add this
+        private Boolean isWaitingRoomFile; // Add this
 
         public Integer getPageCounts() {
             return pageCounts;

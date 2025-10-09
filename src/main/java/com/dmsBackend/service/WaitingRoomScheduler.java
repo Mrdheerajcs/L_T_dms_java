@@ -4,6 +4,7 @@ import com.dmsBackend.entity.WaitingRoom;
 import com.dmsBackend.entity.WaitingRoomStatus;
 import com.dmsBackend.repository.WaitingRoomRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -12,7 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.File;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WaitingRoomScheduler {
@@ -98,4 +101,36 @@ public class WaitingRoomScheduler {
             }
         }
     }
+
+
+
+    @Transactional
+    public void updateStatusToMoved(List<Integer> waitingRoomIds) {
+        try {
+            List<WaitingRoom> rooms = waitingRoomRepository.findAllById(waitingRoomIds);
+            for (WaitingRoom room : rooms) {
+                room.setStatus(WaitingRoomStatus.MOVED);
+                waitingRoomRepository.save(room);
+            }
+            log.info("Updated {} waiting room entries to MOVED status", waitingRoomIds.size());
+        } catch (Exception e) {
+            log.error("Failed to update waiting room status to MOVED", e);
+        }
+    }
+
+    @Transactional
+    public void updateStatusToFailed(List<Integer> waitingRoomIds) {
+        try {
+            List<WaitingRoom> rooms = waitingRoomRepository.findAllById(waitingRoomIds);
+            for (WaitingRoom room : rooms) {
+                room.setStatus(WaitingRoomStatus.FAILED);
+                waitingRoomRepository.save(room);
+            }
+            log.info("Updated {} waiting room entries to FAILED status", waitingRoomIds.size());
+        } catch (Exception e) {
+            log.error("Failed to update waiting room status to FAILED", e);
+        }
+    }
+
+
 }

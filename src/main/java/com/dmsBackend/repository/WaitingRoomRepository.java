@@ -23,7 +23,8 @@ public interface WaitingRoomRepository extends JpaRepository<WaitingRoom, Intege
 
     Optional<WaitingRoom> findByFilepath(String filepath);
 
-    // ✅ Only fetch pending files
-    List<WaitingRoom> findByStatus(WaitingRoomStatus status);
+
+    List<WaitingRoom> findByStatusIn(List<WaitingRoomStatus> statuses);
+
 
 }

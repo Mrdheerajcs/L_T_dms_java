@@ -16,8 +16,10 @@ public interface DocumentDetailsService {
 
 
     @Transactional
-    Map<String, Object> uploadFiles(List<MultipartFile> files, String branch, String department, String category, String year, String version);
-
+    Map<String, Object> uploadFiles(List<MultipartFile> files,
+                                    String branch, String department, String category,
+                                    String year, String version,
+                                    List<Integer> waitingRoomIds); // ✅ Add parameter
 //    void saveFileDetails(DocumentHeader documentHeader, List<DocumentSaveRequest.FilePathVersion> filePaths);
 
     void saveFileDetails(DocumentHeader header, List<DocumentSaveRequest.FilePathVersion> files, String actor);
@@ -40,6 +42,10 @@ public interface DocumentDetailsService {
     List<FileTypeCountDTO> getTop10FileTypesByYear();
 
     ApiResponse<FileCompareResponse> compareFiles(FileCompareRequest request);
+
+    List<Integer> saveFileDetailsWithWaitingRoom(DocumentHeader header,
+                                                 List<DocumentSaveRequest.FilePathVersion> filePaths,
+                                                 String userEmail);
 
 
 }

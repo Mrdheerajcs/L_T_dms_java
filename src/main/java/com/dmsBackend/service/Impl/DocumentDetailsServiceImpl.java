@@ -10,6 +10,7 @@ import com.dmsBackend.response.*;
 import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentsAuditLogService;
 import com.dmsBackend.service.NotificationService;
+import com.dmsBackend.service.WaitingRoomScheduler;
 import com.dmsBackend.utils.*;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,6 +62,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     @Value("${document.archive.path}")
     private String documentArchivePath;
+    @Value("${waitingroom.storage.path}")
+    private String waitingRoomStoragePath;
+    @Autowired
+    private WaitingRoomScheduler waitingRoomScheduler;
+    @Autowired
+    private WaitingRoomRepository waitingRoomRepository;
+
 
     @Value("${document.sftp.host}") private String sftpHost;
     @Value("${document.sftp.port}") private int sftpPort;
@@ -313,7 +321,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     @Override
     public Map<String, Object> uploadFiles(List<MultipartFile> files,
                                            String branch, String department, String category,
-                                           String year, String version) {
+                                           String year, String version,
+                                           List<Integer> waitingRoomIds) {
 
         // Sanitize path segments
         branch = sanitizeSegment(branch);
@@ -322,23 +331,92 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         year = sanitizeSegment(year);
         version = sanitizeSegment(version);
 
-        // Build relative directory
+        // Build relative directory (without full path)
         String relativeDir = String.format("%s/%s/%s/%s/%s", branch, department, year, category, version);
 
         final long MAX_FILE_BYTES = 100L * 1024 * 1024; // 100 MB
-        List<String> activeExt = filesTypeMasterRepository.findActiveFileExtensions(); // e.g. [".pdf",".docx"]
+        List<String> activeExt = filesTypeMasterRepository.findActiveFileExtensions();
         Set<String> allowed = activeExt.stream().map(String::toLowerCase).collect(Collectors.toSet());
 
         List<Map<String, Object>> uploaded = new CopyOnWriteArrayList<>();
         List<Map<String, String>> errors = new CopyOnWriteArrayList<>();
 
-        // Thread pool capped to avoid IO thrash
         int threads = Math.max(2, Math.min(Runtime.getRuntime().availableProcessors(), 8));
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         List<Future<?>> futures = new ArrayList<>();
 
         DocHelper docHelper = new DocHelper();
 
+        // ✅ FIRST: Move waiting room files before processing new uploads
+        if (waitingRoomIds != null && !waitingRoomIds.isEmpty()) {
+            List<Integer> successfullyMovedIds = new ArrayList<>();
+
+            for (Integer waitingRoomId : waitingRoomIds) {
+                try {
+                    WaitingRoom waitingRoomFile = waitingRoomRepository.findById(waitingRoomId)
+                            .orElseThrow(() -> new RuntimeException("Waiting room file not found: " + waitingRoomId));
+
+                    // Get the file name from the waiting room file path
+                    String waitingRoomFilePath = waitingRoomFile.getFilepath();
+                    String fileName = Paths.get(waitingRoomFilePath).getFileName().toString();
+
+                    // Source path in waiting room storage
+                    Path sourcePath = Paths.get(waitingRoomStoragePath, fileName);
+
+                    // Check if source file exists
+                    if (!Files.exists(sourcePath)) {
+                        throw new RuntimeException("Source file not found in waiting room: " + sourcePath);
+                    }
+
+                    // Target directory in document storage
+                    Path targetDir = Paths.get(documentStoragePath, relativeDir);
+                    Files.createDirectories(targetDir);
+
+                    // Target path in document storage
+                    Path targetPath = targetDir.resolve(fileName);
+
+                    // Move the file
+                    Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+
+                    // Get file info after move
+                    long fileSize = Files.size(targetPath);
+                    String fileExtension = getFileExtension(fileName).toLowerCase();
+
+                    // Add to uploaded list
+                    Map<String, Object> fileMeta = new LinkedHashMap<>();
+                    fileMeta.put("originalName", waitingRoomFile.getDocumentName());
+                    fileMeta.put("storedName", fileName);
+                    fileMeta.put("path", relativeDir + "/" + fileName); // Relative path only
+                    fileMeta.put("contentType", Files.probeContentType(targetPath));
+                    fileMeta.put("fileSizeBytes", fileSize);
+                    fileMeta.put("fileSizeHuman", docHelper.humanReadableSize(fileSize));
+                    fileMeta.put("fileType", fileExtension);
+                    fileMeta.put("pageCount", docHelper.getPageCount(targetPath, fileExtension));
+                    fileMeta.put("waitingRoomId", waitingRoomId);
+                    fileMeta.put("isWaitingRoomFile", true);
+
+                    uploaded.add(fileMeta);
+                    successfullyMovedIds.add(waitingRoomId);
+
+                    log.info("Successfully moved waiting room file {} from {} to {}",
+                            waitingRoomId, sourcePath, targetPath);
+
+                } catch (Exception ex) {
+                    log.error("Failed to move waiting room file: {}", waitingRoomId, ex);
+                    errors.add(Map.of("waitingRoomId", waitingRoomId.toString(), "error", ex.getMessage()));
+                    // Mark as FAILED immediately if move fails
+                    waitingRoomScheduler.updateStatusToFailed(List.of(waitingRoomId));
+                }
+            }
+
+            // ✅ Update status to MOVED for successfully moved files
+            if (!successfullyMovedIds.isEmpty()) {
+                waitingRoomScheduler.updateStatusToMoved(successfullyMovedIds);
+                log.info("Updated {} waiting room files to MOVED status", successfullyMovedIds.size());
+            }
+        }
+
+        // ✅ SECOND: Process new file uploads (regular files)
         for (MultipartFile f : files) {
             if (f == null || f.isEmpty()) continue;
 
@@ -383,7 +461,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     long sizeBytes = f.getSize();
                     String humanSize = docHelper.humanReadableSize(sizeBytes);
 
-                    // Response entry
+                    // Response entry - use relative path only
                     String relPath = relativeDir + "/" + safeName;
                     Map<String, Object> fileMeta = new LinkedHashMap<>();
                     fileMeta.put("originalName", original);
@@ -403,6 +481,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             }));
         }
 
+        // Wait for all upload tasks to complete
         for (Future<?> fu : futures) {
             try {
                 fu.get();
@@ -421,6 +500,15 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         resp.put("errors", errors);
         return resp;
     }
+
+    // Helper method to get file extension
+    private String getFileExtension(String fileName) {
+        int lastDotIndex = fileName.lastIndexOf('.');
+        return (lastDotIndex > 0) ? fileName.substring(lastDotIndex + 1) : "";
+    }
+
+
+
 
 
     // ---------- Helpers ----------
@@ -1235,4 +1323,69 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         logger.warn("File not found in both storage and archive: {}", cleaned);
         return primary;
     }
+
+
+
+
+
+    @Override
+    @Transactional
+    public List<Integer> saveFileDetailsWithWaitingRoom(DocumentHeader header,
+                                                        List<DocumentSaveRequest.FilePathVersion> filePaths,
+                                                        String userEmail) {
+        List<Integer> waitingRoomIds = new ArrayList<>();
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
+        for (DocumentSaveRequest.FilePathVersion fp : filePaths) {
+            DocumentDetails detail = new DocumentDetails();
+            detail.setDocumentHeader(header);
+            detail.setPath(fp.getPath());
+            detail.setVersion(fp.getVersion());
+            detail.setStatus(DocApprovalStatus.PENDING);
+
+            // Extract file name from path
+            String fileName = fp.getPath();
+            if (fileName.contains("/")) {
+                fileName = fileName.substring(fileName.lastIndexOf("/") + 1);
+            }
+            detail.setDocName(fileName);
+
+            // ✅ Handle YearMaster lookup
+            if (fp.getYearId() != null) {
+                YearMaster year = yearMasterRepository.findById(fp.getYearId().intValue())
+                        .orElseThrow(() -> new ResourceNotFoundException("Year not found with ID: " + fp.getYearId()));
+                detail.setYearMaster(year);
+            }
+
+            // ✅ File metadata
+            detail.setFileType(fp.getFileType());
+            detail.setMimeType(fp.getMimeType());
+            detail.setFileSizeBytes(fp.getFileSizeBytes());
+            detail.setFileSizeHuman(fp.getFileSizeHuman());
+            detail.setPageCounts(fp.getPageCounts());
+
+            // ✅ Handle Waiting Room reference properly
+            if (Boolean.TRUE.equals(fp.getIsWaitingRoomFile()) && fp.getWaitingRoomId() != null) {
+                WaitingRoom waitingRoom = waitingRoomRepository.findById(fp.getWaitingRoomId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Waiting room not found with ID: " + fp.getWaitingRoomId()));
+                detail.setWaitingRoomId(waitingRoom);  // ✅ Assign entity, not ID
+                waitingRoomIds.add(fp.getWaitingRoomId());
+            }
+
+            // ✅ Audit fields
+            detail.setCreatedOn(now);
+            detail.setCreatedBy(userEmail);
+            detail.setUpdatedOn(now);
+            detail.setUpdatedBy(userEmail);
+            detail.setArchive(false);
+            detail.setRestored(false);
+
+            documentDetailsRepository.save(detail);
+        }
+
+        return waitingRoomIds;
+    }
+
+
+
 }

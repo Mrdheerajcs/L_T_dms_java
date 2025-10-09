@@ -29,7 +29,10 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -68,6 +71,16 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     private CurrentUser currentUser;
     @Autowired
     private AuditLogUtil auditLogUtil;
+    @Autowired
+    WaitingRoomScheduler waitingRoomScheduler;
+    @Autowired
+    WaitingRoomRepository waitingRoomRepository;
+
+    @Value("${document.storage.path}")
+    private String documentStoragePath;
+
+    @Value("${waitingroom.storage.path}")
+    private String waitingRoomStoragePath;
 
 
     private final DocumentDetailsService documentDetailsService;
@@ -165,6 +178,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     public ApiResponse<Map<String, Object>> saveDocumentWithFiles(DocumentSaveRequest req,
                                                                   HttpServletRequest request) {
         ApiResponse<Map<String, Object>> api = new ApiResponse<>();
+        List<Integer> waitingRoomIdsToRollback = new ArrayList<>(); // Track files that need rollback
+
         try {
             // 1️⃣ Resolve full employee
             DocumentHeader header = req.getDocumentHeader();
@@ -172,14 +187,22 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
             header.setEmployee(emp);
 
-            // 1️⃣.1️⃣ Resolve full category (prevent null name issue)
+            // 1️⃣.1️⃣ Resolve full category
             if (header.getCategoryMaster() != null && header.getCategoryMaster().getId() != null) {
                 CategoryMaster category = categoryMasterRepository.findById(header.getCategoryMaster().getId())
                         .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
                 header.setCategoryMaster(category);
             }
 
-            // 2️⃣ Init audit fields
+            // 2️⃣ Extract waiting room IDs from file paths for rollback tracking
+            List<Integer> waitingRoomIdsInRequest = req.getFilePaths().stream()
+                    .filter(fp -> fp.getWaitingRoomId() != null)
+                    .map(fp -> fp.getWaitingRoomId())
+                    .collect(Collectors.toList());
+
+            waitingRoomIdsToRollback.addAll(waitingRoomIdsInRequest);
+
+            // 3️⃣ Init audit fields
             Timestamp now = new Timestamp(System.currentTimeMillis());
             header.setCreatedOn(now);
             header.setUpdatedOn(now);
@@ -188,10 +211,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             header.setUpdatedBy(emp.getEmail());
 
             log.info("Saving document header");
-            // Save temporarily to get an ID
             DocumentHeader savedHeader = documentHeaderRepository.save(header);
 
-            // 3️⃣ Generate QR code path after ID
+            // 4️⃣ Generate QR code
             try {
                 String qrCodePath = qrCodeGenerator.generateQRCodeForDocument(savedHeader);
                 savedHeader.setQrPath(qrCodePath);
@@ -200,22 +222,25 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 savedHeader.setQrPath(null);
             }
 
-            // Save again with QR path
             savedHeader = documentHeaderRepository.save(savedHeader);
 
-            // 4️⃣ Save file details
+            // 5️⃣ Save file details
             log.info("Saving file details");
-            documentDetailsService.saveFileDetails(savedHeader, req.getFilePaths(), emp.getEmail());
+            documentDetailsService.saveFileDetailsWithWaitingRoom(
+                    savedHeader, req.getFilePaths(), emp.getEmail());
 
-            // 5️⃣ Recalculate header status
+            // 6️⃣ Recalculate header status
             docHeaderStatusService.recalcAndUpdateHeaderStatus(savedHeader, emp.getEmail());
             documentHeaderRepository.save(savedHeader);
 
-            // 6️⃣ Fetch all saved details
+            // 7️⃣ Fetch all saved details
             List<DocumentDetailsResponse> details =
                     documentDetailsService.findDocumentsByHeaderId(savedHeader.getId());
 
-            // 7️⃣ Audit log (one per file)
+            // 8️⃣ Clear rollback list since save was successful
+            waitingRoomIdsToRollback.clear();
+
+            // 9️⃣ Audit log
             for (DocumentDetailsResponse fileDetail : details) {
                 Map<String, Object> detailsJson = new HashMap<>();
                 detailsJson.put("title", savedHeader.getTitle());
@@ -246,14 +271,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 );
             }
 
-            // 8️⃣ Notifications (best effort)
+            // 🔟 Notifications
             try {
                 notificationService.createNewDocumentSavedNotification(savedHeader);
             } catch (Exception ex) {
                 log.warn("Notification failed for header {}", savedHeader.getId(), ex);
             }
 
-            // 9️⃣ Prepare response
+            // 🔟.1️⃣ Prepare response
             Map<String, Object> data = new HashMap<>();
             data.put("documentHeader", savedHeader);
             data.put("documentDetails", details);
@@ -262,28 +287,24 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             api.setMessage("Document and files saved successfully");
             api.setResponse(data);
 
-        } catch (ResourceConflictException e) {
-            api.setStatus(HttpStatus.CONFLICT.value());
-            api.setMessage(e.getMessage());
-            auditLogUtil.logDocumentAction(null, "UploadDocument", "Create", "Failure",
-                    null, null, Map.of("error", e.getMessage()), request);
-
-        } catch (ResourceNotFoundException e) {
-            api.setStatus(HttpStatus.NOT_FOUND.value());
-            api.setMessage(e.getMessage());
-            auditLogUtil.logDocumentAction(null, "UploadDocument", "Create", "Failure",
-                    null, null, Map.of("error", e.getMessage()), request);
-
-        } catch (IllegalArgumentException e) {
-            api.setStatus(HttpStatus.BAD_REQUEST.value());
-            api.setMessage(e.getMessage());
-            auditLogUtil.logDocumentAction(null, "UploadDocument", "Create", "Failure",
-                    null, null, Map.of("error", e.getMessage()), request);
-
         } catch (Exception e) {
             log.error("Error saving document and files", e);
+
+            // ❌ Rollback: Update waiting room status to FAILED for files that were moved but save failed
+            if (!waitingRoomIdsToRollback.isEmpty()) {
+                log.info("Rolling back {} waiting room files due to save failure", waitingRoomIdsToRollback.size());
+                waitingRoomScheduler.updateStatusToFailed(waitingRoomIdsToRollback);
+
+                // Optional: Also move files back to waiting room storage
+                try {
+                    rollbackWaitingRoomFiles(waitingRoomIdsToRollback);
+                } catch (Exception rollbackEx) {
+                    log.error("Failed to rollback waiting room files physically", rollbackEx);
+                }
+            }
+
             api.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
-            api.setMessage("Error saving document and files");
+            api.setMessage("Error saving document and files: " + e.getMessage());
             auditLogUtil.logDocumentAction(null, "UploadDocument", "Create", "Failure",
                     null, null, Map.of("error", e.getMessage()), request);
         }
@@ -291,7 +312,30 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         return api;
     }
 
+    // Add rollback method
+    private void rollbackWaitingRoomFiles(List<Integer> waitingRoomIds) {
+        for (Integer waitingRoomId : waitingRoomIds) {
+            try {
+                WaitingRoom waitingRoomFile = waitingRoomRepository.findById(waitingRoomId)
+                        .orElseThrow(() -> new RuntimeException("Waiting room file not found for rollback: " + waitingRoomId));
 
+                // The file was moved to document storage, move it back to waiting room
+                String currentDocumentPath = waitingRoomFile.getFilepath(); // This should be the new path in document storage
+                Path sourcePath = Paths.get(documentStoragePath, currentDocumentPath);
+                Path targetPath = Paths.get(waitingRoomStoragePath, waitingRoomFile.getFilepath());
+
+                if (Files.exists(sourcePath)) {
+                    Files.createDirectories(targetPath.getParent());
+                    Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+                    log.info("Rolled back waiting room file {} to {}", waitingRoomId, targetPath);
+                }
+
+            } catch (Exception e) {
+                log.error("Failed to rollback waiting room file: " + waitingRoomId, e);
+                // Don't throw exception here, continue with other files
+            }
+        }
+    }
 
 
 //    @Transactional
@@ -364,14 +408,21 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
         MessageResponse msg = new MessageResponse();
         Employee empObj = currentUser.getCurrentEmployeeOrThrow();
+        List<Integer> waitingRoomIdsToRollback = new ArrayList<>();
 
         try {
+            // ✅ Extract waiting room IDs for rollback tracking
+            List<Integer> waitingRoomIdsInRequest = filePaths.stream()
+                    .filter(fp -> fp.getWaitingRoomId() != null)
+                    .map(fp -> fp.getWaitingRoomId())
+                    .collect(Collectors.toList());
+            waitingRoomIdsToRollback.addAll(waitingRoomIdsInRequest);
+
             // 1️⃣ Check for duplicate fileNo (excluding current doc)
             Optional<DocumentHeader> duplicate = documentHeaderRepository.findByFileNo(documentHeader.getFileNo());
             if (duplicate.isPresent() && !duplicate.get().getId().equals(documentHeader.getId())) {
                 msg.setMsg("Document with fileNo " + documentHeader.getFileNo() + " already exists");
 
-                // ❌ Failure audit log
                 auditLogUtil.logDocumentAction(
                         empObj,
                         "UploadDocument",
@@ -395,7 +446,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             DocumentHeader existingDocument = documentHeaderRepository.findById(documentHeader.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentHeader.getId()));
 
-            // 3️⃣ Capture previous document-level data BEFORE update
+            // 3️⃣ Capture previous data for audit
             Map<String, Object> previousDocData = Map.of(
                     "title", existingDocument.getTitle(),
                     "subject", existingDocument.getSubject(),
@@ -405,7 +456,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                             : null
             );
 
-            // 4️⃣ Capture previous file details BEFORE update
             List<DocumentDetailsResponse> previousFileDetails = existingDocument.getDocumentDetails()
                     .stream()
                     .map(file -> {
@@ -417,7 +467,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     })
                     .toList();
 
-            // 5️⃣ Detect category/year changes
+            // 4️⃣ Detect changes
             boolean categoryChanged = !existingDocument.getCategoryMaster().getId()
                     .equals(documentHeader.getCategoryMaster().getId());
 
@@ -430,25 +480,25 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
             if (categoryChanged) {
                 CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
-                        .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
+                        .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found"));
                 existingDocument.setCategoryMaster(categoryMaster);
             }
 
             if (yearChanged && incomingYearId != null) {
                 YearMaster yearMaster = yearMasterRepository.findById(Math.toIntExact(incomingYearId))
-                        .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + incomingYearId));
+                        .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found"));
                 for (DocumentDetails detail : existingDocument.getDocumentDetails()) {
                     detail.setYearMaster(yearMaster);
                 }
             }
 
-            // 6️⃣ Update header fields
+            // 5️⃣ Update header fields
             existingDocument.setUpdatedOn(Timestamp.from(Instant.now()));
             existingDocument.setFileNo(documentHeader.getFileNo());
             existingDocument.setTitle(documentHeader.getTitle());
             existingDocument.setSubject(documentHeader.getSubject());
 
-            // 7️⃣ Update files
+            // 6️⃣ Update files (including waiting room files)
             List<DocumentDetails> updatedFiles = documentDetailsService.updateFileDetails(
                     existingDocument.getCategoryMaster(),
                     incomingYearId != null
@@ -465,13 +515,16 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             existingDocument.setDocumentDetails(updatedFiles);
             existingDocument.setApprovalStatus(DocApprovalStatus.PENDING);
 
-            // 8️⃣ Save
+            // 7️⃣ Save
             DocumentHeader header = documentHeaderRepository.save(existingDocument);
             msg.setMsg("Document updated successfully");
 
             docHeaderStatusService.recalcAndUpdateHeaderStatus(header, empObj.getEmail());
 
-            // 9️⃣ Success audit log (per previous file detail)
+            // ✅ Clear rollback list on success
+            waitingRoomIdsToRollback.clear();
+
+            // 8️⃣ Success audit log
             for (DocumentDetailsResponse prevFile : previousFileDetails) {
                 Map<String, Object> detailsJson = Map.of(
                         "title", previousDocData.get("title"),
@@ -499,7 +552,18 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         } catch (Exception ex) {
             msg.setMsg("Document update failed");
 
-            // ❌ Failure audit log
+            // ❌ Rollback: Update waiting room status to FAILED
+            if (!waitingRoomIdsToRollback.isEmpty()) {
+                log.info("🔄 Rolling back {} waiting room files due to update failure", waitingRoomIdsToRollback.size());
+                waitingRoomScheduler.updateStatusToFailed(waitingRoomIdsToRollback);
+
+                try {
+                    rollbackWaitingRoomFiles(waitingRoomIdsToRollback);
+                } catch (Exception rollbackEx) {
+                    log.error("❌ Failed to rollback waiting room files physically", rollbackEx);
+                }
+            }
+
             auditLogUtil.logDocumentAction(
                     empObj,
                     "UploadDocument",

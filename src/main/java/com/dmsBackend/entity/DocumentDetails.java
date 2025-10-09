@@ -80,6 +80,11 @@ public class DocumentDetails {
     @JsonIgnore
     private DocumentArchive documentArchive;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "waiting_room_id")
+    @JsonIgnore
+    private WaitingRoom waitingRoomId;
+
     // ───── Archive Info ─────
     @Column(name = "archived", nullable = false)
     private Boolean archive = false;

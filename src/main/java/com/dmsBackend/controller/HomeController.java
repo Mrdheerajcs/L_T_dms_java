@@ -50,9 +50,9 @@ public class HomeController {
 
     @GetMapping("/getallwaitingroom")
     public ResponseEntity<ApiResponse<List<WaitingRoom>>> getAllDocuments() {
-        // ✅ Only get waiting room docs that are still pending
-        List<WaitingRoom> docs = waitingRoomRepository.findByStatus(WaitingRoomStatus.PENDING);
-
+        List<WaitingRoom> docs = waitingRoomRepository.findByStatusIn(
+                List.of(WaitingRoomStatus.PENDING, WaitingRoomStatus.FAILED)
+        );
         ApiResponse<List<WaitingRoom>> response =
                 ResponseUtils.createSuccessResponse(docs, new TypeReference<List<WaitingRoom>>() {});
 
