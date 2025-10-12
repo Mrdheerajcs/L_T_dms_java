@@ -817,7 +817,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                         f -> f,
                         (a, b) -> b
                 ));
-
         // ✅ 1. Process existing DB files
 //        for (DocumentDetails oldFile : oldFiles) {
 //            DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(oldFile.getDocName());
@@ -876,6 +875,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 //        }
 
         // ✅ 2. Process new files
+
+        // ✅ 1. Process existing DB files
         for (DocumentDetails oldFile : oldFiles) {
 
             if (ArchiveJob.Status.ARCHIVED.name().equals(oldFile.getArchivalStatus())) {
@@ -883,7 +884,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 updatedFiles.add(oldFile);
                 continue;
             }
-
 
             DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(oldFile.getDocName());
 
@@ -940,7 +940,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             updatedFiles.add(oldFile);
         }
 
-
+        // ✅ 2. Process new files (including waiting room files)
         for (DocumentSaveRequest.FilePathVersion newFile : filePaths) {
             String fileName = Paths.get(newFile.getPath()).getFileName().toString();
 
@@ -948,13 +948,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     .anyMatch(f -> f.getDocName().equals(fileName) && f.getVersion().equals(newFile.getVersion()));
 
             if (!existsInDb) {
-                // Case 3: New file → only add DB entry
+                // Case 3: New file → only add DB entry (file already moved in moveWaitingRoomFilesToDocumentStorage)
                 YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
                         .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
 
                 DocumentDetails documentDetails = new DocumentDetails();
                 documentDetails.setDocName(fileName);
-                documentDetails.setPath(newFile.getPath()); // use provided path (already placed locally by uploadFiles)
+                documentDetails.setPath(newFile.getPath()); // use provided path (already moved to document storage)
                 documentDetails.setVersion(newFile.getVersion());
                 documentDetails.setDocumentHeader(documentHeader);
                 documentDetails.setYearMaster(newYearMaster);
@@ -963,6 +963,14 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 documentDetails.setFileSizeBytes(newFile.getFileSizeBytes());
                 documentDetails.setMimeType(newFile.getMimeType());
                 documentDetails.setFileType(newFile.getFileType());
+
+                // Handle waiting room reference for new files in update
+                if (Boolean.TRUE.equals(newFile.getIsWaitingRoomFile()) && newFile.getWaitingRoomId() != null) {
+                    WaitingRoom waitingRoom = waitingRoomRepository.findById(newFile.getWaitingRoomId())
+                            .orElseThrow(() -> new ResourceNotFoundException("Waiting room not found with ID: " + newFile.getWaitingRoomId()));
+                    documentDetails.setWaitingRoomId(waitingRoom);
+                }
+
                 documentDetails.setCreatedOn(new Timestamp(System.currentTimeMillis()));
 
                 documentDetailsRepository.save(documentDetails);

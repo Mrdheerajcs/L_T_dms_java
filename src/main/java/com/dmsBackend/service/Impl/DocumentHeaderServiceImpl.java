@@ -173,12 +173,12 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 //        return documentHeaderRepository.save(savedDocumentHeader);
 //    }
 
-    @Override
     @Transactional
+    @Override
     public ApiResponse<Map<String, Object>> saveDocumentWithFiles(DocumentSaveRequest req,
                                                                   HttpServletRequest request) {
         ApiResponse<Map<String, Object>> api = new ApiResponse<>();
-        List<Integer> waitingRoomIdsToRollback = new ArrayList<>(); // Track files that need rollback
+        List<Integer> waitingRoomIdsToRollback = new ArrayList<>();
 
         try {
             // 1️⃣ Resolve full employee
@@ -194,7 +194,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 header.setCategoryMaster(category);
             }
 
-            // 2️⃣ Extract waiting room IDs from file paths for rollback tracking
+            // 2️⃣ Extract waiting room IDs from file paths
             List<Integer> waitingRoomIdsInRequest = req.getFilePaths().stream()
                     .filter(fp -> fp.getWaitingRoomId() != null)
                     .map(fp -> fp.getWaitingRoomId())
@@ -202,7 +202,12 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
             waitingRoomIdsToRollback.addAll(waitingRoomIdsInRequest);
 
-            // 3️⃣ Init audit fields
+            // 3️⃣ MOVE WAITING ROOM FILES TO DOCUMENT STORAGE
+            if (!waitingRoomIdsInRequest.isEmpty()) {
+                moveWaitingRoomFilesToDocumentStorage(req.getFilePaths(), emp, header.getCategoryMaster());
+            }
+
+            // 4️⃣ Init audit fields
             Timestamp now = new Timestamp(System.currentTimeMillis());
             header.setCreatedOn(now);
             header.setUpdatedOn(now);
@@ -213,7 +218,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             log.info("Saving document header");
             DocumentHeader savedHeader = documentHeaderRepository.save(header);
 
-            // 4️⃣ Generate QR code
+            // 5️⃣ Generate QR code
             try {
                 String qrCodePath = qrCodeGenerator.generateQRCodeForDocument(savedHeader);
                 savedHeader.setQrPath(qrCodePath);
@@ -224,23 +229,29 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
             savedHeader = documentHeaderRepository.save(savedHeader);
 
-            // 5️⃣ Save file details
+            // 6️⃣ Save file details
             log.info("Saving file details");
             documentDetailsService.saveFileDetailsWithWaitingRoom(
                     savedHeader, req.getFilePaths(), emp.getEmail());
 
-            // 6️⃣ Recalculate header status
+            // 7️⃣ Recalculate header status
             docHeaderStatusService.recalcAndUpdateHeaderStatus(savedHeader, emp.getEmail());
             documentHeaderRepository.save(savedHeader);
 
-            // 7️⃣ Fetch all saved details
+            // 8️⃣ Update waiting room status to MOVED
+            if (!waitingRoomIdsInRequest.isEmpty()) {
+                waitingRoomScheduler.updateStatusToMoved(waitingRoomIdsInRequest);
+                log.info("Updated {} waiting room files to MOVED status", waitingRoomIdsInRequest.size());
+            }
+
+            // 9️⃣ Clear rollback list since save was successful
+            waitingRoomIdsToRollback.clear();
+
+            // 🔟 Fetch all saved details
             List<DocumentDetailsResponse> details =
                     documentDetailsService.findDocumentsByHeaderId(savedHeader.getId());
 
-            // 8️⃣ Clear rollback list since save was successful
-            waitingRoomIdsToRollback.clear();
-
-            // 9️⃣ Audit log
+            // 1️⃣1️⃣ Audit log
             for (DocumentDetailsResponse fileDetail : details) {
                 Map<String, Object> detailsJson = new HashMap<>();
                 detailsJson.put("title", savedHeader.getTitle());
@@ -271,14 +282,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 );
             }
 
-            // 🔟 Notifications
+            // 1️⃣2️⃣ Notifications
             try {
                 notificationService.createNewDocumentSavedNotification(savedHeader);
             } catch (Exception ex) {
                 log.warn("Notification failed for header {}", savedHeader.getId(), ex);
             }
 
-            // 🔟.1️⃣ Prepare response
+            // 1️⃣3️⃣ Prepare response
             Map<String, Object> data = new HashMap<>();
             data.put("documentHeader", savedHeader);
             data.put("documentDetails", details);
@@ -294,13 +305,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             if (!waitingRoomIdsToRollback.isEmpty()) {
                 log.info("Rolling back {} waiting room files due to save failure", waitingRoomIdsToRollback.size());
                 waitingRoomScheduler.updateStatusToFailed(waitingRoomIdsToRollback);
-
-                // Optional: Also move files back to waiting room storage
-                try {
-                    rollbackWaitingRoomFiles(waitingRoomIdsToRollback);
-                } catch (Exception rollbackEx) {
-                    log.error("Failed to rollback waiting room files physically", rollbackEx);
-                }
             }
 
             api.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
@@ -311,6 +315,91 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
         return api;
     }
+
+    // NEW METHOD: Move waiting room files to document storage
+    private void moveWaitingRoomFilesToDocumentStorage(List<DocumentSaveRequest.FilePathVersion> filePaths,
+                                                       Employee emp, CategoryMaster categoryMaster) {
+        for (DocumentSaveRequest.FilePathVersion filePath : filePaths) {
+            if (filePath.getWaitingRoomId() != null) {
+                try {
+                    // Get waiting room file details
+                    WaitingRoom waitingRoomFile = waitingRoomRepository.findById(filePath.getWaitingRoomId())
+                            .orElseThrow(() -> new ResourceNotFoundException(
+                                    "Waiting room file not found: " + filePath.getWaitingRoomId()));
+
+                    // Get original file name and extension from waiting room
+                    String waitingRoomFileName = Paths.get(waitingRoomFile.getFilepath()).getFileName().toString();
+                    String originalExtension = "";
+                    if (waitingRoomFileName.contains(".")) {
+                        originalExtension = waitingRoomFileName.substring(waitingRoomFileName.lastIndexOf("."));
+                    }
+
+                    // Build destination path structure (same as normal files)
+                    String branch = sanitizeSegment(emp.getBranch().getName());
+                    String department = sanitizeSegment(emp.getDepartment().getName());
+                    String category = sanitizeSegment(categoryMaster.getName());
+
+                    // Get year from file path or use default
+                    String year = ""; // Default or extract from filePath if available
+                    if (filePath.getYearId() != null) {
+                        YearMaster yearMaster = yearMasterRepository.findById(filePath.getYearId().intValue())
+                                .orElse(null);
+                        if (yearMaster != null) {
+                            year = yearMaster.getName();
+                        }
+                    }
+
+                    String version = filePath.getVersion() != null ? filePath.getVersion() : "1.0";
+
+                    // Build relative directory structure
+                    String relativeDir = String.format("%s/%s/%s/%s/%s", branch, department, year, category, version);
+
+                    // Source path in waiting room storage
+                    Path sourcePath = Paths.get(waitingRoomStoragePath, waitingRoomFileName);
+
+                    // Check if source file exists
+                    if (!Files.exists(sourcePath)) {
+                        throw new RuntimeException("Source file not found in waiting room: " + sourcePath);
+                    }
+
+                    // Target directory in document storage
+                    Path targetDir = Paths.get(documentStoragePath, relativeDir);
+                    Files.createDirectories(targetDir);
+
+                    // Use the display name from filePath as the target file name, but with original extension
+                    String targetFileNameWithoutExt = filePath.getPath();
+                    if (targetFileNameWithoutExt.contains(".")) {
+                        targetFileNameWithoutExt = targetFileNameWithoutExt.substring(0, targetFileNameWithoutExt.lastIndexOf("."));
+                    }
+                    String targetFileName = targetFileNameWithoutExt + originalExtension;
+                    Path targetPath = targetDir.resolve(targetFileName);
+
+                    // Move the file physically
+                    Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+
+                    // Update the filePath with the new document storage path
+                    String newDocumentPath = relativeDir + "/" + targetFileName;
+                    filePath.setPath(newDocumentPath);
+
+                    log.info("Successfully moved waiting room file {} from {} to {}",
+                            filePath.getWaitingRoomId(), sourcePath, targetPath);
+
+                } catch (Exception ex) {
+                    log.error("Failed to move waiting room file: {}", filePath.getWaitingRoomId(), ex);
+                    throw new RuntimeException("Failed to move waiting room file: " + ex.getMessage());
+                }
+            }
+        }
+    }
+
+    // Helper method to sanitize path segments
+    private String sanitizeSegment(String s) {
+        if (s == null) return "NA";
+        String t = s.trim().replace(" ", "_").replaceAll("[^a-zA-Z0-9._-]", "_");
+        return t.isBlank() ? "NA" : t;
+    }
+
+
 
     // Add rollback method
     private void rollbackWaitingRoomFiles(List<Integer> waitingRoomIds) {
@@ -446,7 +535,12 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             DocumentHeader existingDocument = documentHeaderRepository.findById(documentHeader.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentHeader.getId()));
 
-            // 3️⃣ Capture previous data for audit
+            // 3️⃣ MOVE WAITING ROOM FILES TO DOCUMENT STORAGE (for new waiting room files in update)
+            if (!waitingRoomIdsInRequest.isEmpty()) {
+                moveWaitingRoomFilesToDocumentStorage(filePaths, empObj, existingDocument.getCategoryMaster());
+            }
+
+            // 4️⃣ Capture previous data for audit
             Map<String, Object> previousDocData = Map.of(
                     "title", existingDocument.getTitle(),
                     "subject", existingDocument.getSubject(),
@@ -467,7 +561,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     })
                     .toList();
 
-            // 4️⃣ Detect changes
+            // 5️⃣ Detect changes
             boolean categoryChanged = !existingDocument.getCategoryMaster().getId()
                     .equals(documentHeader.getCategoryMaster().getId());
 
@@ -492,13 +586,13 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 }
             }
 
-            // 5️⃣ Update header fields
+            // 6️⃣ Update header fields
             existingDocument.setUpdatedOn(Timestamp.from(Instant.now()));
             existingDocument.setFileNo(documentHeader.getFileNo());
             existingDocument.setTitle(documentHeader.getTitle());
             existingDocument.setSubject(documentHeader.getSubject());
 
-            // 6️⃣ Update files (including waiting room files)
+            // 7️⃣ Update files (including waiting room files)
             List<DocumentDetails> updatedFiles = documentDetailsService.updateFileDetails(
                     existingDocument.getCategoryMaster(),
                     incomingYearId != null
@@ -515,16 +609,22 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             existingDocument.setDocumentDetails(updatedFiles);
             existingDocument.setApprovalStatus(DocApprovalStatus.PENDING);
 
-            // 7️⃣ Save
+            // 8️⃣ Save
             DocumentHeader header = documentHeaderRepository.save(existingDocument);
             msg.setMsg("Document updated successfully");
 
             docHeaderStatusService.recalcAndUpdateHeaderStatus(header, empObj.getEmail());
 
+            // 9️⃣ Update waiting room status to MOVED for new waiting room files
+            if (!waitingRoomIdsInRequest.isEmpty()) {
+                waitingRoomScheduler.updateStatusToMoved(waitingRoomIdsInRequest);
+                log.info("Updated {} waiting room files to MOVED status during update", waitingRoomIdsInRequest.size());
+            }
+
             // ✅ Clear rollback list on success
             waitingRoomIdsToRollback.clear();
 
-            // 8️⃣ Success audit log
+            // 🔟 Success audit log
             for (DocumentDetailsResponse prevFile : previousFileDetails) {
                 Map<String, Object> detailsJson = Map.of(
                         "title", previousDocData.get("title"),
@@ -556,12 +656,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             if (!waitingRoomIdsToRollback.isEmpty()) {
                 log.info("🔄 Rolling back {} waiting room files due to update failure", waitingRoomIdsToRollback.size());
                 waitingRoomScheduler.updateStatusToFailed(waitingRoomIdsToRollback);
-
-                try {
-                    rollbackWaitingRoomFiles(waitingRoomIdsToRollback);
-                } catch (Exception rollbackEx) {
-                    log.error("❌ Failed to rollback waiting room files physically", rollbackEx);
-                }
             }
 
             auditLogUtil.logDocumentAction(
