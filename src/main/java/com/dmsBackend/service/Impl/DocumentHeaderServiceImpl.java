@@ -8,6 +8,7 @@ import com.dmsBackend.response.*;
 import com.dmsBackend.service.*;
 import com.dmsBackend.utils.AuditLogUtil;
 import com.dmsBackend.utils.CurrentUser;
+import com.dmsBackend.utils.DocHelper;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletRequest;
@@ -62,6 +63,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Autowired
     private ExcelsGenerator excelGenerator;
+
+    @Autowired
+    private DocHelper docHelper; // Use the Spring-managed bean
 
     private final YearMasterRepository yearMasterRepository;
     private final EmployeeRepository employeeRepository;
@@ -316,9 +320,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         return api;
     }
 
-    // NEW METHOD: Move waiting room files to document storage
     private void moveWaitingRoomFilesToDocumentStorage(List<DocumentSaveRequest.FilePathVersion> filePaths,
                                                        Employee emp, CategoryMaster categoryMaster) {
+
         for (DocumentSaveRequest.FilePathVersion filePath : filePaths) {
             if (filePath.getWaitingRoomId() != null) {
                 try {
@@ -329,18 +333,20 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
                     // Get original file name and extension from waiting room
                     String waitingRoomFileName = Paths.get(waitingRoomFile.getFilepath()).getFileName().toString();
+
+                    // Extract original extension properly - WITH THE DOT
                     String originalExtension = "";
                     if (waitingRoomFileName.contains(".")) {
                         originalExtension = waitingRoomFileName.substring(waitingRoomFileName.lastIndexOf("."));
                     }
 
-                    // Build destination path structure (same as normal files)
+                    // Build destination path structure
                     String branch = sanitizeSegment(emp.getBranch().getName());
                     String department = sanitizeSegment(emp.getDepartment().getName());
                     String category = sanitizeSegment(categoryMaster.getName());
 
-                    // Get year from file path or use default
-                    String year = ""; // Default or extract from filePath if available
+                    // Get year
+                    String year = "";
                     if (filePath.getYearId() != null) {
                         YearMaster yearMaster = yearMasterRepository.findById(filePath.getYearId().intValue())
                                 .orElse(null);
@@ -366,7 +372,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     Path targetDir = Paths.get(documentStoragePath, relativeDir);
                     Files.createDirectories(targetDir);
 
-                    // Use the display name from filePath as the target file name, but with original extension
+                    // Use the display name from filePath as the target file name
                     String targetFileNameWithoutExt = filePath.getPath();
                     if (targetFileNameWithoutExt.contains(".")) {
                         targetFileNameWithoutExt = targetFileNameWithoutExt.substring(0, targetFileNameWithoutExt.lastIndexOf("."));
@@ -377,12 +383,66 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     // Move the file physically
                     Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
 
-                    // Update the filePath with the new document storage path
-                    String newDocumentPath = relativeDir + "/" + targetFileName;
-                    filePath.setPath(newDocumentPath);
+                    // ✅ EXTRACT FILE METADATA USING INJECTED DOCHELPER
+                    long fileSize = Files.size(targetPath);
 
-                    log.info("Successfully moved waiting room file {} from {} to {}",
-                            filePath.getWaitingRoomId(), sourcePath, targetPath);
+                    // Get file extension WITH DOT for DocHelper
+                    String fileExtensionWithDot = originalExtension;
+                    String fileExtensionWithoutDot = getFileExtension(targetFileName); // without dot
+
+                    String contentType = Files.probeContentType(targetPath);
+
+                    // DEBUG: Log critical information
+                    log.info("=== WAITING ROOM FILE DEBUG ===");
+                    log.info("Source file: {}", waitingRoomFileName);
+                    log.info("Target file: {}", targetFileName);
+                    log.info("File extension with dot: {}", fileExtensionWithDot);
+                    log.info("File extension without dot: {}", fileExtensionWithoutDot);
+                    log.info("File size: {} bytes", fileSize);
+                    log.info("Content type: {}", contentType);
+                    log.info("Full target path: {}", targetPath.toAbsolutePath());
+
+                    // Get page count using the injected DocHelper - PASS EXTENSION WITH DOT
+                    int pageCount = docHelper.getPageCount(targetPath, fileExtensionWithDot);
+
+                    log.info("Raw page count from DocHelper: {}", pageCount);
+
+                    // ✅ CRITICAL FIX: Handle -1 return value from DocHelper
+                    if (pageCount == -1) {
+                        log.warn("DocHelper returned -1 for file: {}, attempting fallback methods", targetFileName);
+
+                        // Try without the dot in extension
+                        pageCount = docHelper.getPageCount(targetPath, fileExtensionWithoutDot);
+                        log.info("Page count after fallback (without dot): {}", pageCount);
+
+                        // If still -1, force to 1
+                        if (pageCount == -1) {
+                            log.warn("Fallback also failed, forcing page count to 1 for file: {}", targetFileName);
+                            pageCount = 1;
+                        }
+                    }
+
+                    // Final validation
+                    if (pageCount <= 0) {
+                        log.warn("Invalid page count {} for file {}, forcing to 1", pageCount, targetFileName);
+                        pageCount = 1;
+                    }
+
+                    log.info("Final page count: {}", pageCount);
+                    log.info("=== END DEBUG ===");
+
+                    String humanSize = docHelper.humanReadableSize(fileSize);
+
+                    // ✅ UPDATE FILE PATH WITH METADATA
+                    filePath.setPath(relativeDir + "/" + targetFileName);
+                    filePath.setFileSizeBytes(String.valueOf(fileSize));
+                    filePath.setFileSizeHuman(humanSize);
+                    filePath.setFileType(fileExtensionWithoutDot); // Store without dot in DB
+                    filePath.setMimeType(contentType);
+                    filePath.setPageCounts(pageCount);
+
+                    log.info("Successfully moved waiting room file {} with metadata - size: {}, pages: {}",
+                            filePath.getWaitingRoomId(), humanSize, pageCount);
 
                 } catch (Exception ex) {
                     log.error("Failed to move waiting room file: {}", filePath.getWaitingRoomId(), ex);
@@ -392,6 +452,11 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         }
     }
 
+    // Helper method to get file extension
+    private String getFileExtension(String fileName) {
+        int lastDotIndex = fileName.lastIndexOf('.');
+        return (lastDotIndex > 0) ? fileName.substring(lastDotIndex + 1) : "";
+    }
     // Helper method to sanitize path segments
     private String sanitizeSegment(String s) {
         if (s == null) return "NA";
