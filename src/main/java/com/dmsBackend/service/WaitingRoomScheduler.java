@@ -56,7 +56,11 @@ public class WaitingRoomScheduler {
                     String documentName = parts[0];
                     String sourceName = parts[1];
                     String year = parts[2];
-                    String version = parts[3].replaceFirst("\\..*$", ""); // remove extension
+                    String version = parts[3];
+                    int dotIndexInVersion = version.lastIndexOf('.');
+                    if (dotIndexInVersion != -1) {
+                        version = version.substring(0, dotIndexInVersion);
+                    }
 
                     // Extract file extension (file type)
                     String fileType = "";
