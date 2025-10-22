@@ -34,7 +34,7 @@ public class IndexController {
             "                                                        <td width=\"65%\" valign=\"top\"\n" +
             "                                                            style=\"font-family:Arial,Helvetica,sans-serif;box-sizing:border-box;vertical-align:top;margin:0;padding:0 0 5px\">\n" +
             "                                                            <span style=\"font-size:19px;padding-bottom:5px;font-weight:bold;font-family:Arial,Helvetica,sans-serif;color:rgba(0,0,0,0.8);margin:20px 0 10px 0;display:block\">Document Management System Services is runing now.</span>\n" +
-            "                                                            <span style=\"font-size:13px;color:rgba(0,0,0,0.6);margin:0 0 15px 0;display:block\">Now Release Version 1.12 Under Testing</span>\n" +
+            "                                                            <span style=\"font-size:13px;color:rgba(0,0,0,0.6);margin:0 0 15px 0;display:block\">Now Release Version 1.13 Under Testing</span>\n" +
             "                                                            <div style=\"width:100%;border-radius:8px;background:#253858;color:#ffffff;display:block;text-align:left;font-family:Arial,Helvetica,sans-serif;padding:20px;box-sizing:border-box;font-size:17px\">\n" +
 
             "                                                                <span class=\"il\">An effective document management system is a centralized repository where documents can be easily searched, accessed and updated by authorized business users.</span>\n" +
