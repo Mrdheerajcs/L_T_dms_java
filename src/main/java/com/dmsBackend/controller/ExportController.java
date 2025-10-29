@@ -19,7 +19,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/export")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
+//@CrossOrigin(origins = "*")
 public class ExportController {
 
     private final ExportService exportService;
