@@ -30,18 +30,12 @@ public class ExportService {
     private final DataSource dataSource;
     private final ExportConfiguration exportConfig;
 
-    // Track ongoing exports to prevent duplicates
     private final Map<String, ExportStatus> ongoingExports = new ConcurrentHashMap<>();
-
-    // Store export history in memory (in production, use database)
     private final List<ExportHistory> exportHistory = Collections.synchronizedList(new ArrayList<>());
 
-    private static final DateTimeFormatter DATE_FORMATTER =
-            DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
-    private static final DateTimeFormatter DATE_RANGE_FORMATTER =
-            DateTimeFormatter.ofPattern("yyyyMMdd");
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
+    private static final DateTimeFormatter DATE_RANGE_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd");
 
-    // Database types
     private static final String DB_MYSQL = "MySQL";
     private static final String DB_POSTGRESQL = "PostgreSQL";
 
@@ -56,13 +50,12 @@ public class ExportService {
             String exportDir = exportConfig.getTempDirectory() + "/database_" + dateRangeSuffix;
             Files.createDirectories(Paths.get(exportDir));
 
-            // Get current database name and type
             DatabaseInfo dbInfo = getCurrentDatabaseInfo();
             List<String> tableNames = getTablesFromCurrentSchema(dbInfo);
 
-            log.info("[{}] Starting database export - DB: {} ({}), Tables: {}, Date Range: {} to {}",
-                    exportId, dbInfo.getDatabaseName(), dbInfo.getDatabaseType(),
-                    tableNames.size(), fromDate, toDate);
+            log.info("[{}] Starting database export - DB: {} ({}), Tables: {}",
+                    exportId, dbInfo.getDatabaseName(), dbInfo.getDatabaseType(), tableNames.size());
+            log.info("[{}] Date Range Applied: {} to {}", exportId, fromDate, toDate);
 
             int tablesExported = 0;
             int totalRowsExported = 0;
@@ -75,19 +68,15 @@ public class ExportService {
                 }
             }
 
-            // Create metadata file
             createMetadataFile(exportDir, tableNames, tablesExported, totalRowsExported, fromDate, toDate, dbInfo);
 
-            // Create ZIP file with proper naming
             String zipFileName = exportConfig.getTempDirectory() + "/DMS_Database_Export_" + dateRangeSuffix + ".zip";
             File zipFile = createZipFile(exportDir, zipFileName);
 
-            // Add to export history
             addToExportHistory("database", fromDate, toDate, exportId, zipFile.getName(), zipFile.length());
 
-            log.info("[{}] Database export completed - DB: {}, Tables: {}/{}, Rows: {}, File: {}",
-                    exportId, dbInfo.getDatabaseName(), tablesExported, tableNames.size(),
-                    totalRowsExported, zipFile.getName());
+            log.info("[{}] Database export completed - Tables: {}/{}, Rows: {}, File: {}",
+                    exportId, tablesExported, tableNames.size(), totalRowsExported, zipFile.getName());
 
             return zipFile;
 
@@ -106,30 +95,46 @@ public class ExportService {
             String dateRangeSuffix = getDateRangeSuffix(fromDate, toDate);
             String zipFileName = exportConfig.getTempDirectory() + "/DMS_Files_Export_" + dateRangeSuffix + ".zip";
 
-            log.info("[{}] Starting files export - Date Range: {} to {}, Target: {}",
-                    exportId, fromDate, toDate, zipFileName);
+            log.info("[{}] Starting FILES EXPORT - Date Range: {} to {}", exportId, fromDate, toDate);
 
-            int filesExported = 0;
+            // Log all storage paths for debugging
+            log.info("[{}] Storage Paths:", exportId);
+            log.info("[{}] - Documents: {}", exportId, exportConfig.getDocumentStoragePath());
+            log.info("[{}] - Waiting Room: {}", exportId, exportConfig.getWaitingRoomStoragePath());
+            log.info("[{}] - Profiles: {}", exportId, exportConfig.getProfileStoragePath());
+            log.info("[{}] - Archive: {}", exportId, exportConfig.getDocumentArchivePath());
+
+            int totalFilesExported = 0;
             try (FileOutputStream fos = new FileOutputStream(zipFileName);
                  ZipOutputStream zos = new ZipOutputStream(fos)) {
 
-                // Add path mapping file
+                // Add path mapping file FIRST
                 addPathMappingToZip(zos, fromDate, toDate);
 
-                // Copy files from all storage locations with date filtering
-                filesExported += copyFilesToZipWithDateFilter(zos, exportConfig.getDocumentStoragePath(), "documents/", fromDate, toDate, exportId);
-                filesExported += copyFilesToZipWithDateFilter(zos, exportConfig.getWaitingRoomStoragePath(), "waiting_room/", fromDate, toDate, exportId);
-                filesExported += copyFilesToZipWithDateFilter(zos, exportConfig.getProfileStoragePath(), "profiles/", fromDate, toDate, exportId);
-                filesExported += copyFilesToZipWithDateFilter(zos, exportConfig.getDocumentArchivePath(), "archive/", fromDate, toDate, exportId);
+                // Export ALL storage locations with proper structure - FIXED: Include ALL files when no date range
+                totalFilesExported += exportDirectoryToZip(zos, "documents/",
+                        exportConfig.getDocumentStoragePath(), fromDate, toDate, exportId);
+
+                totalFilesExported += exportDirectoryToZip(zos, "waiting_room/",
+                        exportConfig.getWaitingRoomStoragePath(), fromDate, toDate, exportId);
+
+                totalFilesExported += exportDirectoryToZip(zos, "profiles/",
+                        exportConfig.getProfileStoragePath(), fromDate, toDate, exportId);
+
+                totalFilesExported += exportDirectoryToZip(zos, "archive/",
+                        exportConfig.getDocumentArchivePath(), fromDate, toDate, exportId);
+
+                // Add summary file
+                addExportSummaryToZip(zos, totalFilesExported, fromDate, toDate);
+
             }
 
             File zipFile = new File(zipFileName);
-
-            // Add to export history
             addToExportHistory("files", fromDate, toDate, exportId, zipFile.getName(), zipFile.length());
 
-            log.info("[{}] Files export completed - Files: {}, File: {}",
-                    exportId, filesExported, zipFileName);
+            log.info("[{}] ✅ FILES EXPORT COMPLETED - Total Files: {}, File: {}",
+                    exportId, totalFilesExported, zipFileName);
+
             return zipFile;
 
         } finally {
@@ -145,36 +150,37 @@ public class ExportService {
             ongoingExports.put(exportId, new ExportStatus("complete", fromDate, toDate));
 
             String dateRangeSuffix = getDateRangeSuffix(fromDate, toDate);
-            String exportDir = exportConfig.getTempDirectory() + "/complete_" + dateRangeSuffix;
+            String exportDir = exportConfig.getTempDirectory() + "/DMS_Full_System_Backup_" + dateRangeSuffix;
             Files.createDirectories(Paths.get(exportDir));
 
             DatabaseInfo dbInfo = getCurrentDatabaseInfo();
-            log.info("[{}] Starting complete system export - DB: {}, Date Range: {} to {}",
-                    exportId, dbInfo.getDatabaseName(), fromDate, toDate);
+            log.info("[{}] Starting COMPLETE SYSTEM EXPORT - DB: {}", exportId, dbInfo.getDatabaseName());
+            log.info("[{}] Date Range Applied: {} to {}", exportId, fromDate, toDate);
 
-            // Export database
-            File databaseZip = exportDatabaseToCSV(fromDate, toDate, exportId + "_db");
-            Files.copy(databaseZip.toPath(),
-                    Paths.get(exportDir, "database_export.zip"));
+            // Step 1: Export database
+            log.info("[{}] Exporting database...", exportId);
+            String dbExportDir = exportDir + "/database_export";
+            Files.createDirectories(Paths.get(dbExportDir));
+            exportDatabaseToDirectory(dbExportDir, fromDate, toDate, exportId + "_db", dbInfo);
 
-            // Export files
-            File filesZip = exportFilesToZip(fromDate, toDate, exportId + "_files");
-            Files.copy(filesZip.toPath(),
-                    Paths.get(exportDir, "files_export.zip"));
+            // Step 2: Export files
+            log.info("[{}] Exporting files...", exportId);
+            String filesExportDir = exportDir + "/files_export";
+            Files.createDirectories(Paths.get(filesExportDir));
+            exportFilesToDirectory(filesExportDir, fromDate, toDate, exportId + "_files");
 
-            // Create comprehensive metadata
+            // Step 3: Create comprehensive metadata
+            log.info("[{}] Creating metadata...", exportId);
             createCompleteMetadataFile(exportDir, fromDate, toDate, dbInfo);
 
-            // Create final ZIP with proper naming
-            String finalZip = exportConfig.getTempDirectory() + "/DMS_Complete_Export_" + dateRangeSuffix + ".zip";
+            // Step 4: Create final ZIP
+            log.info("[{}] Creating final ZIP...", exportId);
+            String finalZip = exportConfig.getTempDirectory() + "/DMS_Full_System_Backup_" + dateRangeSuffix + ".zip";
             File finalZipFile = createZipFile(exportDir, finalZip);
 
-            // Add to export history
             addToExportHistory("complete", fromDate, toDate, exportId, finalZipFile.getName(), finalZipFile.length());
 
-            log.info("[{}] Complete system export completed - DB: {}, File: {}",
-                    exportId, dbInfo.getDatabaseName(), finalZipFile.getName());
-
+            log.info("[{}] ✅ COMPLETE SYSTEM EXPORT COMPLETED - File: {}", exportId, finalZipFile.getName());
             return finalZipFile;
 
         } finally {
@@ -182,209 +188,207 @@ public class ExportService {
         }
     }
 
-    // NEW METHOD: Validate duplicate export - TYPE SPECIFIC
-    private void validateDuplicateExport(LocalDate fromDate, LocalDate toDate, String type, String exportId) {
-        if (fromDate == null || toDate == null) {
-            return; // Quick backup, no date range validation
+    // ========== FILE EXPORT METHODS ==========
+
+    private int exportDirectoryToZip(ZipOutputStream zos, String zipPrefix, String sourcePath,
+                                     LocalDate fromDate, LocalDate toDate, String exportId) throws IOException {
+        if (sourcePath == null || sourcePath.trim().isEmpty()) {
+            log.warn("[{}] ❌ SKIPPING - Source path is null or empty: {}", exportId, zipPrefix);
+            return 0;
         }
 
-        List<ExportHistory> existingExports = getExportHistoryByType(type);
-
-        for (ExportHistory history : existingExports) {
-            if (isDateRangeCompletelyWithin(fromDate, toDate, history.getFromDate(), history.getToDate())) {
-                throw new IllegalStateException(
-                        String.format("Export blocked: Duplicate %s backup detected! Date range %s to %s is completely within existing %s backup %s to %s. " +
-                                        "Please select a different date range.",
-                                type, fromDate, toDate, type, history.getFromDate(), history.getToDate()));
-            }
-        }
-    }
-
-    // NEW METHOD: Get export history by specific type
-    private List<ExportHistory> getExportHistoryByType(String type) {
-        return exportHistory.stream()
-                .filter(history -> history.getType().equals(type))
-                .toList();
-    }
-
-    // NEW METHOD: Check if new range is completely within existing range
-    private boolean isDateRangeCompletelyWithin(LocalDate newFrom, LocalDate newTo,
-                                                LocalDate existingFrom, LocalDate existingTo) {
-        // Check if new range is completely within existing range
-        boolean completelyWithin = (newFrom.isAfter(existingFrom) || newFrom.isEqual(existingFrom)) &&
-                (newTo.isBefore(existingTo) || newTo.isEqual(existingTo));
-
-        // Check if exactly the same range
-        boolean exactlySame = newFrom.isEqual(existingFrom) && newTo.isEqual(existingTo);
-
-        return completelyWithin || exactlySame;
-    }
-
-    // NEW METHOD: Add to export history
-    private void addToExportHistory(String type, LocalDate fromDate, LocalDate toDate,
-                                    String exportId, String fileName, long fileSize) {
-        ExportHistory history = new ExportHistory(
-                exportId,
-                type,
-                fromDate,
-                toDate,
-                fileName,
-                fileSize,
-                LocalDateTime.now()
-        );
-        exportHistory.add(history);
-
-        // Keep only last 50 exports to prevent memory issues
-        if (exportHistory.size() > 50) {
-            exportHistory.remove(0);
+        Path sourceDir = Paths.get(sourcePath);
+        if (!Files.exists(sourceDir)) {
+            log.warn("[{}] ❌ SKIPPING - Source directory does not exist: {}", exportId, sourcePath);
+            return 0;
         }
 
-        log.info("[{}] Added to {} export history: from {} to {}",
-                exportId, type, fromDate, toDate);
-    }
+        if (!Files.isDirectory(sourceDir)) {
+            log.warn("[{}] ❌ SKIPPING - Source path is not a directory: {}", exportId, sourcePath);
+            return 0;
+        }
 
-    // NEW METHOD: Get export history for frontend
-    public List<ExportHistory> getExportHistoryForFrontend() {
-        return exportHistory.stream()
-                .sorted((h1, h2) -> h2.getExportTime().compareTo(h1.getExportTime()))
-                .limit(10)
-                .toList();
-    }
+        log.info("[{}] 📁 EXPORTING DIRECTORY: {} -> {}", exportId, sourcePath, zipPrefix);
+        log.info("[{}] Date Range Filter: {} to {}", exportId, fromDate, toDate);
 
-    // NEW METHOD: Get export history by type for frontend
-    public List<ExportHistory> getExportHistoryByTypeForFrontend(String type) {
-        return exportHistory.stream()
-                .filter(history -> history.getType().equals(type))
-                .sorted((h1, h2) -> h2.getExportTime().compareTo(h1.getExportTime()))
-                .limit(10)
-                .toList();
-    }
+        final int[] fileCount = {0};
+        try {
+            Files.walk(sourceDir)
+                    .filter(path -> !Files.isDirectory(path))
+                    .filter(file -> {
+                        // FIXED: If no date range specified, include ALL files
+                        if (fromDate == null && toDate == null) {
+                            return true; // Include ALL files when no date range
+                        }
+                        // Apply date range filtering only when dates are specified
+                        return isFileInDateRange(file, fromDate, toDate);
+                    })
+                    .forEach(file -> {
+                        try {
+                            String relativePath = sourceDir.relativize(file).toString().replace("\\", "/");
+                            String zipPath = zipPrefix + relativePath;
 
-    // Rest of your existing methods remain the same...
-    private DatabaseInfo getCurrentDatabaseInfo() throws Exception {
-        try (Connection connection = dataSource.getConnection()) {
-            DatabaseMetaData metaData = connection.getMetaData();
-            String databaseName = connection.getCatalog(); // For MySQL
-            String databaseProductName = metaData.getDatabaseProductName();
-            String databaseProductVersion = metaData.getDatabaseProductVersion();
+                            zos.putNextEntry(new ZipEntry(zipPath));
+                            Files.copy(file, zos);
+                            zos.closeEntry();
 
-            // For PostgreSQL, catalog might be null, use current schema
-            if (databaseName == null) {
-                databaseName = connection.getSchema(); // For PostgreSQL
-            }
+                            fileCount[0]++;
 
-            String databaseType = databaseProductName.contains("MySQL") ? DB_MYSQL :
-                    databaseProductName.contains("PostgreSQL") ? DB_POSTGRESQL :
-                            databaseProductName;
+                            if (fileCount[0] % 50 == 0) {
+                                log.debug("[{}] Added {} files from {} to ZIP", exportId, fileCount[0], zipPrefix);
+                            }
 
-            log.debug("Database detected: {} ({}), Version: {}", databaseName, databaseType, databaseProductVersion);
+                        } catch (IOException e) {
+                            log.error("[{}] ❌ Error adding file {} to ZIP: {}", exportId, file, e.getMessage());
+                        }
+                    });
 
-            return new DatabaseInfo(databaseName, databaseType, databaseProductVersion);
+            log.info("[{}] ✅ SUCCESS - Exported {} files from {}", exportId, fileCount[0], zipPrefix);
+            return fileCount[0];
+
+        } catch (IOException e) {
+            log.error("[{}] ❌ ERROR walking directory {}: {}", exportId, sourcePath, e.getMessage());
+            return 0;
         }
     }
 
-    private List<String> getTablesFromCurrentSchema(DatabaseInfo dbInfo) throws Exception {
-        List<String> tableNames = new ArrayList<>();
-        try (Connection connection = dataSource.getConnection()) {
-            DatabaseMetaData metaData = connection.getMetaData();
+    private void exportFilesToDirectory(String exportDir, LocalDate fromDate, LocalDate toDate, String exportId) throws IOException {
+        log.info("[{}] Exporting files to directory: {}", exportId, exportDir);
+        log.info("[{}] Date Range Filter: {} to {}", exportId, fromDate, toDate);
 
-            String catalog = null;
-            String schemaPattern = null;
+        int totalFiles = 0;
 
-            // Different database systems use different patterns
-            if (DB_MYSQL.equals(dbInfo.getDatabaseType())) {
-                // MySQL: use catalog (database name)
-                catalog = dbInfo.getDatabaseName();
-                schemaPattern = null;
-            } else if (DB_POSTGRESQL.equals(dbInfo.getDatabaseType())) {
-                // PostgreSQL: use schema
-                catalog = null;
-                schemaPattern = "public"; // Default schema for PostgreSQL
-            }
-
-            ResultSet tables = metaData.getTables(catalog, schemaPattern, "%", new String[]{"TABLE"});
-
-            while (tables.next()) {
-                String tableName = tables.getString("TABLE_NAME");
-                String tableSchema = tables.getString("TABLE_SCHEM");
-                String tableCatalog = tables.getString("TABLE_CAT");
-
-                // Skip system tables and temporary tables
-                if (shouldIncludeTable(tableName, dbInfo)) {
-                    tableNames.add(tableName);
-                    log.debug("Including table: {} (Schema: {}, Catalog: {})", tableName, tableSchema, tableCatalog);
-                }
-            }
-
-            log.info("Found {} tables in current database/schema: {}", tableNames.size(), tableNames);
-
-        } catch (Exception e) {
-            log.error("Error getting tables from current database: {}", e.getMessage());
-            throw e;
-        }
-
-        return tableNames;
-    }
-
-    private boolean shouldIncludeTable(String tableName, DatabaseInfo dbInfo) {
-        // Skip common system tables
-        Set<String> systemTables = Set.of(
-                "flyway_schema_history", "schema_version", "sys_config",
-                "hibernate_sequence", "databasechangelog", "databasechangeloglock"
+        // Export documents - FIXED: Include ALL files when no date range
+        totalFiles += copyDirectoryWithStructure(
+                exportConfig.getDocumentStoragePath(),
+                exportDir + "/documents",
+                fromDate, toDate, exportId
         );
 
-        // Skip tables that match common system table patterns
-        if (systemTables.contains(tableName.toLowerCase())) {
-            return false;
-        }
+        // Export waiting room
+        totalFiles += copyDirectoryWithStructure(
+                exportConfig.getWaitingRoomStoragePath(),
+                exportDir + "/waiting_room",
+                fromDate, toDate, exportId
+        );
 
-        // Skip tables that start with common system prefixes
-        if (tableName.toLowerCase().startsWith("qrtz_") || // Quartz scheduler
-                tableName.toLowerCase().startsWith("act_") ||   // Activiti
-                tableName.toLowerCase().startsWith("sys_") ||   // System tables
-                tableName.toLowerCase().startsWith("mysql_") || // MySQL system
-                tableName.toLowerCase().startsWith("pg_")) {    // PostgreSQL system
-            return false;
-        }
+        // Export profiles
+        totalFiles += copyDirectoryWithStructure(
+                exportConfig.getProfileStoragePath(),
+                exportDir + "/profiles",
+                fromDate, toDate, exportId
+        );
 
-        return true;
+        // Export archive
+        totalFiles += copyDirectoryWithStructure(
+                exportConfig.getDocumentArchivePath(),
+                exportDir + "/archive",
+                fromDate, toDate, exportId
+        );
+
+        // Create path mapping
+        createPathMappingFile(exportDir, fromDate, toDate);
+        createExportSummaryFile(exportDir, totalFiles, fromDate, toDate);
+
+        log.info("[{}] ✅ DIRECTORY EXPORT COMPLETED - Total Files: {}", exportId, totalFiles);
     }
 
-    private void validateExportNotInProgress(String exportId, String type) {
-        // Check if same type of export with same date range is already in progress
-        for (Map.Entry<String, ExportStatus> entry : ongoingExports.entrySet()) {
-            ExportStatus status = entry.getValue();
-            if (status.getType().equals(type) &&
-                    Objects.equals(status.getFromDate(), status.getFromDate()) &&
-                    Objects.equals(status.getToDate(), status.getToDate())) {
-                throw new IllegalStateException(
-                        String.format("%s export with date range %s to %s is already in progress. Please wait for it to complete.",
-                                type, status.getFromDate(), status.getToDate()));
+    private int copyDirectoryWithStructure(String sourcePath, String targetPath,
+                                           LocalDate fromDate, LocalDate toDate, String exportId) throws IOException {
+        if (sourcePath == null || !Files.exists(Paths.get(sourcePath))) {
+            log.warn("[{}] ❌ SKIPPING - Source directory does not exist: {}", exportId, sourcePath);
+            return 0;
+        }
+
+        Path sourceDir = Paths.get(sourcePath);
+        Path targetDir = Paths.get(targetPath);
+
+        log.info("[{}] 📂 COPYING: {} -> {}", exportId, sourcePath, targetPath);
+
+        final int[] fileCount = {0};
+        Files.walk(sourceDir)
+                .filter(path -> !Files.isDirectory(path))
+                .filter(file -> {
+                    // FIXED: If no date range specified, include ALL files
+                    if (fromDate == null && toDate == null) {
+                        return true; // Include ALL files when no date range
+                    }
+                    // Apply date range filtering only when dates are specified
+                    return isFileInDateRange(file, fromDate, toDate);
+                })
+                .forEach(file -> {
+                    try {
+                        Path relativePath = sourceDir.relativize(file);
+                        Path targetFile = targetDir.resolve(relativePath);
+
+                        Files.createDirectories(targetFile.getParent());
+                        Files.copy(file, targetFile, StandardCopyOption.REPLACE_EXISTING);
+
+                        fileCount[0]++;
+
+                        if (fileCount[0] % 50 == 0) {
+                            log.debug("[{}] Copied {} files from {}", exportId, fileCount[0], sourcePath);
+                        }
+                    } catch (IOException e) {
+                        log.error("[{}] ❌ Error copying file {}: {}", exportId, file, e.getMessage());
+                    }
+                });
+
+        log.info("[{}] ✅ COPIED {} files from {}", exportId, fileCount[0], sourcePath);
+        return fileCount[0];
+    }
+
+    // ========== DATE RANGE FILTERING ==========
+
+    private boolean isFileInDateRange(Path file, LocalDate fromDate, LocalDate toDate) {
+        try {
+            LocalDateTime fileTime = Files.getLastModifiedTime(file).toInstant()
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDateTime();
+            LocalDate fileDate = fileTime.toLocalDate();
+
+            // If both dates are null, include ALL files
+            if (fromDate == null && toDate == null) {
+                return true;
+            }
+
+            // Check if file is within date range
+            boolean afterFrom = fromDate == null || !fileDate.isBefore(fromDate);
+            boolean beforeTo = toDate == null || !fileDate.isAfter(toDate);
+
+            return afterFrom && beforeTo;
+        } catch (IOException e) {
+            log.warn("Could not get modified time for file {}, including in export", file);
+            return true; // Include file if we can't determine date
+        }
+    }
+
+    // ========== DATABASE EXPORT METHODS ==========
+
+    private void exportDatabaseToDirectory(String exportDir, LocalDate fromDate, LocalDate toDate,
+                                           String exportId, DatabaseInfo dbInfo) throws Exception {
+        List<String> tableNames = getTablesFromCurrentSchema(dbInfo);
+        int tablesExported = 0;
+        int totalRowsExported = 0;
+
+        for (String tableName : tableNames) {
+            ExportResult result = exportTableToCSV(tableName, exportDir, fromDate, toDate, exportId, dbInfo);
+            if (result.isSuccess()) {
+                tablesExported++;
+                totalRowsExported += result.getRowCount();
             }
         }
-    }
 
-    private String getDateRangeSuffix(LocalDate fromDate, LocalDate toDate) {
-        String timestamp = LocalDateTime.now().format(DATE_FORMATTER);
-        if (fromDate != null && toDate != null) {
-            return fromDate.format(DATE_RANGE_FORMATTER) + "_to_" +
-                    toDate.format(DATE_RANGE_FORMATTER) + "_" + timestamp;
-        } else if (fromDate != null) {
-            return "from_" + fromDate.format(DATE_RANGE_FORMATTER) + "_" + timestamp;
-        } else if (toDate != null) {
-            return "to_" + toDate.format(DATE_RANGE_FORMATTER) + "_" + timestamp;
-        }
-        return "all_dates_" + timestamp;
+        createMetadataFile(exportDir, tableNames, tablesExported, totalRowsExported, fromDate, toDate, dbInfo);
+        log.info("[{}] Database exported to directory - Tables: {}/{}, Rows: {}",
+                exportId, tablesExported, tableNames.size(), totalRowsExported);
     }
 
     private ExportResult exportTableToCSV(String tableName, String exportDir, LocalDate fromDate, LocalDate toDate, String exportId, DatabaseInfo dbInfo) {
         String csvFile = exportDir + "/" + tableName + ".csv";
-
         try {
             List<String> columns = getTableColumns(tableName, dbInfo);
             if (columns.isEmpty()) {
-                log.warn("[{}] No columns found for table: {}, creating empty CSV", exportId, tableName);
-                // Create empty CSV file
                 try (FileWriter writer = new FileWriter(csvFile);
                      CSVWriter csvWriter = new CSVWriter(writer)) {
                     csvWriter.writeNext(new String[]{"no_columns_found"});
@@ -392,17 +396,16 @@ public class ExportService {
                 return new ExportResult(true, 0);
             }
 
-            // Build query with date filtering if date columns exist
+            // Build query - FIXED: Only apply date filtering when dates are provided
             String query = buildQueryWithDateFilter(tableName, columns, fromDate, toDate);
+
+            log.debug("[{}] Executing query for table {}: {}", exportId, tableName, query);
+
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(query);
 
             try (FileWriter writer = new FileWriter(csvFile);
                  CSVWriter csvWriter = new CSVWriter(writer)) {
-
-                // Write header
                 csvWriter.writeNext(columns.toArray(new String[0]));
-
-                // Write data
                 for (Map<String, Object> row : rows) {
                     String[] values = new String[columns.size()];
                     for (int i = 0; i < columns.size(); i++) {
@@ -413,13 +416,12 @@ public class ExportService {
                 }
             }
 
-            log.debug("[{}] Exported table {} with {} rows (date range: {} to {})",
+            log.info("[{}] Exported table {} with {} rows (Date Range: {} to {})",
                     exportId, tableName, rows.size(), fromDate, toDate);
             return new ExportResult(true, rows.size());
 
         } catch (Exception e) {
             log.error("[{}] Error exporting table {}: {}", exportId, tableName, e.getMessage());
-            // Create error CSV file
             try (FileWriter writer = new FileWriter(csvFile);
                  CSVWriter csvWriter = new CSVWriter(writer)) {
                 csvWriter.writeNext(new String[]{"export_error", e.getMessage()});
@@ -431,11 +433,12 @@ public class ExportService {
     }
 
     private String buildQueryWithDateFilter(String tableName, List<String> columns, LocalDate fromDate, LocalDate toDate) {
+        // FIXED: If no date range specified, return ALL data
         if (fromDate == null && toDate == null) {
             return "SELECT * FROM " + tableName;
         }
 
-        // Look for common date column names
+        // Look for date columns only when date range is specified
         List<String> dateColumns = Arrays.asList("created_date", "created_at", "updated_date",
                 "update_date", "date_created", "timestamp", "upload_date", "modified_date",
                 "creation_date", "date_modified", "created_on", "updated_on");
@@ -448,9 +451,10 @@ public class ExportService {
             }
         }
 
-        // If no date column found, return all data
+        // If no date column found but date range specified, return ALL data with warning
         if (dateColumn == null) {
-            log.debug("No date column found for table {}, exporting all data", tableName);
+            log.warn("No date column found for table {} but date range specified ({} to {}). Exporting ALL data.",
+                    tableName, fromDate, toDate);
             return "SELECT * FROM " + tableName;
         }
 
@@ -464,8 +468,54 @@ public class ExportService {
             query.append(" AND ").append(dateColumn).append(" <= '").append(toDate.plusDays(1)).append("'");
         }
 
-        log.debug("Using query for table {}: {}", tableName, query);
+        log.debug("Using date-filtered query for table {}: {}", tableName, query);
         return query.toString();
+    }
+
+    // ========== DATABASE METHODS ==========
+
+    private DatabaseInfo getCurrentDatabaseInfo() throws Exception {
+        try (Connection connection = dataSource.getConnection()) {
+            DatabaseMetaData metaData = connection.getMetaData();
+            String databaseName = connection.getCatalog();
+            String databaseProductName = metaData.getDatabaseProductName();
+            String databaseProductVersion = metaData.getDatabaseProductVersion();
+
+            if (databaseName == null) {
+                databaseName = connection.getSchema();
+            }
+
+            String databaseType = databaseProductName.contains("MySQL") ? DB_MYSQL :
+                    databaseProductName.contains("PostgreSQL") ? DB_POSTGRESQL :
+                            databaseProductName;
+
+            return new DatabaseInfo(databaseName, databaseType, databaseProductVersion);
+        }
+    }
+
+    private List<String> getTablesFromCurrentSchema(DatabaseInfo dbInfo) throws Exception {
+        List<String> tableNames = new ArrayList<>();
+        try (Connection connection = dataSource.getConnection()) {
+            DatabaseMetaData metaData = connection.getMetaData();
+
+            String catalog = null;
+            String schemaPattern = null;
+
+            if (DB_MYSQL.equals(dbInfo.getDatabaseType())) {
+                catalog = dbInfo.getDatabaseName();
+            } else if (DB_POSTGRESQL.equals(dbInfo.getDatabaseType())) {
+                schemaPattern = "public";
+            }
+
+            ResultSet tables = metaData.getTables(catalog, schemaPattern, "%", new String[]{"TABLE"});
+            while (tables.next()) {
+                String tableName = tables.getString("TABLE_NAME");
+                if (shouldIncludeTable(tableName, dbInfo)) {
+                    tableNames.add(tableName);
+                }
+            }
+        }
+        return tableNames;
     }
 
     private List<String> getTableColumns(String tableName, DatabaseInfo dbInfo) {
@@ -492,83 +542,102 @@ public class ExportService {
         return columns;
     }
 
-    private int copyFilesToZipWithDateFilter(ZipOutputStream zos, String sourcePath, String zipPrefix,
-                                             LocalDate fromDate, LocalDate toDate, String exportId) throws IOException {
-        if (sourcePath == null || !Files.exists(Paths.get(sourcePath))) {
-            log.warn("[{}] Source path does not exist: {}", exportId, sourcePath);
-            return 0;
+    private boolean shouldIncludeTable(String tableName, DatabaseInfo dbInfo) {
+        Set<String> systemTables = Set.of(
+                "flyway_schema_history", "schema_version", "sys_config",
+                "hibernate_sequence", "databasechangelog", "databasechangeloglock"
+        );
+
+        if (systemTables.contains(tableName.toLowerCase())) {
+            return false;
         }
 
-        final int[] fileCount = {0};
-        Path sourceDir = Paths.get(sourcePath);
+        if (tableName.toLowerCase().startsWith("qrtz_") ||
+                tableName.toLowerCase().startsWith("act_") ||
+                tableName.toLowerCase().startsWith("sys_") ||
+                tableName.toLowerCase().startsWith("mysql_") ||
+                tableName.toLowerCase().startsWith("pg_")) {
+            return false;
+        }
 
-        Files.walk(sourceDir)
-                .filter(path -> !Files.isDirectory(path))
-                .filter(file -> isFileInDateRange(file, fromDate, toDate))
-                .forEach(file -> {
-                    try {
-                        String zipPath = zipPrefix + sourceDir.relativize(file).toString().replace("\\", "/");
-                        zos.putNextEntry(new ZipEntry(zipPath));
-
-                        Files.copy(file, zos);
-                        zos.closeEntry();
-
-                        fileCount[0]++;
-                        if (fileCount[0] % 100 == 0) {
-                            log.debug("[{}] Added {} files to ZIP from {}", exportId, fileCount[0], sourcePath);
-                        }
-                    } catch (IOException e) {
-                        log.error("[{}] Error adding file {} to ZIP: {}", exportId, file, e.getMessage());
-                    }
-                });
-
-        log.info("[{}] Copied {} files from {} to ZIP with date range {} to {}",
-                exportId, fileCount[0], sourcePath, fromDate, toDate);
-        return fileCount[0];
+        return true;
     }
 
-    private boolean isFileInDateRange(Path file, LocalDate fromDate, LocalDate toDate) {
-        try {
-            LocalDateTime fileTime = Files.getLastModifiedTime(file).toInstant()
-                    .atZone(java.time.ZoneId.systemDefault())
-                    .toLocalDateTime();
-            LocalDate fileDate = fileTime.toLocalDate();
-
-            boolean afterFrom = fromDate == null || !fileDate.isBefore(fromDate);
-            boolean beforeTo = toDate == null || !fileDate.isAfter(toDate);
-
-            return afterFrom && beforeTo;
-        } catch (IOException e) {
-            log.warn("Could not get modified time for file {}, including in export", file);
-            return true; // Include file if we can't determine date
+    private String getDateRangeSuffix(LocalDate fromDate, LocalDate toDate) {
+        String timestamp = LocalDateTime.now().format(DATE_FORMATTER);
+        if (fromDate != null && toDate != null) {
+            return fromDate.format(DATE_RANGE_FORMATTER) + "_to_" +
+                    toDate.format(DATE_RANGE_FORMATTER) + "_" + timestamp;
+        } else if (fromDate != null) {
+            return "from_" + fromDate.format(DATE_RANGE_FORMATTER) + "_" + timestamp;
+        } else if (toDate != null) {
+            return "to_" + toDate.format(DATE_RANGE_FORMATTER) + "_" + timestamp;
         }
+        return "full_export_" + timestamp;
     }
 
     private void addPathMappingToZip(ZipOutputStream zos, LocalDate fromDate, LocalDate toDate) throws IOException {
         zos.putNextEntry(new ZipEntry("PATH_MAPPING.txt"));
-
-        String mapping = "DMS Storage Path Mapping - IMPORTANT FOR RESTORATION\n" +
-                "================================================================\n" +
-                "Date Range: " + formatDateRange(fromDate, toDate) + "\n" +
-                "Export Time: " + LocalDateTime.now() + "\n" +
-                "document.storage.path=" + exportConfig.getDocumentStoragePath() + "\n" +
-                "waitingroom.storage.path=" + exportConfig.getWaitingRoomStoragePath() + "\n" +
-                "ProfileStoragePath=" + exportConfig.getProfileStoragePath() + "\n" +
-                "document.archive.path=" + exportConfig.getDocumentArchivePath() + "\n" +
-                "\nINSTRUCTIONS:\n" +
-                "1. Update these paths in your application.properties before import\n" +
-                "2. Ensure all directories exist\n" +
-                "3. The import will restore files to these exact paths\n";
-
-        zos.write(mapping.getBytes());
+        zos.write(buildPathMappingContent(fromDate, toDate).getBytes());
         zos.closeEntry();
+    }
+
+    private void addExportSummaryToZip(ZipOutputStream zos, int totalFiles, LocalDate fromDate, LocalDate toDate) throws IOException {
+        zos.putNextEntry(new ZipEntry("EXPORT_SUMMARY.txt"));
+        zos.write(buildExportSummaryContent(totalFiles, fromDate, toDate).getBytes());
+        zos.closeEntry();
+    }
+
+    private void createPathMappingFile(String exportDir, LocalDate fromDate, LocalDate toDate) throws IOException {
+        String mappingFile = exportDir + "/PATH_MAPPING.txt";
+        try (PrintWriter writer = new PrintWriter(new FileWriter(mappingFile))) {
+            writer.write(buildPathMappingContent(fromDate, toDate));
+        }
+    }
+
+    private void createExportSummaryFile(String exportDir, int totalFiles, LocalDate fromDate, LocalDate toDate) throws IOException {
+        String summaryFile = exportDir + "/EXPORT_SUMMARY.txt";
+        try (PrintWriter writer = new PrintWriter(new FileWriter(summaryFile))) {
+            writer.write(buildExportSummaryContent(totalFiles, fromDate, toDate));
+        }
+    }
+
+    private String buildPathMappingContent(LocalDate fromDate, LocalDate toDate) {
+        return "DMS STORAGE PATH MAPPING - IMPORTANT FOR RESTORATION\n" +
+                "====================================================\n" +
+                "Export Time: " + LocalDateTime.now() + "\n" +
+                "Date Range: " + formatDateRange(fromDate, toDate) + "\n" +
+                "\nSTORAGE PATHS:\n" +
+                "documents/    -> " + exportConfig.getDocumentStoragePath() + "\n" +
+                "waiting_room/ -> " + exportConfig.getWaitingRoomStoragePath() + "\n" +
+                "profiles/     -> " + exportConfig.getProfileStoragePath() + "\n" +
+                "archive/      -> " + exportConfig.getDocumentArchivePath() + "\n" +
+                "\nRESTORATION INSTRUCTIONS:\n" +
+                "1. Extract ALL files maintaining the folder structure\n" +
+                "2. Update application.properties with above paths\n" +
+                "3. Ensure all directories exist before import\n" +
+                "4. Import will restore files to these exact paths\n";
+    }
+
+    private String buildExportSummaryContent(int totalFiles, LocalDate fromDate, LocalDate toDate) {
+        return "DMS FILES EXPORT SUMMARY\n" +
+                "=======================\n" +
+                "Export Time: " + LocalDateTime.now() + "\n" +
+                "Date Range: " + formatDateRange(fromDate, toDate) + "\n" +
+                "Total Files Exported: " + totalFiles + "\n" +
+                "\nSTORAGE LOCATIONS INCLUDED:\n" +
+                "✅ documents/    - " + exportConfig.getDocumentStoragePath() + "\n" +
+                "✅ waiting_room/ - " + exportConfig.getWaitingRoomStoragePath() + "\n" +
+                "✅ profiles/     - " + exportConfig.getProfileStoragePath() + "\n" +
+                "✅ archive/      - " + exportConfig.getDocumentArchivePath() + "\n" +
+                "\nEXPORT STATUS: COMPLETED SUCCESSFULLY ✅";
     }
 
     private void createMetadataFile(String exportDir, List<String> tableNames, int tablesExported,
                                     int totalRowsExported, LocalDate fromDate, LocalDate toDate, DatabaseInfo dbInfo) throws IOException {
         String metadataFile = exportDir + "/export_metadata.txt";
         try (PrintWriter writer = new PrintWriter(new FileWriter(metadataFile))) {
-            writer.println("DMS Database Export Metadata");
+            writer.println("DMS DATABASE EXPORT METADATA");
             writer.println("============================");
             writer.println("Database: " + dbInfo.getDatabaseName());
             writer.println("Database Type: " + dbInfo.getDatabaseType());
@@ -578,35 +647,31 @@ public class ExportService {
             writer.println("Total Tables Found: " + tableNames.size());
             writer.println("Tables Successfully Exported: " + tablesExported);
             writer.println("Total Rows Exported: " + totalRowsExported);
-            writer.println("Exported Tables: " + String.join(", ", tableNames));
-            writer.println("Database URL: " + getDatabaseUrl());
-            writer.println("\nNOTES:");
-            writer.println("- Export limited to current database/schema");
-            writer.println("- System tables are automatically excluded");
-            writer.println("- All user tables are exported even if they have no data in the date range");
-            writer.println("- Date filtering uses common date columns (created_date, updated_date, etc.)");
+            writer.println("Tables: " + String.join(", ", tableNames));
+            writer.println("\nEXPORT MODE: " + (fromDate == null && toDate == null ? "FULL DATABASE EXPORT" : "DATE RANGE EXPORT"));
         }
     }
 
     private void createCompleteMetadataFile(String exportDir, LocalDate fromDate, LocalDate toDate, DatabaseInfo dbInfo) throws IOException {
         String metadataFile = exportDir + "/complete_metadata.txt";
         try (PrintWriter writer = new PrintWriter(new FileWriter(metadataFile))) {
-            writer.println("DMS Complete System Export");
+            writer.println("DMS COMPLETE SYSTEM EXPORT");
             writer.println("===========================");
             writer.println("Database: " + dbInfo.getDatabaseName());
             writer.println("Database Type: " + dbInfo.getDatabaseType());
             writer.println("Export Time: " + LocalDateTime.now());
             writer.println("Date Range: " + formatDateRange(fromDate, toDate));
-            writer.println("Includes: Database (CSV) + Files (with structure)");
-            writer.println("Storage Paths Preserved: Yes");
-            writer.println("Auto-restore Compatible: Yes");
-            writer.println("Database File: database_export.zip");
-            writer.println("Files File: files_export.zip");
-            writer.println("\nEXPORT DETAILS:");
-            writer.println("- Database: Filtered by date columns (created_date, updated_date, etc.)");
-            writer.println("- Files: Filtered by last modified date");
-            writer.println("- All user tables from current database exported");
-            writer.println("- System tables automatically excluded");
+            writer.println("Export Mode: " + (fromDate == null && toDate == null ? "FULL SYSTEM EXPORT" : "DATE RANGE EXPORT"));
+            writer.println("\nINCLUDES:");
+            writer.println("✅ Database - All tables as CSV files");
+            writer.println("✅ Files - All storage locations with original structure");
+            writer.println("✅ Path Mapping - Configuration for restoration");
+            writer.println("✅ Metadata - Export information and instructions");
+            writer.println("\nSTRUCTURE:");
+            writer.println("database_export/ - All database tables");
+            writer.println("files_export/    - All files organized by type");
+            writer.println("PATH_MAPPING.txt - Storage path configuration");
+            writer.println("complete_metadata.txt - This file");
         }
     }
 
@@ -618,15 +683,7 @@ public class ExportService {
         } else if (toDate != null) {
             return "Up to " + toDate;
         }
-        return "All Dates";
-    }
-
-    private String getDatabaseUrl() {
-        try {
-            return jdbcTemplate.getDataSource().getConnection().getMetaData().getURL();
-        } catch (Exception e) {
-            return "Unknown";
-        }
+        return "ALL DATA (No date range filter)";
     }
 
     private File createZipFile(String sourceDir, String zipFileName) throws IOException {
@@ -665,7 +722,133 @@ public class ExportService {
         }
     }
 
-    // Helper class for export results
+    private String getDatabaseUrl() {
+        try {
+            return jdbcTemplate.getDataSource().getConnection().getMetaData().getURL();
+        } catch (Exception e) {
+            return "Unknown";
+        }
+    }
+
+    // ========== DUPLICATE EXPORT VALIDATION ==========
+
+    private void validateExportNotInProgress(String exportId, String type) {
+        for (Map.Entry<String, ExportStatus> entry : ongoingExports.entrySet()) {
+            ExportStatus status = entry.getValue();
+            if (status.getType().equals(type) &&
+                    Objects.equals(status.getFromDate(), status.getFromDate()) &&
+                    Objects.equals(status.getToDate(), status.getToDate())) {
+                throw new IllegalStateException(
+                        String.format("%s export with date range %s to %s is already in progress.",
+                                type, status.getFromDate(), status.getToDate()));
+            }
+        }
+    }
+
+    private void validateDuplicateExport(LocalDate fromDate, LocalDate toDate, String type, String exportId) {
+        // FIXED: Only validate if both dates are provided
+        if (fromDate == null || toDate == null) {
+            log.debug("[{}] Skipping duplicate check - date range not fully specified: from={}, to={}",
+                    exportId, fromDate, toDate);
+            return;
+        }
+
+        List<ExportHistory> existingExports = getExportHistoryByType(type);
+
+        log.debug("[{}] Checking duplicates for {} export - Date Range: {} to {}",
+                exportId, type, fromDate, toDate);
+        log.debug("[{}] Found {} existing exports of type {}", exportId, existingExports.size(), type);
+
+        for (ExportHistory history : existingExports) {
+            // FIXED: Skip history items with null dates
+            if (history.getFromDate() == null || history.getToDate() == null) {
+                log.debug("[{}] Skipping history item with null dates: from={}, to={}",
+                        exportId, history.getFromDate(), history.getToDate());
+                continue;
+            }
+
+            log.debug("[{}] Comparing with existing export: {} to {}",
+                    exportId, history.getFromDate(), history.getToDate());
+
+            if (isDateRangeCompletelyWithin(fromDate, toDate, history.getFromDate(), history.getToDate())) {
+                log.warn("[{}] ❌ DUPLICATE EXPORT BLOCKED - {} export for {} to {} is within existing export {} to {}",
+                        exportId, type, fromDate, toDate, history.getFromDate(), history.getToDate());
+                throw new IllegalStateException(
+                        String.format("Export blocked: Duplicate %s backup detected! Date range %s to %s is completely within existing %s backup %s to %s. " +
+                                        "Please select a different date range.",
+                                type, fromDate, toDate, type, history.getFromDate(), history.getToDate()));
+            }
+        }
+
+        log.debug("[{}] ✅ No duplicates found for {} export", exportId, type);
+    }
+
+    private List<ExportHistory> getExportHistoryByType(String type) {
+        return exportHistory.stream()
+                .filter(history -> history.getType().equals(type))
+                .toList();
+    }
+
+    private boolean isDateRangeCompletelyWithin(LocalDate newFrom, LocalDate newTo,
+                                                LocalDate existingFrom, LocalDate existingTo) {
+        // FIXED: Add null checks to prevent NullPointerException
+        if (newFrom == null || newTo == null || existingFrom == null || existingTo == null) {
+            return false; // If any date is null, they can't be compared
+        }
+
+        boolean completelyWithin = (newFrom.isAfter(existingFrom) || newFrom.isEqual(existingFrom)) &&
+                (newTo.isBefore(existingTo) || newTo.isEqual(existingTo));
+        boolean exactlySame = newFrom.isEqual(existingFrom) && newTo.isEqual(existingTo);
+
+        return completelyWithin || exactlySame;
+    }
+
+    private void addToExportHistory(String type, LocalDate fromDate, LocalDate toDate,
+                                    String exportId, String fileName, long fileSize) {
+        // FIXED: Only add to history if we have valid export information
+        if (fileName == null || fileSize == 0) {
+            log.warn("[{}] Skipping history addition - invalid export data: fileName={}, fileSize={}",
+                    exportId, fileName, fileSize);
+            return;
+        }
+
+        ExportHistory history = new ExportHistory(
+                exportId,
+                type,
+                fromDate,  // This can be null for Quick Backup
+                toDate,    // This can be null for Quick Backup
+                fileName,
+                fileSize,
+                LocalDateTime.now()
+        );
+        exportHistory.add(history);
+
+        // Keep only last 50 exports to prevent memory issues
+        if (exportHistory.size() > 50) {
+            exportHistory.remove(0);
+        }
+
+        log.info("[{}] Added to {} export history: from {} to {}, file: {} ({} bytes)",
+                exportId, type, fromDate, toDate, fileName, fileSize);
+    }
+
+    public List<ExportHistory> getExportHistoryForFrontend() {
+        return exportHistory.stream()
+                .sorted((h1, h2) -> h2.getExportTime().compareTo(h1.getExportTime()))
+                .limit(10)
+                .toList();
+    }
+
+    public List<ExportHistory> getExportHistoryByTypeForFrontend(String type) {
+        return exportHistory.stream()
+                .filter(history -> history.getType().equals(type))
+                .sorted((h1, h2) -> h2.getExportTime().compareTo(h1.getExportTime()))
+                .limit(10)
+                .toList();
+    }
+
+    // ========== INNER CLASSES ==========
+
     private static class ExportResult {
         private final boolean success;
         private final int rowCount;
@@ -679,7 +862,6 @@ public class ExportService {
         public int getRowCount() { return rowCount; }
     }
 
-    // Helper class to track export status
     private static class ExportStatus {
         private final String type;
         private final LocalDate fromDate;
@@ -699,7 +881,6 @@ public class ExportService {
         public LocalDateTime getStartTime() { return startTime; }
     }
 
-    // Helper class for database information
     private static class DatabaseInfo {
         private final String databaseName;
         private final String databaseType;
@@ -716,7 +897,6 @@ public class ExportService {
         public String getDatabaseVersion() { return databaseVersion; }
     }
 
-    // NEW CLASS: Export History for duplicate detection
     public static class ExportHistory {
         private final String exportId;
         private final String type;
@@ -737,7 +917,6 @@ public class ExportService {
             this.exportTime = exportTime;
         }
 
-        // Getters
         public String getExportId() { return exportId; }
         public String getType() { return type; }
         public LocalDate getFromDate() { return fromDate; }

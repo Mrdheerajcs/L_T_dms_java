@@ -19,7 +19,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/export")
 @RequiredArgsConstructor
-//@CrossOrigin(origins = "*")
 public class ExportController {
 
     private final ExportService exportService;
@@ -32,20 +31,21 @@ public class ExportController {
         String exportId = UUID.randomUUID().toString();
         log.info("[{}] === DATABASE EXPORT REQUEST STARTED ===", exportId);
         log.info("[{}] Date Range - From: {}, To: {}", exportId, fromDate, toDate);
-        log.info("[{}] Client: {}", exportId, getClientInfo());
 
         try {
-            // Validate date range
             validateDateRange(fromDate, toDate);
 
             log.info("[{}] Starting database export process...", exportId);
             File exportFile = exportService.exportDatabaseToCSV(fromDate, toDate, exportId);
 
+            if (exportFile == null || !exportFile.exists()) {
+                throw new IllegalStateException("Export file was not created");
+            }
+
             byte[] fileContent = Files.readAllBytes(exportFile.toPath());
 
             log.info("[{}] ✅ DATABASE EXPORT COMPLETED SUCCESSFULLY", exportId);
             log.info("[{}] File: {} ({} bytes)", exportId, exportFile.getName(), fileContent.length);
-            log.info("[{}] Date Range Applied: {} to {}", exportId, fromDate, toDate);
 
             // Cleanup file after sending
             boolean deleted = exportFile.delete();
@@ -65,9 +65,9 @@ public class ExportController {
 
         } catch (IllegalStateException e) {
             log.warn("[{}] ⚠️ EXPORT BLOCKED: {}", exportId, e.getMessage());
-            return ResponseEntity.status(429) // Too Many Requests
+            return ResponseEntity.status(429)
                     .header("X-Export-ID", exportId)
-                    .header("X-Export-Error", "Export in progress")
+                    .header("X-Export-Error", "Export blocked")
                     .body(("Export blocked: " + e.getMessage()).getBytes());
 
         } catch (Exception e) {
@@ -89,20 +89,21 @@ public class ExportController {
         String exportId = UUID.randomUUID().toString();
         log.info("[{}] === FILES EXPORT REQUEST STARTED ===", exportId);
         log.info("[{}] Date Range - From: {}, To: {}", exportId, fromDate, toDate);
-        log.info("[{}] Client: {}", exportId, getClientInfo());
 
         try {
-            // Validate date range
             validateDateRange(fromDate, toDate);
 
             log.info("[{}] Starting files export process...", exportId);
             File exportFile = exportService.exportFilesToZip(fromDate, toDate, exportId);
 
+            if (exportFile == null || !exportFile.exists()) {
+                throw new IllegalStateException("Files export file was not created");
+            }
+
             byte[] fileContent = Files.readAllBytes(exportFile.toPath());
 
             log.info("[{}] ✅ FILES EXPORT COMPLETED SUCCESSFULLY", exportId);
             log.info("[{}] File: {} ({} bytes)", exportId, exportFile.getName(), fileContent.length);
-            log.info("[{}] Date Range Applied: {} to {}", exportId, fromDate, toDate);
 
             // Cleanup file after sending
             boolean deleted = exportFile.delete();
@@ -122,7 +123,7 @@ public class ExportController {
 
         } catch (IllegalStateException e) {
             log.warn("[{}] ⚠️ EXPORT BLOCKED: {}", exportId, e.getMessage());
-            return ResponseEntity.status(429) // Too Many Requests
+            return ResponseEntity.status(429)
                     .header("X-Export-ID", exportId)
                     .header("X-Export-Error", "Export in progress")
                     .body(("Export blocked: " + e.getMessage()).getBytes());
@@ -144,22 +145,23 @@ public class ExportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
 
         String exportId = UUID.randomUUID().toString();
-        log.info("[{}] === COMPETE SYSTEM EXPORT REQUEST STARTED ===", exportId);
+        log.info("[{}] === COMPLETE SYSTEM EXPORT REQUEST STARTED ===", exportId);
         log.info("[{}] Date Range - From: {}, To: {}", exportId, fromDate, toDate);
-        log.info("[{}] Client: {}", exportId, getClientInfo());
 
         try {
-            // Validate date range
             validateDateRange(fromDate, toDate);
 
             log.info("[{}] Starting complete system export process...", exportId);
             File exportFile = exportService.exportCompleteSystem(fromDate, toDate, exportId);
 
+            if (exportFile == null || !exportFile.exists()) {
+                throw new IllegalStateException("Complete system export file was not created");
+            }
+
             byte[] fileContent = Files.readAllBytes(exportFile.toPath());
 
             log.info("[{}] ✅ COMPLETE SYSTEM EXPORT COMPLETED SUCCESSFULLY", exportId);
             log.info("[{}] File: {} ({} bytes)", exportId, exportFile.getName(), fileContent.length);
-            log.info("[{}] Date Range Applied: {} to {}", exportId, fromDate, toDate);
 
             // Cleanup file after sending
             boolean deleted = exportFile.delete();
@@ -179,7 +181,7 @@ public class ExportController {
 
         } catch (IllegalStateException e) {
             log.warn("[{}] ⚠️ EXPORT BLOCKED: {}", exportId, e.getMessage());
-            return ResponseEntity.status(429) // Too Many Requests
+            return ResponseEntity.status(429)
                     .header("X-Export-ID", exportId)
                     .header("X-Export-Error", "Export in progress")
                     .body(("Export blocked: " + e.getMessage()).getBytes());
@@ -195,6 +197,21 @@ public class ExportController {
         }
     }
 
+    @GetMapping("/history")
+    public ResponseEntity<?> getExportHistory(
+            @RequestParam(required = false) String type) {
+        try {
+            if (type != null && !type.isEmpty()) {
+                return ResponseEntity.ok(exportService.getExportHistoryByTypeForFrontend(type));
+            } else {
+                return ResponseEntity.ok(exportService.getExportHistoryForFrontend());
+            }
+        } catch (Exception e) {
+            log.error("Error getting export history: {}", e.getMessage());
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
     @GetMapping("/health")
     public ResponseEntity<String> healthCheck() {
         log.info("Health check requested");
@@ -206,7 +223,6 @@ public class ExportController {
             throw new IllegalArgumentException("From date cannot be after To date");
         }
 
-        // Validate that dates are not in the future
         LocalDate today = LocalDate.now();
         if (fromDate != null && fromDate.isAfter(today)) {
             throw new IllegalArgumentException("From date cannot be in the future");
@@ -225,11 +241,5 @@ public class ExportController {
             return "to_" + toDate;
         }
         return "all_dates";
-    }
-
-    private String getClientInfo() {
-        // This would typically get client IP, user agent, etc.
-        // For now, return basic info
-        return "Unknown Client";
     }
 }
