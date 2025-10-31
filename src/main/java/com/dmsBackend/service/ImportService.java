@@ -48,6 +48,11 @@ public class ImportService {
                 selectedTables != null ? selectedTables.size() : 0,
                 selectedFiles != null ? selectedFiles.size() : 0);
 
+        // Validate that we have something to import
+        if (!importDatabase && !importFiles) {
+            throw new IllegalArgumentException("Nothing to import - both database and files import are disabled");
+        }
+
         validateImportNotInProgress(importId);
 
         try {
@@ -68,11 +73,7 @@ public class ImportService {
             Map<String, String> extractedFiles = extractZipFile(file, tempDir);
             log.info("Extracted {} files from ZIP", extractedFiles.size());
 
-            // Log all extracted files for debugging
-            log.info("Extracted files: {}", extractedFiles.keySet());
-
             Map<String, String> pathMapping = readPathMapping(extractedFiles);
-
             ImportMetadata metadata = readImportMetadata(extractedFiles, file.getOriginalFilename());
 
             response.setPathMappings(pathMapping);
@@ -85,7 +86,15 @@ public class ImportService {
 
             if (importDatabase) {
                 if (selectedTables == null || selectedTables.isEmpty()) {
-                    throw new IllegalArgumentException("No tables selected for database import");
+                    // If no tables selected but database import requested, check what's available
+                    Set<String> availableTables = detectAvailableTables(extractedFiles);
+                    if (availableTables.isEmpty()) {
+                        throw new IllegalArgumentException("No tables selected for database import and no tables found in export");
+                    } else {
+                        // Auto-select all available tables if none selected
+                        selectedTables = availableTables;
+                        log.info("Auto-selected all available tables: {}", selectedTables);
+                    }
                 }
 
                 log.info("Starting database import for tables: {}", selectedTables);
@@ -95,7 +104,6 @@ public class ImportService {
                 response.setDatabaseTables((Integer) dbResult.get("tablesImported"));
                 response.setDatabaseRecords((Integer) dbResult.get("totalRecords"));
 
-                // FIX: Convert HashSet to ArrayList properly
                 @SuppressWarnings("unchecked")
                 Set<String> importedTablesSet = (Set<String>) dbResult.get("importedTables");
                 List<String> importedTablesList = new ArrayList<>(importedTablesSet);
@@ -115,10 +123,6 @@ public class ImportService {
             }
 
             if (importFiles) {
-                if (selectedFiles == null || selectedFiles.isEmpty()) {
-                    throw new IllegalArgumentException("No file categories selected for file import");
-                }
-
                 log.info("Starting file import for categories: {}", selectedFiles);
                 Map<String, Object> fileResult = importFilesFromExport(extractedFiles, pathMapping, overwriteExisting, selectedFiles);
                 details.putAll(fileResult);
@@ -127,7 +131,6 @@ public class ImportService {
                 response.setFilesSkipped((Integer) fileResult.get("filesSkipped"));
                 response.setFilesReplaced((Integer) fileResult.get("filesReplaced"));
 
-                // NEW: Set selected files in response
                 if (selectedFiles != null) {
                     response.setSelectedFiles(new ArrayList<>(selectedFiles));
                 }
@@ -171,6 +174,22 @@ public class ImportService {
         }
     }
 
+    // Helper method to detect available tables
+    private Set<String> detectAvailableTables(Map<String, String> extractedFiles) {
+        Set<String> tables = new HashSet<>();
+        for (String fileName : extractedFiles.keySet()) {
+            if (fileName.toLowerCase().endsWith(".csv") &&
+                    !fileName.toLowerCase().contains("metadata") &&
+                    !fileName.contains("__MACOSX") &&
+                    !fileName.contains(".DS_Store")) {
+                String tableName = extractTableNameFromFileName(fileName);
+                if (tableName != null && !tableName.isEmpty()) {
+                    tables.add(tableName);
+                }
+            }
+        }
+        return tables;
+    }
     private void validateImportNotInProgress(String importId) {
         if (!ongoingImports.isEmpty()) {
             throw new IllegalStateException("Another import operation is already in progress. Please wait for it to complete.");
@@ -1055,22 +1074,30 @@ public class ImportService {
         int filesImported = 0;
         int filesSkipped = 0;
         int filesReplaced = 0;
+        Set<String> importedCategories = new HashSet<>();
 
         try {
             Map<String, String> pathTargets = Map.of(
-                    "documents/", getCurrentPath("document.storage.path", pathMapping),
-                    "waiting_room/", getCurrentPath("waitingroom.storage.path", pathMapping),
-                    "profiles/", getCurrentPath("ProfileStoragePath", pathMapping),
-                    "archive/", getCurrentPath("document.archive.path", pathMapping)
+                    "documents", getCurrentPath("document.storage.path", pathMapping),
+                    "waiting_room", getCurrentPath("waitingroom.storage.path", pathMapping),
+                    "profiles", getCurrentPath("ProfileStoragePath", pathMapping),
+                    "archive", getCurrentPath("document.archive.path", pathMapping)
             );
 
             log.info("File import path targets: {}", pathTargets);
             log.info("Selected file categories for import: {}", selectedFileCategories);
 
+            // If no specific categories selected but files import is requested, import all available
+            if (selectedFileCategories == null || selectedFileCategories.isEmpty()) {
+                log.warn("No file categories selected, but file import requested. Will import all available files.");
+                // Continue with import but log warning
+            }
+
             for (Map.Entry<String, String> entry : extractedFiles.entrySet()) {
                 String zipPath = entry.getKey();
                 String sourcePath = entry.getValue();
 
+                // Skip system files and database files
                 if (zipPath.equals("PATH_MAPPING.txt") ||
                         zipPath.endsWith("_metadata.txt") ||
                         zipPath.contains("__MACOSX") ||
@@ -1080,42 +1107,60 @@ public class ImportService {
 
                 String targetPath = null;
                 String relativePath = null;
-                String fileCategory = null;
+                String fileCategory = extractCategoryFromPath(zipPath);
 
-                for (Map.Entry<String, String> pathEntry : pathTargets.entrySet()) {
-                    if (zipPath.startsWith(pathEntry.getKey())) {
-                        fileCategory = pathEntry.getKey().replace("/", "");
-                        relativePath = zipPath.substring(pathEntry.getKey().length());
-                        targetPath = pathEntry.getValue() + File.separator + relativePath;
-                        break;
-                    }
-                }
-
-                // Skip if file category is not selected
+                // Skip if file category is not selected (and we have specific selections)
                 if (selectedFileCategories != null && !selectedFileCategories.isEmpty() &&
                         fileCategory != null && !selectedFileCategories.contains(fileCategory)) {
                     log.debug("Skipping file from unselected category: {} - {}", fileCategory, zipPath);
                     continue;
                 }
 
-                if (targetPath != null && relativePath != null) {
+                // Determine target path based on category
+                if (fileCategory != null && pathTargets.containsKey(fileCategory)) {
+                    String basePath = pathTargets.get(fileCategory);
+                    // Extract relative path after the category
+                    if (zipPath.contains(fileCategory + "/")) {
+                        relativePath = zipPath.substring(zipPath.indexOf(fileCategory + "/") + fileCategory.length() + 1);
+                    } else {
+                        relativePath = zipPath.substring(zipPath.indexOf(fileCategory) + fileCategory.length());
+                        if (relativePath.startsWith("/") || relativePath.startsWith("\\")) {
+                            relativePath = relativePath.substring(1);
+                        }
+                    }
+
+                    if (relativePath != null && !relativePath.isEmpty()) {
+                        targetPath = basePath + File.separator + relativePath;
+                    }
+                }
+
+                if (targetPath != null && relativePath != null && fileCategory != null) {
                     FileImportResult importResult = copyFileToTarget(sourcePath, targetPath, overwriteExisting);
                     if (importResult.isImported()) {
                         filesImported++;
+                        importedCategories.add(fileCategory);
                         if (importResult.isReplaced()) {
                             filesReplaced++;
                         }
+                        log.debug("Successfully imported file: {} -> {}", zipPath, targetPath);
                     } else {
                         filesSkipped++;
+                        log.debug("Skipped file: {}", zipPath);
                     }
+                } else {
+                    log.debug("Could not determine target path for: {}", zipPath);
+                    filesSkipped++;
                 }
             }
 
             result.put("filesImported", filesImported);
             result.put("filesSkipped", filesSkipped);
             result.put("filesReplaced", filesReplaced);
-            result.put("pathTargets", pathTargets);
+            result.put("importedCategories", importedCategories);
             result.put("selectedCategories", selectedFileCategories);
+
+            log.info("File import completed - Imported: {}, Replaced: {}, Skipped: {}, Categories: {}",
+                    filesImported, filesReplaced, filesSkipped, importedCategories);
 
         } catch (Exception e) {
             log.error("Error importing files: {}", e.getMessage(), e);
@@ -1124,7 +1169,6 @@ public class ImportService {
 
         return result;
     }
-
     private String getCurrentPath(String pathKey, Map<String, String> pathMapping) {
         String path = null;
 
@@ -1217,6 +1261,7 @@ public class ImportService {
     }
 
     // NEW: Updated validation method to return file structure information
+    // Add this method to your ImportService class - FIXED VERSION
     public ImportResponse validateImportFile(MultipartFile file) {
         ImportResponse response = new ImportResponse();
         response.setImportId(UUID.randomUUID().toString());
@@ -1235,50 +1280,70 @@ public class ImportService {
                 return response;
             }
 
-            try (ZipInputStream zis = new ZipInputStream(file.getInputStream())) {
-                ZipEntry entry;
+            // Create temporary directory for extraction
+            String tempDir = exportConfig.getTempDirectory() + "/validate_" + UUID.randomUUID();
+            Files.createDirectories(Paths.get(tempDir));
+
+            try {
+                Map<String, String> extractedFiles = extractZipFile(file, tempDir);
+
                 boolean hasDatabase = false;
                 boolean hasFiles = false;
                 Set<String> availableTables = new HashSet<>();
                 Set<String> availableFiles = new HashSet<>();
                 Map<String, FileCategoryInfo> fileStructure = new HashMap<>();
 
-                while ((entry = zis.getNextEntry()) != null) {
-                    String entryName = entry.getName();
+                // Analyze extracted files
+                for (String fileName : extractedFiles.keySet()) {
+                    log.debug("Analyzing file: {}", fileName);
 
-                    // Improved CSV detection
-                    if (entryName.toLowerCase().endsWith(".csv") &&
-                            !entryName.toLowerCase().contains("metadata") &&
-                            !entryName.contains("__MACOSX") &&
-                            !entryName.contains(".DS_Store")) {
+                    // Skip system files
+                    if (fileName.contains("__MACOSX") || fileName.contains(".DS_Store")) {
+                        continue;
+                    }
 
+                    // Check for CSV files (database)
+                    if (fileName.toLowerCase().endsWith(".csv") &&
+                            !fileName.toLowerCase().contains("metadata")) {
                         hasDatabase = true;
-                        String tableName = extractTableNameFromFileName(entryName);
+                        String tableName = extractTableNameFromFileName(fileName);
                         if (tableName != null && !tableName.isEmpty()) {
                             availableTables.add(tableName);
-                            log.debug("Found table in validation: {}", tableName);
+                            log.info("Found database table: {}", tableName);
                         }
                     }
 
-                    // Analyze file structure
-                    if (entryName.startsWith("documents/")) {
+                    // Check for file system content
+                    if ((fileName.startsWith("documents/") || fileName.contains("/documents/") ||
+                            fileName.startsWith("waiting_room/") || fileName.contains("/waiting_room/") ||
+                            fileName.startsWith("profiles/") || fileName.contains("/profiles/") ||
+                            fileName.startsWith("archive/") || fileName.contains("/archive/")) &&
+                            !fileName.toLowerCase().endsWith(".csv") &&
+                            !fileName.toLowerCase().endsWith(".txt")) {
+
                         hasFiles = true;
-                        availableFiles.add("documents");
-                        updateFileCategoryInfo(fileStructure, "documents", entry);
-                    } else if (entryName.startsWith("waiting_room/")) {
-                        hasFiles = true;
-                        availableFiles.add("waiting_room");
-                        updateFileCategoryInfo(fileStructure, "waiting_room", entry);
-                    } else if (entryName.startsWith("profiles/")) {
-                        hasFiles = true;
-                        availableFiles.add("profiles");
-                        updateFileCategoryInfo(fileStructure, "profiles", entry);
-                    } else if (entryName.startsWith("archive/")) {
-                        hasFiles = true;
-                        availableFiles.add("archive");
-                        updateFileCategoryInfo(fileStructure, "archive", entry);
+                        String category = extractCategoryFromPath(fileName);
+                        if (category != null) {
+                            availableFiles.add(category);
+                            updateFileCategoryInfo(fileStructure, category, fileName, extractedFiles.get(fileName));
+                        }
+                        log.info("Found file system content: {} -> {}", fileName, category);
                     }
-                    zis.closeEntry();
+
+                    // Also check for files in root directories without slashes
+                    if ((fileName.startsWith("documents") || fileName.startsWith("waiting_room") ||
+                            fileName.startsWith("profiles") || fileName.startsWith("archive")) &&
+                            !fileName.contains("/") && !fileName.contains("\\") &&
+                            !fileName.toLowerCase().endsWith(".csv") &&
+                            !fileName.toLowerCase().endsWith(".txt")) {
+
+                        hasFiles = true;
+                        String category = extractCategoryFromPath(fileName);
+                        if (category != null && !availableFiles.contains(category)) {
+                            availableFiles.add(category);
+                        }
+                        log.info("Found root file: {} -> {}", fileName, category);
+                    }
                 }
 
                 Map<String, Object> details = new HashMap<>();
@@ -1287,31 +1352,65 @@ public class ImportService {
                 details.put("fileSize", file.getSize());
                 details.put("fileName", file.getOriginalFilename());
                 details.put("availableTables", new ArrayList<>(availableTables));
-                details.put("availableFiles", new ArrayList<>(availableFiles)); // NEW: Added available files
-                details.put("fileStructure", fileStructure); // NEW: Added file structure
+                details.put("availableFiles", new ArrayList<>(availableFiles));
+                details.put("fileStructure", fileStructure);
+                details.put("totalFilesFound", extractedFiles.size());
+
+                // Enhanced logging for debugging
+                log.info("=== FILE VALIDATION RESULTS ===");
+                log.info("File: {}, Size: {}", file.getOriginalFilename(), file.getSize());
+                log.info("Total files in ZIP: {}", extractedFiles.size());
+                log.info("Has Database: {}, Tables: {}", hasDatabase, availableTables);
+                log.info("Has Files: {}, Categories: {}", hasFiles, availableFiles);
+                log.info("Extracted files: {}", extractedFiles.keySet());
 
                 response.setDetails(details);
                 response.setSuccess(true);
-                response.setMessage("File validation successful");
+                response.setMessage("File validation successful - " +
+                        (hasDatabase ? "Database found (" + availableTables.size() + " tables) " : "") +
+                        (hasFiles ? "Files found (" + availableFiles.size() + " categories)" : ""));
+
+            } finally {
+                // Clean up temporary directory
+                cleanupTempDirectory(tempDir);
             }
 
         } catch (Exception e) {
+            log.error("File validation failed: {}", e.getMessage(), e);
             response.setSuccess(false);
             response.setMessage("File validation failed: " + e.getMessage());
+            response.setError(e.getMessage());
         }
 
         return response;
     }
 
-    // NEW: Helper method to update file category information
-    private void updateFileCategoryInfo(Map<String, FileCategoryInfo> fileStructure, String category, ZipEntry entry) {
+    // Add this helper method for file category info
+    private void updateFileCategoryInfo(Map<String, FileCategoryInfo> fileStructure, String category, String fileName, String filePath) {
         FileCategoryInfo info = fileStructure.getOrDefault(category, new FileCategoryInfo());
         info.setFileCount(info.getFileCount() + 1);
-        if (!entry.isDirectory()) {
-            info.setTotalSize(info.getTotalSize() + entry.getSize());
+
+        try {
+            File file = new File(filePath);
+            if (file.exists()) {
+                info.setTotalSize(info.getTotalSize() + file.length());
+            }
+        } catch (Exception e) {
+            log.debug("Could not get file size for {}: {}", fileName, e.getMessage());
         }
+
         fileStructure.put(category, info);
     }
+
+    // Add this helper method to ImportService class
+    private String extractCategoryFromPath(String entryName) {
+        if (entryName.contains("documents")) return "documents";
+        if (entryName.contains("waiting_room")) return "waiting_room";
+        if (entryName.contains("profiles")) return "profiles";
+        if (entryName.contains("archive")) return "archive";
+        return null;
+    }
+
 
     // Helper classes
     private static class ImportStatus {
