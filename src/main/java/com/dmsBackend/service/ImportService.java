@@ -1015,9 +1015,48 @@ public class ImportService {
     }
 
     private String buildMergeStatement(String tableName, List<String> columns, List<String> primaryKeys) {
-        // Basic fallback - use simple INSERT for non-MySQL databases
-        log.warn("Using simple INSERT for table {} as database doesn't support UPSERT operations", tableName);
-        return buildInsertStatement(tableName, columns);
+        if (isPostgreSQL()) {
+            // Use PostgreSQL UPSERT syntax
+            return buildPostgreSQLUpsert(tableName, columns, primaryKeys);
+        } else {
+            // Use simple INSERT for other databases
+            return buildInsertStatement(tableName, columns);
+        }
+    }
+
+    private String buildPostgreSQLUpsert(String tableName, List<String> columns, List<String> primaryKeys) {
+        String placeholders = String.join(",", Collections.nCopies(columns.size(), "?"));
+        String columnList = String.join(",", columns);
+        String conflictColumns = String.join(", ", primaryKeys);
+
+        List<String> updateParts = new ArrayList<>();
+        for (String column : columns) {
+            if (!primaryKeys.contains(column.toLowerCase())) {
+                updateParts.add(column + " = EXCLUDED." + column);
+            }
+        }
+
+        if (updateParts.isEmpty()) {
+            return String.format(
+                    "INSERT INTO %s (%s) VALUES (%s) ON CONFLICT (%s) DO NOTHING",
+                    tableName, columnList, placeholders, conflictColumns
+            );
+        }
+
+        String updates = String.join(", ", updateParts);
+        return String.format(
+                "INSERT INTO %s (%s) VALUES (%s) ON CONFLICT (%s) DO UPDATE SET %s",
+                tableName, columnList, placeholders, conflictColumns, updates
+        );
+    }
+
+    private boolean isPostgreSQL() {
+        try {
+            String url = dataSource.getConnection().getMetaData().getURL();
+            return url.contains("postgresql");
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private List<ColumnInfo> getTableColumnInfo(String tableName) {
