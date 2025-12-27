@@ -87,4 +87,15 @@ public interface RetentionPolicyRepository extends JpaRepository<RetentionPolicy
     List<RetentionPolicy> findAllOrderByRetention();
 
 
+    @Query("""
+        select rp
+        from RetentionPolicy rp
+        where rp.isActive = true
+          and (
+                (rp.retentionDate is null and rp.retentionTime is null)
+                or
+                (function('timestamp', rp.retentionDate, rp.retentionTime) <= :now)
+              )
+    """)
+    List<RetentionPolicy> findActiveAndDue(@Param("now") LocalDateTime now);
 }

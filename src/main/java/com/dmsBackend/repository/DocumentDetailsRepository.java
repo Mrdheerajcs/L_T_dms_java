@@ -26,6 +26,8 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     List<DocumentDetails> findByDocumentHeader(DocumentHeader documentHeader);
     List<DocumentDetails> findByDocumentHeaderId(Integer documentHeaderId);
 
+    List<DocumentDetails> findByArchiveJobId(Long archiveJobId);
+
     DocumentDetails findByDocName (String docName);
 
     void deleteByDocumentHeader(DocumentHeader documentHeader);

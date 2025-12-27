@@ -494,5 +494,24 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
                                                @Param("employeeId") Integer employeeId);
 
 
-
+    @Query("""
+        select distinct dh
+        from DocumentHeader dh
+        join dh.employee e
+        where dh.active = true
+          and dh.ltoArchived = false
+          and dh.approvalStatus = 'APPROVED'
+          and (:fromDate is null or dh.createdOn >= :fromDate)
+          and (:toDate   is null or dh.createdOn <= :toDate)
+          and (:branch   is null or e.branch = :branch)
+          and (:department is null or e.department = :department)
+          and (:category is null or dh.categoryMaster = :category)
+    """)
+    List<DocumentHeader> findEligibleForRetention(
+            @Param("fromDate") LocalDateTime fromDate,
+            @Param("toDate") LocalDateTime toDate,
+            @Param("branch") BranchMaster branch,
+            @Param("department") DepartmentMaster department,
+            @Param("category") CategoryMaster category
+    );
 }

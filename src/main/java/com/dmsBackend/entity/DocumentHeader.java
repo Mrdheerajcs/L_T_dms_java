@@ -81,4 +81,18 @@ public class DocumentHeader {
 
     @Column(name = "is_active", nullable = false)
     private boolean active;
+
+
+
+    // lto intregatiom
+
+    @Column(name = "lto_archived")
+    private Boolean ltoArchived = false;
+
+    @Column(name = "lto_archived_on")
+    private Timestamp ltoArchivedOn;
+
+    @Column(name = "lto_job_id")
+    private Long ltoJobId;
+
 }

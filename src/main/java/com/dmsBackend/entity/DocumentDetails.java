@@ -1,6 +1,7 @@
 package com.dmsBackend.entity;
 
 import com.dmsBackend.ArchiveCodes.ArchiveJob;
+import com.dmsBackend.ArchiveWithLTO9.LtoRetentionJob;
 import com.fasterxml.jackson.annotation.JsonBackReference;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -132,4 +133,32 @@ public class DocumentDetails {
     private String fileSizeBytes;
     private String fileSizeHuman;
     private Integer pageCounts;
+
+
+
+
+    // lto
+
+    @ManyToOne
+    @JsonIgnore
+    @JoinColumn(name = "lto_retention_job_policy_id")
+    private LtoRetentionJob ltoRetentionJob;
+
+    @Column(name = "lto_archived")
+    private Boolean ltoArchived = false;
+
+    @Column(name = "lto_archived_on")
+    private Timestamp ltoArchivedOn;
+
+    @Column(name = "lto_status")
+    private String ltoStatus; // ARCHIVED, FAILED, SKIPPED
+
+    @Column(name = "lto_tape_path", length = 500)
+    private String ltoTapePath;
+
+    @Column(name = "lto_failure_reason", length = 500)
+    private String ltoFailureReason;
+
+
+
 }
