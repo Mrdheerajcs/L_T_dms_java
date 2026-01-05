@@ -86,6 +86,9 @@ public class EmployeeServiceImpl implements EmployeeService {
     CurrentUser currentUser;
 
     @Autowired
+    LanguageMasterRepository languageMasterRepository;
+
+    @Autowired
     private EmployeeIdGenerator employeeIdGenerator;
 
     public EmployeeServiceImpl(JavaMailSender mailSender) {
@@ -308,6 +311,20 @@ public class EmployeeServiceImpl implements EmployeeService {
         );
 
         return updatedEmployee;
+    }
+
+    @Override
+    @Transactional
+    public void updateLanguageOnly(Integer employeeId, Long languageId) {
+        Employee employee = employeeRepository.findById(employeeId).orElse(null);
+        if (employee != null) {
+            LanguageMaster language = languageMasterRepository.findById(languageId).orElse(null);
+            if (language != null) {
+                employee.setLanguage(language);
+                employeeRepository.save(employee);
+            }
+        }
+
     }
 
 

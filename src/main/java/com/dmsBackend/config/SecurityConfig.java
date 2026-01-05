@@ -49,6 +49,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/change-password", "/api/send-otp").permitAll()
                         .requestMatchers("/api/upload/**").permitAll()
                         .requestMatchers("/error").permitAll()
+
+                                .requestMatchers("/languageMaster/getAll/**").permitAll()
+
+
+
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

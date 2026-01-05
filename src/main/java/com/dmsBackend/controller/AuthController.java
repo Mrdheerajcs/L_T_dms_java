@@ -1,6 +1,8 @@
 package com.dmsBackend.controller;
 
 import com.dmsBackend.entity.Employee;
+import com.dmsBackend.entity.LanguageMaster;
+import com.dmsBackend.repository.LanguageMasterRepository;
 import com.dmsBackend.response.DocumentsAuditLogRequest;
 import com.dmsBackend.security.JwtUtil;
 import com.dmsBackend.security.OtpService;
@@ -11,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import kong.unirest.HttpResponse;
 import kong.unirest.Unirest;
+import lombok.Data;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,6 +25,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -50,69 +54,127 @@ public class AuthController {
     @Autowired
     private DocumentsAuditLogService documentsAuditLogService;
 
+    @Autowired
+    private LanguageMasterRepository languageMasterRepository;
+
+    @Autowired(required = false)
+    private PasswordEncoder passwordEncoder;
+
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody @Valid AuthRequest authRequest,HttpServletRequest request) {
-        logger.info("User {} is attempting to login.", authRequest.getEmail());
+    public ResponseEntity<?> login(@RequestBody @Valid AuthRequest authRequest, HttpServletRequest request) {
+        String email = authRequest.getEmail();
+        String password = authRequest.getPassword();
 
-        if (authRequest.getEmail() == null || authRequest.getEmail().trim().isEmpty()) {
+        logger.info("========== LOGIN ATTEMPT START ==========");
+        logger.info("Email: {}", email);
+        logger.info("Password length: {}", password != null ? password.length() : "null");
+        logger.info("LanguageId: {}", authRequest.getLanguageId());
+
+        // Validation
+        if (email == null || email.trim().isEmpty()) {
+            logger.warn("Email is empty");
             return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email cannot be empty");
         }
-        if (authRequest.getPassword() == null || authRequest.getPassword().trim().isEmpty()) {
+        if (password == null || password.trim().isEmpty()) {
+            logger.warn("Password is empty");
             return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password cannot be empty");
         }
 
         try {
-            Employee employee = employeeService.findByEmail(authRequest.getEmail());
+            // Step 1: Find employee by email
+            logger.info("Step 1: Finding employee by email: {}", email);
+            Employee employee = employeeService.findByEmail(email);
+
             if (employee == null) {
-                logger.warn("Login attempt with non-existent email: {}", authRequest.getEmail());
+                logger.error("❌ Employee not found in database for email: {}", email);
+                saveAuditLog(null, "LoginPage", "User Login", "Failed - User not found", authRequest, request);
                 return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid email or password");
             }
 
-            Authentication authentication;
-            try {
-                authentication = authenticationManager.authenticate(
-                        new UsernamePasswordAuthenticationToken(authRequest.getEmail(), authRequest.getPassword())
-                );
-                SecurityContextHolder.getContext().setAuthentication(authentication);
-            } catch (BadCredentialsException e) {
-                logger.warn("Invalid credentials for user {}", authRequest.getEmail());
-                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid email or password");
-            }
+            logger.info("✅ Employee found: {}", employee.getName());
+            logger.info("   - Email: {}", employee.getEmail());
+            logger.info("   - Active: {}", employee.isActive());
+            logger.info("   - Role: {}", employee.getRole() != null ? employee.getRole().getRole() : "null");
 
+            // Step 2: Check if employee is active
             if (!employee.isActive()) {
-                logger.warn("Login attempt by inactive employee: {}", authRequest.getEmail());
+                logger.error("❌ Employee is inactive: {}", email);
+                saveAuditLog(employee, "LoginPage", "User Login", "Failed - Account inactive", authRequest, request);
                 return buildErrorResponse(HttpStatus.FORBIDDEN, "Your account is inactive. Contact the administrator.");
             }
 
+            // Step 3: Validate role
             String role = employee.getRole() != null ? employee.getRole().getRole() : null;
             if (role == null || role.isEmpty() || "Unknown".equalsIgnoreCase(role)) {
-                logger.error("Invalid role for user: {}", authRequest.getEmail());
+                logger.error("❌ Invalid role for user: {}", email);
+                saveAuditLog(employee, "LoginPage", "User Login", "Failed - No role assigned", authRequest, request);
                 return buildErrorResponse(HttpStatus.FORBIDDEN, "Role not valid. Contact the administrator.");
             }
+            logger.info("✅ Role validation passed: {}", role);
 
-            saveAuditLog(employee, "LoginPage", "User Login", "Success", authRequest, request);
-            return sendOtpForLogin(employee, authRequest.getEmail(), role);
+            // Step 4: Authenticate with Spring Security
+            logger.info("Step 4: Attempting authentication with AuthenticationManager...");
+            Authentication authentication;
+            try {
+                authentication = authenticationManager.authenticate(
+                        new UsernamePasswordAuthenticationToken(email, password)
+                );
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+                logger.info("✅ Authentication successful!");
+            } catch (BadCredentialsException e) {
+                logger.error("❌ Authentication failed - Bad credentials");
+                logger.error("   Exception: {}", e.getMessage());
 
+                // DEBUGGING: Check password manually if encoder available
+                if (passwordEncoder != null && employee.getPassword() != null) {
+                    boolean passwordMatches = passwordEncoder.matches(password, employee.getPassword());
+                    logger.warn("   Password matches (using encoder): {}", passwordMatches);
+                }
 
+                saveAuditLog(employee, "LoginPage", "User Login", "Failed - Bad credentials", authRequest, request);
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+            } catch (Exception e) {
+                logger.error("❌ Unexpected authentication error: {}", e.getMessage(), e);
+                saveAuditLog(employee, "LoginPage", "User Login", "Failed - Auth error", authRequest, request);
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Authentication error. Please try again.");
+            }
+
+            // Step 5: Update language preference
+            if (authRequest.getLanguageId() != null) {
+                employeeService.updateLanguageOnly(employee.getId(), authRequest.getLanguageId());
+            }
+
+            // Step 6: Save audit log and send OTP
+            logger.info("Step 6: Saving audit log and sending OTP...");
+            saveAuditLog(employee, "LoginPage", "User Login", "Success - OTP sent", authRequest, request);
+
+            logger.info("========== LOGIN ATTEMPT SUCCESS ==========");
+            return sendOtpForLogin(employee, email, role);
 
         } catch (Exception e) {
-            logger.error("Unexpected error during login attempt: {}", e.getMessage(), e);
+            logger.error("========== UNEXPECTED ERROR DURING LOGIN ==========", e);
+            logger.error("Exception type: {}", e.getClass().getName());
+            logger.error("Exception message: {}", e.getMessage());
             return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred. Please try again.");
         }
     }
 
     @PostMapping("/verifyOtp")
     public ResponseEntity<?> verifyOtp(@RequestBody @Valid OtpRequest otpRequest) {
+        logger.info("OTP Verification attempt for email: {}", otpRequest.getEmail());
+
         try {
             String email = otpRequest.getEmail();
             String otp = otpRequest.getOtp();
             String sessionId = otpService.getSessionId(email);
 
             if (sessionId == null) {
+                logger.warn("OTP session not found or expired for: {}", email);
                 return createErrorResponse("OTP session expired or not found.");
             }
 
+            logger.info("Verifying OTP for session: {}", sessionId);
             String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/VERIFY/"
                     + sessionId + "/" + otp;
 
@@ -123,20 +185,40 @@ public class AuthController {
             String status = json.getString("Status");
 
             if (!status.equalsIgnoreCase("Success")) {
+                logger.warn("OTP verification failed. Status: {}", status);
                 return createErrorResponse("Invalid OTP.");
             }
 
+            logger.info("✅ OTP verified successfully!");
             otpService.clearSessionId(email);
 
             Employee employee = employeeService.findByEmail(email);
-            if (employee == null) return createErrorResponse("Employee not found.");
+            if (employee == null) {
+                logger.error("Employee not found after OTP verification: {}", email);
+                return createErrorResponse("Employee not found.");
+            }
+
             String roles = employee.getRole().getRole();
 
             String token = jwtUtil.generateToken(employee.getEmail(), roles, employee.getName(), employee.getId());
 
-            return ResponseEntity.ok(new AuthResponse(token, "OTP verified successfully.", roles,employee.getRole().getId(), employee.getName(), employee.getId()));
+            String languageCode = "en";
+            if (employee.getLanguage() != null && employee.getLanguage().getCode() != null) {
+                languageCode = employee.getLanguage().getCode();
+            }
+
+            logger.info("Returning AuthResponse with token and languageCode: {}", languageCode);
+            return ResponseEntity.ok(new AuthResponse(
+                    token,
+                    "OTP verified successfully.",
+                    roles,
+                    employee.getRole().getId(),
+                    employee.getName(),
+                    employee.getId(),
+                    languageCode
+            ));
         } catch (Exception e) {
-            e.printStackTrace();
+            logger.error("Error during OTP verification: {}", e.getMessage(), e);
             return createErrorResponse("Unable to verify OTP. Please try again.");
         }
     }
@@ -154,12 +236,14 @@ public class AuthController {
             Optional<Employee> optionalEmployee = employeeService.findByEmailOrMobile(request.getIdentifier());
 
             if (optionalEmployee.isEmpty()) {
+                logger.warn("No user found for identifier: {}", request.getIdentifier());
                 return buildErrorResponse(HttpStatus.NOT_FOUND, "You are not registered with this email or mobile.");
             }
 
             Employee employee = optionalEmployee.get();
 
             if (!employee.isActive()) {
+                logger.warn("Inactive user attempted password reset: {}", request.getIdentifier());
                 return buildErrorResponse(HttpStatus.FORBIDDEN, "Your account is inactive. Please contact the administrator.");
             }
 
@@ -180,6 +264,7 @@ public class AuthController {
     private ResponseEntity<?> sendOtpViaSms(Employee employee, String identifier) {
         try {
             String mobile = employee.getMobile();
+            logger.info("Sending OTP to mobile: {}", mobile);
 
             String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/"
                     + mobile + "/AUTOGEN/DMSLOGIN";
@@ -188,13 +273,15 @@ public class AuthController {
             JSONObject jsonObject = new JSONObject(response.getBody());
 
             if (!jsonObject.getString("Status").equalsIgnoreCase("Success")) {
+                logger.error("Failed to send OTP via SMS");
                 return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to send OTP.");
             }
 
             String sessionId = jsonObject.getString("Details");
             otpService.storeForgotPasswordSession(identifier, sessionId, employee.getEmail());
+            logger.info("✅ OTP sent successfully. Session ID: {}", sessionId);
 
-            return ResponseEntity.ok(new AuthResponse(null, "OTP sent to your registered mobile number.", null, null,null, null));
+            return ResponseEntity.ok(new AuthResponse(null, "OTP sent to your registered mobile number.", null, null, null, null, null));
 
         } catch (Exception e) {
             logger.error("Error sending SMS OTP: {}", e.getMessage(), e);
@@ -203,23 +290,23 @@ public class AuthController {
     }
 
     private ResponseEntity<?> sendOtpViaEmail(Employee employee, String identifier) {
-        // For now, redirect to SMS since you're using 2Factor for SMS
-        // If the identifier is email, use the mobile number for OTP
         return sendOtpViaSms(employee, identifier);
     }
 
     @PostMapping("/verify-forgot-password-otp")
     public ResponseEntity<?> verifyForgotPasswordOtp(@RequestBody @Valid VerifyResetOtpRequest request) {
+        logger.info("Verifying forgot password OTP for identifier: {}", request.getIdentifier());
+
         try {
             String identifier = request.getIdentifier();
             String otp = request.getOtp();
             String sessionId = otpService.getForgotPasswordSessionId(identifier);
 
             if (sessionId == null) {
+                logger.warn("Forgot password OTP session expired for: {}", identifier);
                 return createErrorResponse("OTP session expired or not found.");
             }
 
-            // Verify OTP with 2Factor API
             String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/VERIFY/"
                     + sessionId + "/" + otp;
 
@@ -230,13 +317,12 @@ public class AuthController {
             String status = json.getString("Status");
 
             if (!status.equalsIgnoreCase("Success")) {
+                logger.warn("Forgot password OTP verification failed");
                 return createErrorResponse("Invalid OTP.");
             }
 
-            // OTP verified successfully
-            String userEmail = otpService.getForgotPasswordUserEmail(identifier);
-
-            return ResponseEntity.ok(new AuthResponse(null, "OTP verified successfully. You can now reset your password.", null, null,null, null));
+            logger.info("✅ Forgot password OTP verified successfully!");
+            return ResponseEntity.ok(new AuthResponse(null, "OTP verified successfully. You can now reset your password.", null, null, null, null, null));
 
         } catch (Exception e) {
             logger.error("Error verifying forgot password OTP: {}", e.getMessage(), e);
@@ -246,25 +332,27 @@ public class AuthController {
 
     @PostMapping("/reset-password")
     public ResponseEntity<?> resetPassword(@RequestBody @Valid ResetPasswordRequest request) {
+        logger.info("Password reset request for identifier: {}", request.getIdentifier());
+
         try {
             String identifier = request.getIdentifier();
             String otp = request.getOtp();
             String newPassword = request.getNewPassword();
             String confirmPassword = request.getConfirmPassword();
 
-            // Validate passwords match
             if (!newPassword.equals(confirmPassword)) {
+                logger.warn("Password mismatch in reset request");
                 return buildErrorResponse(HttpStatus.BAD_REQUEST, "Passwords do not match.");
             }
 
-            // Validate password strength (you can add more validation)
             if (newPassword.length() < 6) {
+                logger.warn("Password too short in reset request");
                 return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password must be at least 6 characters long.");
             }
 
-            // Verify OTP again for security
             String sessionId = otpService.getForgotPasswordSessionId(identifier);
             if (sessionId == null) {
+                logger.warn("Reset password session expired");
                 return createErrorResponse("Session expired. Please request a new OTP.");
             }
 
@@ -278,17 +366,16 @@ public class AuthController {
             String status = json.getString("Status");
 
             if (!status.equalsIgnoreCase("Success")) {
+                logger.warn("OTP verification failed during password reset");
                 return createErrorResponse("Invalid OTP.");
             }
 
-            // Get user email and reset password
             String userEmail = otpService.getForgotPasswordUserEmail(identifier);
             employeeService.resetPassword(userEmail, newPassword);
-
-            // Clear the session
             otpService.clearForgotPasswordSession(identifier);
 
-            return ResponseEntity.ok(new AuthResponse(null, "Password reset successfully.", null, null,null, null));
+            logger.info("✅ Password reset successful for: {}", userEmail);
+            return ResponseEntity.ok(new AuthResponse(null, "Password reset successfully.", null, null, null, null, null));
 
         } catch (Exception e) {
             logger.error("Error resetting password: {}", e.getMessage(), e);
@@ -304,7 +391,6 @@ public class AuthController {
                               AuthRequest authRequest,
                               HttpServletRequest request) {
         try {
-            // ✅ Detect client IP
             String ipAddress = getClientIp(request);
 
             DocumentsAuditLogRequest logRequest = new DocumentsAuditLogRequest();
@@ -314,7 +400,6 @@ public class AuthController {
             logRequest.setIpAddress(ipAddress);
             logRequest.setLoginAt(LocalDateTime.now());
 
-            // If employee is null (wrong email), at least log attempted email
             if (employee == null) {
                 logRequest.setDetailsJson(Map.of("email", authRequest.getEmail()));
             } else {
@@ -334,7 +419,6 @@ public class AuthController {
     private String getClientIp(HttpServletRequest request) {
         String ip = null;
 
-        // 1. Check proxy headers (important in production)
         String[] headers = {
                 "X-Forwarded-For",
                 "Proxy-Client-IP",
@@ -352,18 +436,15 @@ public class AuthController {
         for (String header : headers) {
             String value = request.getHeader(header);
             if (value != null && !value.isEmpty() && !"unknown".equalsIgnoreCase(value)) {
-                // X-Forwarded-For can contain multiple IPs (client, proxy1, proxy2,...)
                 ip = value.split(",")[0].trim();
                 break;
             }
         }
 
-        // 2. Fallback to direct remote address
         if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
             ip = request.getRemoteAddr();
         }
 
-        // 3. Normalize localhost IPv6 → IPv4
         if ("0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) {
             ip = "127.0.0.1 (localhost)";
         }
@@ -371,27 +452,12 @@ public class AuthController {
         return ip;
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-//    ===================================================================================================
-
-
-
-
     private ResponseEntity<?> sendOtpForLogin(Employee employee, String email, String roles) {
-        Long mobile = Long.valueOf(employee.getMobile()); // Make sure this field exists in your Employee entity
+        Long mobile = Long.valueOf(employee.getMobile());
 
         try {
+            logger.info("Sending OTP for login to mobile: {}", mobile);
+
             String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/"
                     + mobile + "/AUTOGEN/DMSLOGIN";
 
@@ -399,16 +465,30 @@ public class AuthController {
             JSONObject jsonObject = new JSONObject(response.getBody());
 
             if (!jsonObject.getString("Status").equalsIgnoreCase("Success")) {
+                logger.error("Failed to send login OTP");
                 return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Failed to send OTP.");
             }
 
             String sessionId = jsonObject.getString("Details");
-
             otpService.storeSessionId(email, sessionId);
+            logger.info("✅ OTP sent successfully for login. Session: {}", sessionId);
 
-            return ResponseEntity.ok(new AuthResponse(null, "OTP sent to registered mobile number.", roles,employee.getRole().getId(), employee.getName(), employee.getId()));
+            String languageCode = "en";
+            if (employee.getLanguage() != null && employee.getLanguage().getCode() != null) {
+                languageCode = employee.getLanguage().getCode();
+            }
+
+            return ResponseEntity.ok(new AuthResponse(
+                    null,
+                    "OTP sent to registered mobile number.",
+                    roles,
+                    employee.getRole().getId(),
+                    employee.getName(),
+                    employee.getId(),
+                    languageCode
+            ));
         } catch (Exception e) {
-            e.printStackTrace();
+            logger.error("Error sending OTP for login: {}", e.getMessage(), e);
             return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Unable to send OTP.");
         }
     }
@@ -421,11 +501,11 @@ public class AuthController {
         return ResponseEntity.badRequest().body(new ApiResponse("error", message, null));
     }
 
-    // DTOs
+    // ============== DTOs ==============
 
     public static class ForgotPasswordRequest {
         @jakarta.validation.constraints.NotBlank
-        private String identifier; // Can be email or mobile
+        private String identifier;
 
         public String getIdentifier() { return identifier; }
         public void setIdentifier(String identifier) { this.identifier = identifier; }
@@ -467,6 +547,7 @@ public class AuthController {
         public void setConfirmPassword(String confirmPassword) { this.confirmPassword = confirmPassword; }
     }
 
+    @Data
     public static class AuthRequest {
         @jakarta.validation.constraints.Email
         @jakarta.validation.constraints.NotBlank
@@ -475,10 +556,14 @@ public class AuthController {
         @jakarta.validation.constraints.NotBlank
         private String password;
 
+        private Long languageId;
+
         public String getEmail() { return email; }
         public void setEmail(String email) { this.email = email; }
         public String getPassword() { return password; }
         public void setPassword(String password) { this.password = password; }
+        public Long getLanguageId() { return languageId; }
+        public void setLanguageId(Long languageId) { this.languageId = languageId; }
     }
 
     public static class OtpRequest {
@@ -495,23 +580,24 @@ public class AuthController {
         public void setOtp(String otp) { this.otp = otp; }
     }
 
+    @Data
     public static class AuthResponse {
         private String token;
         private String message;
         private String roles;
-
         private Integer currRoleId;
-
         private String name;
         private Integer id;
+        private String languageCode;
 
-        public AuthResponse(String token, String message, String roles, Integer currRoleId, String name, Integer id) {
+        public AuthResponse(String token, String message, String roles, Integer currRoleId, String name, Integer id, String languageCode) {
             this.token = token;
             this.message = message;
             this.roles = roles;
             this.currRoleId = currRoleId;
             this.name = name;
             this.id = id;
+            this.languageCode = languageCode;
         }
 
         public String getToken() { return token; }
@@ -519,15 +605,15 @@ public class AuthController {
         public String getMessage() { return message; }
         public void setMessage(String message) { this.message = message; }
         public String getRoles() { return roles; }
-
-        public Integer getCurrRoleId(){return currRoleId; }
         public void setRoles(String roles) { this.roles = roles; }
-
-        public void setCurrRoleId(Integer roleId){this.currRoleId=currRoleId;}
+        public Integer getCurrRoleId() { return currRoleId; }
+        public void setCurrRoleId(Integer currRoleId) { this.currRoleId = currRoleId; }
         public String getName() { return name; }
         public void setName(String name) { this.name = name; }
         public Integer getId() { return id; }
         public void setId(Integer id) { this.id = id; }
+        public String getLanguageCode() { return languageCode; }
+        public void setLanguageCode(String languageCode) { this.languageCode = languageCode; }
     }
 
     public static class ErrorResponse {

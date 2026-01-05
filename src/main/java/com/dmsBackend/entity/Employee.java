@@ -87,6 +87,10 @@ public class Employee implements UserDetails {
     @OneToOne(mappedBy = "employee", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private ProfileImage profileImage;
 
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "language_id")
+    private LanguageMaster language;
+
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {

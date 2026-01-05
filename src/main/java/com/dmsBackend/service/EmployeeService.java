@@ -89,4 +89,5 @@ public interface EmployeeService {
     void resetPassword(String email, String newPassword);
      Employee updateEmployeeStatus(Integer id, boolean isActive, HttpServletRequest request);
 
+    void updateLanguageOnly(Integer id, Long languageId);
 }
