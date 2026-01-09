@@ -86,6 +86,21 @@ public class DocumentDetails {
     @JsonIgnore
     private WaitingRoom waitingRoomId;
 
+    // ───── Duplicate / Delete Flags ─────
+    @Column(name = "is_deleted", nullable = false)
+    private Boolean isDeleted ;
+
+    @Column(name = "is_duplicate", nullable = false)
+    private Boolean isDuplicate;
+
+    // ───── Self Reference (Original Document) ─────
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "document_id", referencedColumnName = "id", nullable = true)
+    @JsonIgnore
+    private DocumentDetails documentId;
+
+
+
     // ───── Archive Info ─────
     @Column(name = "archived", nullable = false)
     private Boolean archive = false;
