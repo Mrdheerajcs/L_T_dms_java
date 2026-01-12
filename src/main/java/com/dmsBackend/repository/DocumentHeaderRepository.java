@@ -514,4 +514,161 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
             @Param("department") DepartmentMaster department,
             @Param("category") CategoryMaster category
     );
+
+/* =====================================================
+   ADMIN
+   ===================================================== */
+
+    // ✅ Approved + Partially Approved (NOT Deleted)
+    @Query("""
+SELECT DISTINCT dh
+FROM DocumentHeader dh
+JOIN dh.documentDetails dd
+WHERE dh.approvalStatus IN :statuses
+  AND dd.isDeleted = false
+ORDER BY dh.updatedOn DESC
+""")
+    List<DocumentHeader> findApprovedNotDeletedForAdmin(
+            @Param("statuses") List<DocApprovalStatus> statuses
+    );
+
+    // 🗑 Approved + Partially Approved (TRASH)
+    @Query("""
+SELECT DISTINCT dh
+FROM DocumentHeader dh
+JOIN dh.documentDetails dd
+WHERE dh.approvalStatus IN :statuses
+  AND dd.isDeleted = true
+ORDER BY dh.updatedOn DESC
+""")
+    List<DocumentHeader> findApprovedDeletedForAdmin(
+            @Param("statuses") List<DocApprovalStatus> statuses
+    );
+
+/* =====================================================
+   BRANCH ADMIN
+   ===================================================== */
+
+    // ✅ Approved + Partially Approved (NOT Deleted)
+    @Query("""
+SELECT DISTINCT dh
+FROM DocumentHeader dh
+JOIN dh.documentDetails dd
+WHERE dh.employee.branch = :branch
+  AND dh.approvalStatus IN :statuses
+  AND dd.isDeleted = false
+ORDER BY dh.updatedOn DESC
+""")
+    List<DocumentHeader> findApprovedNotDeletedByBranch(
+            @Param("branch") BranchMaster branch,
+            @Param("statuses") List<DocApprovalStatus> statuses
+    );
+
+    // 🗑 Approved + Partially Approved (TRASH)
+    @Query("""
+SELECT DISTINCT dh
+FROM DocumentHeader dh
+JOIN dh.documentDetails dd
+WHERE dh.employee.branch = :branch
+  AND dh.approvalStatus IN :statuses
+  AND dd.isDeleted = true
+ORDER BY dh.updatedOn DESC
+""")
+    List<DocumentHeader> findApprovedDeletedByBranch(
+            @Param("branch") BranchMaster branch,
+            @Param("statuses") List<DocApprovalStatus> statuses
+    );
+
+/* =====================================================
+   DEPARTMENT ADMIN
+   ===================================================== */
+
+    // ✅ Approved + Partially Approved (NOT Deleted)
+    @Query("""
+SELECT DISTINCT dh
+FROM DocumentHeader dh
+JOIN dh.documentDetails dd
+WHERE dh.employee.department = :department
+  AND dh.approvalStatus IN :statuses
+  AND dd.isDeleted = false
+ORDER BY dh.updatedOn DESC
+""")
+    List<DocumentHeader> findApprovedNotDeletedByDepartment(
+            @Param("department") DepartmentMaster department,
+            @Param("statuses") List<DocApprovalStatus> statuses
+    );
+
+    // 🗑 Approved + Partially Approved (TRASH)
+    @Query("""
+SELECT DISTINCT dh
+FROM DocumentHeader dh
+JOIN dh.documentDetails dd
+WHERE dh.employee.department = :department
+  AND dh.approvalStatus IN :statuses
+  AND dd.isDeleted = true
+ORDER BY dh.updatedOn DESC
+""")
+    List<DocumentHeader> findApprovedDeletedByDepartment(
+            @Param("department") DepartmentMaster department,
+            @Param("statuses") List<DocApprovalStatus> statuses
+    );
+
+
+
+
+
+    /* =====================================================
+       EMPLOYEE LEVEL
+       ===================================================== */
+
+        // 🗑 Trash count (Approved + Partially Approved)
+        long countDistinctByEmployee_IdAndApprovalStatusInAndDocumentDetails_IsDeletedTrue(
+                Integer employeeId,
+                List<DocApprovalStatus> approvalStatuses
+        );
+
+        // ✅ Active (Not Deleted)
+        long countDistinctByEmployee_IdAndApprovalStatusInAndDocumentDetails_IsDeletedFalse(
+                Integer employeeId,
+                List<DocApprovalStatus> approvalStatuses
+        );
+
+
+    /* =====================================================
+       BRANCH LEVEL
+       ===================================================== */
+
+        // 🗑 Trash
+        long countDistinctByEmployee_BranchAndApprovalStatusInAndDocumentDetails_IsDeletedTrue(
+                BranchMaster branch,
+                List<DocApprovalStatus> approvalStatuses
+        );
+
+        // ✅ Active
+        long countDistinctByEmployee_BranchAndApprovalStatusInAndDocumentDetails_IsDeletedFalse(
+                BranchMaster branch,
+                List<DocApprovalStatus> approvalStatuses
+        );
+
+
+    /* =====================================================
+       DEPARTMENT LEVEL
+       ===================================================== */
+
+        // 🗑 Trash
+        long countDistinctByEmployee_DepartmentAndApprovalStatusInAndDocumentDetails_IsDeletedTrue(
+                DepartmentMaster department,
+                List<DocApprovalStatus> approvalStatuses
+        );
+
+        // ✅ Active
+        long countDistinctByEmployee_DepartmentAndApprovalStatusInAndDocumentDetails_IsDeletedFalse(
+                DepartmentMaster department,
+                List<DocApprovalStatus> approvalStatuses
+        );
+
+
+    long countDistinctByApprovalStatusInAndDocumentDetails_IsDeletedTrue(List<DocApprovalStatus> approvalStatuses);
+
+    long countDistinctByApprovalStatusInAndDocumentDetails_IsDeletedFalse(List<DocApprovalStatus> approvalStatuses);
 }

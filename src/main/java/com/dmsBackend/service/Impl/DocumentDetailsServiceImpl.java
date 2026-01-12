@@ -1396,4 +1396,81 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
 
 
+
+    @Override
+    @Transactional
+    public DocumentDetails updateDeleteStatus(Integer detailId, Boolean isDeleted, HttpServletRequest request) {
+        Employee empObj = currentUser.getCurrentEmployeeOrThrow();
+
+        // Fetch the document detail
+        DocumentDetails documentDetail = documentDetailsRepository.findById(detailId)
+                .orElseThrow(() -> new ResourceNotFoundException("Document detail not found with id: " + detailId));
+
+        // Check if document is approved
+        if (documentDetail.getStatus() != DocApprovalStatus.APPROVED) {
+            throw new IllegalArgumentException("Only approved documents can be deleted/restored");
+        }
+
+        // Store old value for audit
+        Boolean oldStatus = documentDetail.getIsDeleted();
+
+        try {
+            // Update delete status
+            documentDetail.setIsDeleted(isDeleted);
+            documentDetail.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
+            documentDetail.setUpdatedBy(empObj.getEmail());
+
+            // Save the updated document
+            DocumentDetails updatedDetail = documentDetailsRepository.save(documentDetail);
+
+            // Prepare audit details
+            Map<String, Object> detailsJson = new HashMap<>();
+            detailsJson.put("documentId", detailId);
+            detailsJson.put("documentName", documentDetail.getDocName());
+            detailsJson.put("oldIsDeleted", oldStatus);
+            detailsJson.put("newIsDeleted", isDeleted);
+            detailsJson.put("action", isDeleted ? "Trash" : "Restore");
+
+            // Log audit trail
+            auditLogUtil.logDocumentAction(
+                    empObj,
+                    "Document",
+                    isDeleted ? "Trash" : "Restore",
+                    "Success",
+                    documentDetail.getDocumentHeader().getId(),
+                    null,
+                    detailsJson,
+                    request
+            );
+
+            return updatedDetail;
+
+        } catch (Exception ex) {
+            // Log failure in audit
+            Map<String, Object> detailsJson = new HashMap<>();
+            detailsJson.put("documentId", detailId);
+            detailsJson.put("action", isDeleted ? "Trash" : "Restore");
+            detailsJson.put("errorMessage", ex.getMessage());
+
+            auditLogUtil.logDocumentAction(
+                    empObj,
+                    "Document",
+                    isDeleted ? "Trash" : "Restore",
+                    "Failed",
+                    documentDetail.getDocumentHeader().getId(),
+                    null,
+                    detailsJson,
+                    request
+            );
+
+            throw new RuntimeException("Failed to update delete status: " + ex.getMessage(), ex);
+        }
+    }
+
+
+
+
+
+
+
 }

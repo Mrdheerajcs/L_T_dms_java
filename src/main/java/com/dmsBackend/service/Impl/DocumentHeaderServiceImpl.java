@@ -955,27 +955,71 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     public List<DocumentHeader> findAllApprovedByActionEmployeeId(Integer employeeId) {
+
         Employee employee = employeeRepository.findById(employeeId)
-                .orElseThrow(() -> new IllegalArgumentException("Employee not found with ID: " + employeeId));
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Employee not found with ID: " + employeeId));
 
-        if ("ADMIN".equalsIgnoreCase(employee.getRole().getRole())) {
-            return documentHeaderRepository.findAllByApprovalStatusesOrdered(List.of(
-                    DocApprovalStatus.APPROVED.name(),
-                    DocApprovalStatus.PARTIALLY_APPROVED.name()
-            ));
-        } else if ("BRANCH ADMIN".equalsIgnoreCase(employee.getRole().getRole())) {
-            return documentHeaderRepository.findAllApprovedInBranchOrdered(
+        List<DocApprovalStatus> statuses = List.of(
+                DocApprovalStatus.APPROVED,
+                DocApprovalStatus.PARTIALLY_APPROVED
+        );
+
+        String role = employee.getRole().getRole();
+
+        if ("ADMIN".equalsIgnoreCase(role)) {
+            return documentHeaderRepository.findApprovedNotDeletedForAdmin(statuses);
+
+        } else if ("BRANCH ADMIN".equalsIgnoreCase(role)) {
+            return documentHeaderRepository.findApprovedNotDeletedByBranch(
                     employee.getBranch(),
-                    List.of(DocApprovalStatus.APPROVED, DocApprovalStatus.PARTIALLY_APPROVED)
+                    statuses
             );
 
-        } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(employee.getRole().getRole())) {
-            return documentHeaderRepository.findAllApprovedInDepartmentOrdered(employee.getDepartment(), List.of(DocApprovalStatus.APPROVED, DocApprovalStatus.PARTIALLY_APPROVED)
+        } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(role)) {
+            return documentHeaderRepository.findApprovedNotDeletedByDepartment(
+                    employee.getDepartment(),
+                    statuses
             );
-        } else {
-            throw new IllegalArgumentException("Unauthorized role for fetching approved documents.");
         }
+
+        throw new IllegalArgumentException("Unauthorized role for fetching approved documents.");
     }
+
+
+    @Override
+    public List<DocumentHeader> findAllTrashApprovedByEmployeeId(Integer employeeId) {
+
+        Employee employee = employeeRepository.findById(employeeId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Employee not found with ID: " + employeeId));
+
+        List<DocApprovalStatus> statuses = List.of(
+                DocApprovalStatus.APPROVED,
+                DocApprovalStatus.PARTIALLY_APPROVED
+        );
+
+        String role = employee.getRole().getRole();
+
+        if ("ADMIN".equalsIgnoreCase(role)) {
+            return documentHeaderRepository.findApprovedDeletedForAdmin(statuses);
+
+        } else if ("BRANCH ADMIN".equalsIgnoreCase(role)) {
+            return documentHeaderRepository.findApprovedDeletedByBranch(
+                    employee.getBranch(),
+                    statuses
+            );
+
+        } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(role)) {
+            return documentHeaderRepository.findApprovedDeletedByDepartment(
+                    employee.getDepartment(),
+                    statuses
+            );
+        }
+
+        throw new IllegalArgumentException("Unauthorized role for fetching trash documents.");
+    }
+
 
 
     // ========================================================= Document Count Operations ========================================================= //

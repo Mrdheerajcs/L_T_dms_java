@@ -16,6 +16,7 @@ public class DashboardResponse {
     private long documentType;
     private long annualYear;
     private long totalCategories;
+    private long totalLanguage;
 
     private long totalApprovedDocuments;
     private long totalRejectedDocuments;
@@ -47,6 +48,11 @@ public class DashboardResponse {
 
     private long totalUserApplications;
     private long totalTemplate;
+
+    private long trashApprovedDocsById;
+    private long trashApprovedDocsByBranch;
+    private long trashApprovedDocsByDepartment;
+
 
 
 

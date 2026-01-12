@@ -57,6 +57,8 @@ public class DashboardServiceImpl implements DashboardService {
     @Autowired
     private MasTemplateRepo masTemplateRepo;
 
+    @Autowired
+    private  LanguageMasterRepository languageMasterRepository;
 
     @Override
     public DashboardResponse getAllUsers(String employeeId) {
@@ -88,6 +90,7 @@ public class DashboardServiceImpl implements DashboardService {
         dashboardResponse.setTotalRejectedDocuments(documentHeaderService.countRejectedDocuments());//
         dashboardResponse.setTotalPendingDocuments(documentHeaderService.countPendingDocuments());//
         dashboardResponse.setTotalNullEmployeeType(employeeService.countEmployeesByRoleNull());
+        dashboardResponse.setTotalLanguage(languageMasterRepository.count());
 
         dashboardResponse.setTotalUserApplications(userApplicationRepository.count());
         dashboardResponse.setTotalTemplate(masTemplateRepo.count());
@@ -104,6 +107,29 @@ public class DashboardServiceImpl implements DashboardService {
         dashboardResponse.setApprovedDocsbyid(approvedCount);
         dashboardResponse.setRejectedDocsbyid(rejectedCount);
 
+        List<DocApprovalStatus> approvalStatuses = List.of(
+                DocApprovalStatus.APPROVED,
+                DocApprovalStatus.PARTIALLY_APPROVED
+        );
+
+        long approvedActiveByEmp =
+                documentHeaderRepository
+                        .countDistinctByEmployee_IdAndApprovalStatusInAndDocumentDetails_IsDeletedFalse(
+                                empId,
+                                approvalStatuses
+                        );
+
+        long approvedTrashByEmp =
+                documentHeaderRepository
+                        .countDistinctByEmployee_IdAndApprovalStatusInAndDocumentDetails_IsDeletedTrue(
+                                empId,
+                                approvalStatuses
+                        );
+
+        dashboardResponse.setApprovedDocsbyid(approvedActiveByEmp);
+        dashboardResponse.setTrashApprovedDocsById(approvedTrashByEmp);
+
+
         // Determine which counts to set based on branch and department
         if (branchId != null) {
             // Branch-specific counts
@@ -116,6 +142,38 @@ public class DashboardServiceImpl implements DashboardService {
             dashboardResponse.setTotalPendingDocumentsById(documentHeaderService.countPendingDocumentsByBranchId(branchId));//
             dashboardResponse.setTotalApprovedStatusDocById(documentHeaderService.countApprovedByBranchId(branchId));//
             dashboardResponse.setTotalRejectedStatusDocById(documentHeaderService.countRejectedByBranchId(branchId));//
+            if (branchId != null) {
+
+                dashboardResponse.setBranchUser(
+                        employeeRepository.countByBranchId(branchId)
+                );
+
+                dashboardResponse.setDepartmentCountForBranch(
+                        departmentMasterRepository.countByBranchId(branchId)
+                );
+
+                dashboardResponse.setNullRoleEmployeeCountForBranch(
+                        employeeRepository.countByBranchIdAndRoleIsNull(branchId)
+                );
+
+                long branchApprovedActive =
+                        documentHeaderRepository
+                                .countDistinctByEmployee_BranchAndApprovalStatusInAndDocumentDetails_IsDeletedFalse(
+                                        employee.getBranch(),
+                                        approvalStatuses
+                                );
+
+                long branchApprovedTrash =
+                        documentHeaderRepository
+                                .countDistinctByEmployee_BranchAndApprovalStatusInAndDocumentDetails_IsDeletedTrue(
+                                        employee.getBranch(),
+                                        approvalStatuses
+                                );
+
+                dashboardResponse.setTotalApprovedStatusDocById(branchApprovedActive);
+                dashboardResponse.setTrashApprovedDocsByBranch(branchApprovedTrash);
+            }
+
         }
 
         if (departmentId != null) {
@@ -128,7 +186,37 @@ public class DashboardServiceImpl implements DashboardService {
             dashboardResponse.setTotalPendingDocumentsByDepartmentId(documentHeaderService.countPendingDocumentsByDepartmentId(departmentId));//
             dashboardResponse.setTotalApprovedStatusDocByDepartmentId(documentHeaderService.countApprovedByDepartmentId(departmentId));//
             dashboardResponse.setTotalRejectedStatusDocByDepartmentId(documentHeaderService.countRejectedByDepartmentId(departmentId));//
+
+            if (departmentId != null) {
+
+                dashboardResponse.setDepartmentUser(
+                        employeeRepository.countByDepartmentId(departmentId)
+                );
+
+                dashboardResponse.setNullRoleEmployeeCountForDepartment(
+                        employeeRepository.countByDepartmentIdAndRoleIsNull(departmentId)
+                );
+
+                long deptApprovedActive =
+                        documentHeaderRepository
+                                .countDistinctByEmployee_DepartmentAndApprovalStatusInAndDocumentDetails_IsDeletedFalse(
+                                        employee.getDepartment(),
+                                        approvalStatuses
+                                );
+
+                long deptApprovedTrash =
+                        documentHeaderRepository
+                                .countDistinctByEmployee_DepartmentAndApprovalStatusInAndDocumentDetails_IsDeletedTrue(
+                                        employee.getDepartment(),
+                                        approvalStatuses
+                                );
+
+                dashboardResponse.setTotalApprovedStatusDocByDepartmentId(deptApprovedActive);
+                dashboardResponse.setTrashApprovedDocsByDepartment(deptApprovedTrash);
+            }
+
         }
+
 
         // If both branch and department are null, set total counts
         if (branchId == null && departmentId == null) {
@@ -147,6 +235,25 @@ public class DashboardServiceImpl implements DashboardService {
             dashboardResponse.setTotalApprovedStatusDocByDepartmentId(documentHeaderService.countApprovedDocuments());//
             dashboardResponse.setTotalRejectedStatusDocById(documentHeaderService.countRejectedDocuments());//
             dashboardResponse.setTotalRejectedStatusDocByDepartmentId(documentHeaderService.countRejectedDocuments());//
+
+            if (branchId == null && departmentId == null) {
+
+                long adminApprovedActive =
+                        documentHeaderRepository
+                                .countDistinctByApprovalStatusInAndDocumentDetails_IsDeletedFalse(
+                                        approvalStatuses
+                                );
+
+                long adminApprovedTrash =
+                        documentHeaderRepository
+                                .countDistinctByApprovalStatusInAndDocumentDetails_IsDeletedTrue(
+                                        approvalStatuses
+                                );
+
+                dashboardResponse.setTotalApprovedDocuments(adminApprovedActive);
+                dashboardResponse.setTrashApprovedDocsById(adminApprovedTrash);
+            }
+
         }
 
         return dashboardResponse;

@@ -48,4 +48,7 @@ public interface DocumentDetailsService {
                                                  String userEmail);
 
 
+
+    public DocumentDetails updateDeleteStatus(Integer detailId, Boolean isDeleted, HttpServletRequest request);
+
 }

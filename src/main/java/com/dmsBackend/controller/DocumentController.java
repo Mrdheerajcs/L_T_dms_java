@@ -294,10 +294,15 @@ public class DocumentController {
 
     // Get all approved documents updated by an employee
     @GetMapping("/approvedByEmp")
-    public ResponseEntity<List<DocumentHeader>> getApprovedByEmployee(@RequestHeader("employeeId") Integer employeeId) {
-        List<DocumentHeader> approvedDocuments = documentHeaderService.findAllApprovedByActionEmployeeId(employeeId);
-        return new ResponseEntity<>(approvedDocuments, HttpStatus.OK);
+    public ResponseEntity<List<DocumentHeader>> getApprovedByEmployee(
+            @RequestHeader("employeeId") Integer employeeId) {
+
+        List<DocumentHeader> approvedDocuments =
+                documentHeaderService.findAllApprovedByActionEmployeeId(employeeId);
+
+        return ResponseEntity.ok(approvedDocuments);
     }
+
 
 
     @GetMapping("/byDocumentHeader/{id}")
@@ -867,5 +872,28 @@ public class DocumentController {
         ApiResponse<List<DocumentsAuditLog>> response = documentsAuditLogService.getLogsBetweenDates(startDateTime, endDateTime);
         return ResponseEntity.ok(response);
     }
+
+
+    @PutMapping("/delete-status/{id}")
+    public ResponseEntity<DocumentDetails> updateDeleteStatus(
+            @PathVariable Integer id,
+            @RequestParam Boolean isDeleted,
+            HttpServletRequest request) {
+
+        return ResponseEntity.ok(
+                documentDetailsService.updateDeleteStatus(id, isDeleted, request)
+        );
+    }
+
+    @GetMapping("/approvedTrashByEmp")
+    public ResponseEntity<List<DocumentHeader>> getApprovedTrashByEmployee(
+            @RequestHeader("employeeId") Integer employeeId) {
+
+        List<DocumentHeader> trashDocuments =
+                documentHeaderService.findAllTrashApprovedByEmployeeId(employeeId);
+
+        return ResponseEntity.ok(trashDocuments);
+    }
+
 
 }
