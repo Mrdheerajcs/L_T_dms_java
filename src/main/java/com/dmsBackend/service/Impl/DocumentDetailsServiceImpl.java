@@ -77,6 +77,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     @Value("${document.sftp.baseDir}") private String sftpBaseDir;
 
 
+    @Value("${file.max.filesize}")
+    private long filesizeUploads;
+
     private final CategoryMasterRepository categoryMasterRepository;
     private final YearMasterRepository yearMasterRepository;
     private final DocumentsAuditLogService documentsAuditLogService;
@@ -334,7 +337,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         // Build relative directory (without full path)
         String relativeDir = String.format("%s/%s/%s/%s/%s", branch, department, year, category, version);
 
-        final long MAX_FILE_BYTES = 100L * 1024 * 1024; // 100 MB
+        final long MAX_FILE_BYTES = filesizeUploads;
         List<String> activeExt = filesTypeMasterRepository.findActiveFileExtensions();
         Set<String> allowed = activeExt.stream().map(String::toLowerCase).collect(Collectors.toSet());
 

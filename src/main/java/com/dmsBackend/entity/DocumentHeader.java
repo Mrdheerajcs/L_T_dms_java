@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
@@ -84,15 +85,23 @@ public class DocumentHeader {
 
 
 
-    // lto intregatiom
-
+    // LTO Status Fields
     @Column(name = "lto_archived")
     private Boolean ltoArchived = false;
 
     @Column(name = "lto_archived_on")
-    private Timestamp ltoArchivedOn;
+    private LocalDateTime ltoArchivedOn;
 
     @Column(name = "lto_job_id")
-    private Long ltoJobId;
+    private String ltoJobId;
+
+    @Column(name = "lto_tape_barcode")
+    private String ltoTapeBarcode;
+
+    @Column(name = "lto_status")
+    private String ltoStatus = "PENDING"; // PENDING, ARCHIVING, ARCHIVED, FAILED
+
+    @Column(name = "lto_error")
+    private String ltoError;
 
 }

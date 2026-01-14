@@ -1,7 +1,11 @@
 package com.dmsBackend.service.Impl;
 
-import com.dmsBackend.ArchiveCodes.ArchiveJob;
 import com.dmsBackend.ArchiveCodes.ArchiveJobRepository;
+import com.dmsBackend.ArchiveWithLTO9.LtoRetentionJob;
+import com.dmsBackend.ArchiveWithLTO9.LtoRetentionJobRepository;
+import com.dmsBackend.P5Archive.P5DashboardRes1;
+import com.dmsBackend.P5Archive.P5RequestResponce;
+import com.dmsBackend.P5Archive.P5RequestResponceRepository;
 import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.NewRetentionPolicyRequest;
@@ -12,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -22,6 +27,15 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
 
     private final RetentionPolicyRepository retentionPolicyRepository;
     private final ArchiveJobRepository archiveJobRepository;
+
+    @Autowired
+    private  LtoRetentionJobRepository jobRepository;
+
+    @Autowired
+    private P5RequestResponceRepository p5RequestResponceRepository;
+
+    @Autowired
+    private DocumentDetailsRepository documentDetailsRepository;
 
     @Autowired
     private BranchMasterRepository branchMasterRepository;
@@ -42,37 +56,76 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
     }
 
     // ---------------- CREATE POLICY ----------------
+
+    //surbhi media
+//    @Override
+//    @Transactional
+//    public RetentionPolicy NewCreatePolicy(NewRetentionPolicyRequest newRequest) {
+//        // validate before saving
+//        validatePolicyPeriod(newRequest, null);
+//
+//        RetentionPolicy policy = mapToNewEntity(new RetentionPolicy(), newRequest);
+//        RetentionPolicy savedPolicy = retentionPolicyRepository.save(policy);
+//
+//        ArchiveJob job = ArchiveJob.builder()
+//                .retentionPolicy(savedPolicy)
+//                .policyType(savedPolicy.getPolicyType().name())
+//                .fromDate(savedPolicy.getFromDate())
+//                .toDate(savedPolicy.getToDate())
+//                .createdOn(LocalDateTime.now())
+//                .description(savedPolicy.getDescription())
+//                .branch(savedPolicy.getBranch())
+//                .department(savedPolicy.getDepartment())
+//                .archiveDateTime(savedPolicy.getRetentionDateTime())
+//                .archiveName(savedPolicy.getArchiveName())
+//                .status(ArchiveJob.Status.WAITING)
+//                .archivedDocuments(0)   // 👈 set explicitly
+//                .failedDocuments(0)
+//                .totalDocuments(0)
+//                .archivedFiles(0)
+//                .failedFiles(0)
+//                .totalFiles(0)
+//                .build();
+//
+//
+//        archiveJobRepository.save(job);
+//
+//        return savedPolicy;
+//    }
+
     @Override
     @Transactional
     public RetentionPolicy NewCreatePolicy(NewRetentionPolicyRequest newRequest) {
-        // validate before saving
+
+        log.info("🆕 Creating retention policy...");
+
         validatePolicyPeriod(newRequest, null);
 
-        RetentionPolicy policy = mapToNewEntity(new RetentionPolicy(), newRequest);
-        RetentionPolicy savedPolicy = retentionPolicyRepository.save(policy);
+        RetentionPolicy policy =
+                mapToNewEntity(new RetentionPolicy(), newRequest);
 
-        ArchiveJob job = ArchiveJob.builder()
-                .retentionPolicy(savedPolicy)
-                .policyType(savedPolicy.getPolicyType().name())
-                .fromDate(savedPolicy.getFromDate())
-                .toDate(savedPolicy.getToDate())
-                .createdOn(LocalDateTime.now())
-                .description(savedPolicy.getDescription())
-                .branch(savedPolicy.getBranch())
-                .department(savedPolicy.getDepartment())
-                .archiveDateTime(savedPolicy.getRetentionDateTime())
-                .archiveName(savedPolicy.getArchiveName())
-                .status(ArchiveJob.Status.WAITING)
-                .archivedDocuments(0)   // 👈 set explicitly
-                .failedDocuments(0)
-                .totalDocuments(0)
-                .archivedFiles(0)
-                .failedFiles(0)
-                .totalFiles(0)
-                .build();
+        RetentionPolicy savedPolicy =
+                retentionPolicyRepository.save(policy);
 
+        log.info("✅ Retention policy saved with id {}", savedPolicy.getId());
 
-        archiveJobRepository.save(job);
+        // 🔥 CREATE JOB AT POLICY CREATION
+        LtoRetentionJob job = new LtoRetentionJob();
+        job.setRetentionPolicy(savedPolicy);
+        job.setStatus(LtoRetentionJob.JobStatus.PENDING);
+        job.setStartedOn(LocalDateTime.now());
+
+        job.setTotalFiles(0);
+        job.setArchivedFiles(0);
+        job.setFailedFiles(0);
+        job.setTotalHeaders(0);
+        job.setArchivedHeaders(0);
+        job.setFailedHeaders(0);
+
+        jobRepository.save(job);
+
+        log.info("📌 LTO job {} created with status PENDING for policy {}",
+                job.getId(), savedPolicy.getId());
 
         return savedPolicy;
     }
@@ -95,55 +148,100 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                 .toList();
     }
 
+    public List<P5DashboardRes1> findAll(Long branchId, Long departmentId) {
+        List<RetentionPolicy> policies = retentionPolicyRepository.findByBranchAndDepartment(branchId, departmentId);
+
+        LocalDateTime now = LocalDateTime.now();
+
+        List<RetentionPolicy> sortedPolicies = policies.stream()
+                .sorted(Comparator
+                        .comparing((RetentionPolicy r) -> !r.getIsActive())
+                        .thenComparing(r -> {
+                            LocalDateTime dt = r.getRetentionDateTime();
+                            return dt == null
+                                    ? Long.MAX_VALUE
+                                    : Math.abs(Duration.between(now, dt).toMillis());
+                        })
+                )
+                .toList();
+
+        return mapToDashboardRes(sortedPolicies);
+    }
+
     // ---------------- UPDATE POLICY ----------------
+
+//    surbhi media
+//    @Override
+//    @Transactional
+//    public RetentionPolicy updateNewPolicy(Long id, NewRetentionPolicyRequest req) {
+//        validatePolicyPeriod(req, id);
+//
+//        RetentionPolicy existing = retentionPolicyRepository.findById(id)
+//                .orElseThrow(() -> new RuntimeException("Policy not found with id: " + id));
+//
+//        existing.setDescription(req.getDescription());
+//
+//        if (req.getFromdate() != null) {
+//            existing.setFromDate(req.getFromdate().withHour(0).withMinute(0).withSecond(0).withNano(0));
+//        }
+//        if (req.getTodate() != null) {
+//            existing.setToDate(req.getTodate().withHour(23).withMinute(59).withSecond(59).withNano(0));
+//        }
+//
+//        existing.setRetentionDate(req.getRetentionDate());
+//        existing.setRetentionTime(req.getRetentionTime());
+//        existing.setIsActive(req.getIsActive());
+//        existing.setPolicyType(req.getPolicyType());
+//
+//        existing.setBranch(req.getBranchId() == null ? null :
+//                branchMasterRepository.findById(Math.toIntExact(req.getBranchId())).orElse(null));
+//        existing.setDepartment(req.getDepartmentId() == null ? null :
+//                departmentMasterRepository.findById(Math.toIntExact(req.getDepartmentId())).orElse(null));
+//        existing.setCategory(req.getCategoryId() == null ? null :
+//                categoryMasterRepository.findById(Math.toIntExact(req.getCategoryId())).orElse(null));
+//
+//        existing.setUpdatedOn(LocalDateTime.now());
+//
+//        RetentionPolicy updatedPolicy = retentionPolicyRepository.save(existing);
+//
+//        // Update ArchiveJob as well
+//        ArchiveJob job = archiveJobRepository.findByRetentionPolicyId(updatedPolicy.getId());
+//        if (job != null) {
+//            job.setPolicyType(updatedPolicy.getPolicyType().name());
+//            job.setFromDate(updatedPolicy.getFromDate());
+//            job.setToDate(updatedPolicy.getToDate());
+//            job.setDescription(updatedPolicy.getDescription());
+//            job.setBranch(updatedPolicy.getBranch());
+//            job.setDepartment(updatedPolicy.getDepartment());
+//            job.setArchiveDateTime(updatedPolicy.getRetentionDateTime());
+//            job.setStatus(ArchiveJob.Status.WAITING);
+//            archiveJobRepository.save(job);
+//        }
+//
+//        return updatedPolicy;
+//    }
+
     @Override
     @Transactional
     public RetentionPolicy updateNewPolicy(Long id, NewRetentionPolicyRequest req) {
+
         validatePolicyPeriod(req, id);
 
-        RetentionPolicy existing = retentionPolicyRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Policy not found with id: " + id));
+        RetentionPolicy existing =
+                retentionPolicyRepository.findById(id)
+                        .orElseThrow(() ->
+                                new RuntimeException("Policy not found"));
 
         existing.setDescription(req.getDescription());
-
-        if (req.getFromdate() != null) {
-            existing.setFromDate(req.getFromdate().withHour(0).withMinute(0).withSecond(0).withNano(0));
-        }
-        if (req.getTodate() != null) {
-            existing.setToDate(req.getTodate().withHour(23).withMinute(59).withSecond(59).withNano(0));
-        }
-
+        existing.setFromDate(req.getFromdate().withHour(0).withMinute(0).withSecond(0));
+        existing.setToDate(req.getTodate().withHour(23).withMinute(59).withSecond(59));
         existing.setRetentionDate(req.getRetentionDate());
         existing.setRetentionTime(req.getRetentionTime());
         existing.setIsActive(req.getIsActive());
         existing.setPolicyType(req.getPolicyType());
-
-        existing.setBranch(req.getBranchId() == null ? null :
-                branchMasterRepository.findById(Math.toIntExact(req.getBranchId())).orElse(null));
-        existing.setDepartment(req.getDepartmentId() == null ? null :
-                departmentMasterRepository.findById(Math.toIntExact(req.getDepartmentId())).orElse(null));
-        existing.setCategory(req.getCategoryId() == null ? null :
-                categoryMasterRepository.findById(Math.toIntExact(req.getCategoryId())).orElse(null));
-
         existing.setUpdatedOn(LocalDateTime.now());
 
-        RetentionPolicy updatedPolicy = retentionPolicyRepository.save(existing);
-
-        // Update ArchiveJob as well
-        ArchiveJob job = archiveJobRepository.findByRetentionPolicyId(updatedPolicy.getId());
-        if (job != null) {
-            job.setPolicyType(updatedPolicy.getPolicyType().name());
-            job.setFromDate(updatedPolicy.getFromDate());
-            job.setToDate(updatedPolicy.getToDate());
-            job.setDescription(updatedPolicy.getDescription());
-            job.setBranch(updatedPolicy.getBranch());
-            job.setDepartment(updatedPolicy.getDepartment());
-            job.setArchiveDateTime(updatedPolicy.getRetentionDateTime());
-            job.setStatus(ArchiveJob.Status.WAITING);
-            archiveJobRepository.save(job);
-        }
-
-        return updatedPolicy;
+        return retentionPolicyRepository.save(existing);
     }
 
     // ---------------- NAME GENERATION ----------------
@@ -209,6 +307,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         policy.setRetentionTime(req.getRetentionTime());
         policy.setIsActive(req.getIsActive());
         policy.setPolicyType(req.getPolicyType());
+        policy.setArchiveStatus("WAITING");
 
         if (req.getBranchId() != null) {
             BranchMaster branchObj = branchMasterRepository.findById(Math.toIntExact(req.getBranchId()))
@@ -275,4 +374,55 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
             );
         }
     }
+
+    public List<P5DashboardRes1> mapToDashboardRes(List<RetentionPolicy> policies) {
+        return policies.stream()
+                .map(r -> {
+                    P5DashboardRes1 dto = new P5DashboardRes1();
+
+                    // Basic policy info
+                    dto.setId(r.getId());
+                    dto.setPolicyType(r.getPolicyType() != null ? r.getPolicyType().name() : null);
+                    dto.setArchivalDateTime(r.getRetentionDateTime());
+                    dto.setArchiveName(r.getArchiveName());
+                    dto.setBranchId(r.getBranch() != null ? r.getBranch().getId().intValue() : null);
+                    dto.setBranchName(r.getBranch() != null ? r.getBranch().getName() : null);
+                    dto.setDepartmentId(r.getDepartment() != null ? r.getDepartment().getId().intValue() : null);
+                    dto.setDepartmentName(r.getDepartment() != null ? r.getDepartment().getName() : null);
+                    dto.setDescription(r.getDescription());
+                    dto.setArchiveStatus(r.getArchiveStatus());
+
+                    // Fetch related job info safely
+                    Optional<LtoRetentionJob> ltoObj = jobRepository.findByRetentionPolicyId(r.getId());
+                    ltoObj.ifPresent(job -> {
+                        if (job.getCompletedOn() != null) {
+                            dto.setArchivedDate(job.getCompletedOn());
+                        }
+                    });
+
+                    P5RequestResponce p5rrObj = p5RequestResponceRepository.findByRetentionPolicyId(r.getId());
+                    if (p5rrObj != null && p5rrObj.getP5JobId() != null) {
+                        List<DocumentDetails> docList = documentDetailsRepository.findByLtoJobId(p5rrObj.getP5JobId());
+
+                        // Total files (all DocumentDetails)
+                        dto.setTotalFiles(docList.size());
+
+                        // Total documents (distinct non-null headers)
+                        long totalDocuments = docList.stream()
+                                .map(DocumentDetails::getDocumentHeader)
+                                .filter(Objects::nonNull)
+                                .distinct()
+                                .count();
+                        dto.setTotalDocuments(totalDocuments);
+                    } else {
+                        dto.setTotalFiles(0);
+                        dto.setTotalDocuments(0L);
+                    }
+
+                    return dto;
+                })
+                .toList();
+    }
+
+
 }

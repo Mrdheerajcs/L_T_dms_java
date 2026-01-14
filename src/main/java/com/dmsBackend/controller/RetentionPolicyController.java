@@ -1,5 +1,6 @@
 package com.dmsBackend.controller;
 
+import com.dmsBackend.P5Archive.P5DashboardRes1;
 import com.dmsBackend.entity.*;
 import com.dmsBackend.response.NewRetentionPolicyRequest;
 import com.dmsBackend.response.RetentionPolicyDTO;
@@ -50,6 +51,16 @@ public class RetentionPolicyController {
         List<RetentionPolicyDTO> responseList = policies.stream().map(this::toResponse).toList();
         return ResponseEntity.ok(ResponseUtils.createSuccessResponse(responseList, new TypeReference<>() {}));
     }
+
+    @GetMapping("/findAllByFilter")
+    public List<P5DashboardRes1> getPolicies(
+            @RequestParam(required = false) Long branchId,
+            @RequestParam(required = false) Long departmentId) {
+
+        return retentionPolicyService.findAll(branchId, departmentId);
+    }
+
+
 
     private RetentionPolicyDTO toResponse(RetentionPolicy policy) {
         RetentionPolicyDTO res = new RetentionPolicyDTO();

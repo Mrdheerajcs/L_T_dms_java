@@ -98,4 +98,38 @@ public interface RetentionPolicyRepository extends JpaRepository<RetentionPolicy
               )
     """)
     List<RetentionPolicy> findActiveAndDue(@Param("now") LocalDateTime now);
+
+
+    Optional<RetentionPolicy>
+    findByFromDateLessThanEqualAndToDateGreaterThanEqual(
+            LocalDateTime from,
+            LocalDateTime to
+    );
+
+    List<RetentionPolicy> findByArchiveStatus(String in_progress);
+
+    Long countBy();
+
+    Long countByArchiveStatus(String archiveStatus);
+
+    @Query("""
+    SELECT r
+    FROM RetentionPolicy r
+    WHERE :approvedOn BETWEEN r.fromDate AND r.toDate
+    
+""")
+    RetentionPolicy findActivePolicyByApprovedOn(
+            @Param("approvedOn") LocalDateTime approvedOn
+    );
+
+
+    @Query("""
+        SELECT r FROM RetentionPolicy r
+        WHERE (:branchId IS NULL OR r.branch.id = :branchId)
+          AND (:departmentId IS NULL OR r.department.id = :departmentId)
+    """)
+    List<RetentionPolicy> findByBranchAndDepartment(
+            @Param("branchId") Long branchId,
+            @Param("departmentId") Long departmentId
+    );
 }

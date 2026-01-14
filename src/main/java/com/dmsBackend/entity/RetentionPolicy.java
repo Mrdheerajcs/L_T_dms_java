@@ -53,6 +53,9 @@ public class RetentionPolicy {
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
+    @Column(name = "archive_status", length = 1000)
+    private String archiveStatus;
+
     // ---------- Retention Details ----------
     @Column(name = "archive_from_dt")
     private LocalDateTime fromDate;

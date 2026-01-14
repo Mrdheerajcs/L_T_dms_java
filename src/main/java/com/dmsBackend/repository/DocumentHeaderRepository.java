@@ -633,5 +633,28 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
                 "WHERE dd.is_deleted = true AND e.department_id = :departmentId",
                 nativeQuery = true)
         Long countTrashHeadersByDepartmentNative(@Param("departmentId") Integer departmentId);
+
+
+
+
+//    lto
+
+    List<DocumentHeader> findByLtoArchivedFalse();
+
+    @Query("SELECT h FROM DocumentHeader h WHERE h.createdOn < :cutoffDate AND h.ltoArchived = false")
+    List<DocumentHeader> findEligibleForArchiving(@Param("cutoffDate") LocalDateTime cutoffDate);
+
+    List<DocumentHeader> findByLtoStatus(String status);
+
+
+    @Query("""
+        select distinct h from DocumentHeader h
+        join fetch h.documentDetails d
+        where h.approvalStatus = 'APPROVED'
+          and h.active = true
+          and h.ltoArchived = false
+          and d.ltoArchived = false
+    """)
+    List<DocumentHeader> findEligibleForLto();
     }
 

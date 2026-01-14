@@ -10,6 +10,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.sql.Timestamp;
+import java.time.LocalDateTime;
 
 @Entity
 @Getter
@@ -118,6 +119,13 @@ public class DocumentDetails {
     @Column(name = "restored", nullable = false)
     private Boolean restored = false;
 
+    @Column(name = "restored_count")
+    private Long restoredCount = 0L;
+
+    @Column(name = "restored_status")
+    private String restoredStatus;
+
+
     // ───── Approval Info ─────
     @Column(name = "approved_on")
     private Timestamp approvedOn;
@@ -152,28 +160,38 @@ public class DocumentDetails {
 
 
 
-    // lto
-
-    @ManyToOne
-    @JsonIgnore
-    @JoinColumn(name = "lto_retention_job_policy_id")
-    private LtoRetentionJob ltoRetentionJob;
-
+    // LTO Fields
     @Column(name = "lto_archived")
     private Boolean ltoArchived = false;
 
     @Column(name = "lto_archived_on")
-    private Timestamp ltoArchivedOn;
+    private LocalDateTime ltoArchivedOn;
 
-    @Column(name = "lto_status")
-    private String ltoStatus; // ARCHIVED, FAILED, SKIPPED
+    @Column(name = "lto_restored_on")
+    private LocalDateTime ltoRestoredOn;
 
-    @Column(name = "lto_tape_path", length = 500)
+    @Column(name = "lto_tape_path")
     private String ltoTapePath;
 
-    @Column(name = "lto_failure_reason", length = 500)
+    @Column(name = "lto_status")
+    private String ltoStatus = "PENDING";
+
+    @Column(name = "lto_job_id")
+    private String ltoJobId;
+
+    @Column(name = "lto_error", length = 500)
+    private String ltoError;
+
+    @Column(name = "lto_checksum")
+    private String ltoChecksum;
+
+    @Column(name = "archived_path")
+    private String archivedPath;
+
+    @Column(name = "lto_failure_reason")
     private String ltoFailureReason;
 
-
+    @Column(name = "lto_restore_jobid")
+    private String restoreJobId;
 
 }

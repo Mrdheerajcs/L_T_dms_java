@@ -128,4 +128,28 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     long countByDocumentHeader_Employee_Branch_IdAndIsDeletedTrue(Integer branchId);
 
     long countByDocumentHeader_Employee_Department_IdAndIsDeletedTrue(Integer departmentId);
+
+
+
+    List<DocumentDetails> findByLtoJobId(String toString);
+
+    Long countByLtoStatus(String ltoStatus);
+
+    List<DocumentDetails> findByRestoredStatus(String restoredStatus);
+
+    List<DocumentDetails> findByLtoJobIdAndDocumentHeaderId(
+            String ltoJobId,
+            Integer documentHeaderId
+    );
+
+
+    List<DocumentDetails> findByIdIn(List<Integer> ids);
+
+    @Query("SELECT d FROM DocumentDetails d " +
+            "WHERE d.ltoArchived = true " +
+            "AND d.ltoRestoredOn IS NOT NULL " +
+            "AND d.ltoRestoredOn <= :cutoffDate")
+    List<DocumentDetails> findRestoredBefore(@Param("cutoffDate") LocalDateTime cutoffDate);
+
 }
+
