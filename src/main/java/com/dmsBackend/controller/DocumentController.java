@@ -896,4 +896,44 @@ public class DocumentController {
     }
 
 
+
+
+
+        // GET: Get all duplicate documents
+        @GetMapping("/duplicates")
+        public ResponseEntity<ApiResponse<List<DuplicateDocumentResponse>>> getDuplicateDocuments() {
+            List<DuplicateDocumentResponse> duplicates = documentHeaderService.getDuplicateDocuments();
+
+            ApiResponse<List<DuplicateDocumentResponse>> response = new ApiResponse<>();
+            response.setStatus(HttpStatus.OK.value());
+            response.setMessage("Duplicate documents retrieved successfully");
+            response.setResponse(duplicates);
+
+            return ResponseEntity.ok(response);
+        }
+
+        // DELETE: Delete a single duplicate file
+        @DeleteMapping("/duplicates/{duplicateId}")
+        public ResponseEntity<ApiResponse<MessageResponse>> deleteDuplicateFile(
+                @PathVariable Integer duplicateId,
+                HttpServletRequest request) {
+
+            ApiResponse<MessageResponse> response = documentHeaderService.deleteDuplicateFile(duplicateId, request);
+            return ResponseEntity.status(response.getStatus()).body(response);
+        }
+
+        // DELETE: Delete all duplicates for an original document
+        @DeleteMapping("/duplicates/original/{originalId}")
+        public ResponseEntity<ApiResponse<MessageResponse>> deleteAllDuplicatesForOriginal(
+                @PathVariable Integer originalId,
+                HttpServletRequest request) {
+
+            ApiResponse<MessageResponse> response = documentHeaderService.deleteAllDuplicatesForOriginal(originalId, request);
+            return ResponseEntity.status(response.getStatus()).body(response);
+        }
+
+
+
+
+
 }

@@ -153,4 +153,10 @@ public interface DocumentHeaderService {
     void exportDocumentsById(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception;
 
     DocumentResponse2 getDocumentsByFileNo(String fileNo);
+
+    List<DuplicateDocumentResponse> getDuplicateDocuments();
+
+    ApiResponse<MessageResponse> deleteDuplicateFile(Integer duplicateId, HttpServletRequest request);
+
+    ApiResponse<MessageResponse> deleteAllDuplicatesForOriginal(Integer originalId, HttpServletRequest request);
 }

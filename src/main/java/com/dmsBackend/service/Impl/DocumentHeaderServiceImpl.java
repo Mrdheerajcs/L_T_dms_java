@@ -1550,5 +1550,307 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         }
     }
 
+
+
+
+
+        @Override
+        public List<DuplicateDocumentResponse> getDuplicateDocuments() {
+            // Find all documents marked as duplicates
+            List<DocumentDetails> duplicateDocuments = documentDetailsRepository.findByIsDuplicateTrue();
+
+            // Group duplicates by their original document
+            Map<Integer, List<DocumentDetails>> duplicatesByOriginal = duplicateDocuments.stream()
+                    .filter(doc -> doc.getDocumentId() != null) // Ensure it has original reference
+                    .collect(Collectors.groupingBy(doc -> doc.getDocumentId().getId()));
+
+            List<DuplicateDocumentResponse> response = new ArrayList<>();
+
+            for (Map.Entry<Integer, List<DocumentDetails>> entry : duplicatesByOriginal.entrySet()) {
+                Integer originalId = entry.getKey();
+                List<DocumentDetails> duplicates = entry.getValue();
+
+                // Get original document
+                DocumentDetails originalDoc = documentDetailsRepository.findById(originalId)
+                        .orElse(null);
+
+                if (originalDoc != null) {
+                    DuplicateDocumentResponse duplicateResponse = new DuplicateDocumentResponse();
+                    duplicateResponse.setOriginalDocumentId(originalId);
+                    duplicateResponse.setOriginalFileName(originalDoc.getDocName());
+                    duplicateResponse.setOriginalFilePath(originalDoc.getPath());
+
+                    // Map duplicate files
+                    List<DuplicateDocumentResponse.DuplicateFileInfo> duplicateInfos = duplicates.stream()
+                            .map(this::mapToDuplicateFileInfo)
+                            .collect(Collectors.toList());
+
+                    duplicateResponse.setDuplicateFiles(duplicateInfos);
+                    response.add(duplicateResponse);
+                }
+            }
+
+            return response;
+        }
+
+        private DuplicateDocumentResponse.DuplicateFileInfo mapToDuplicateFileInfo(DocumentDetails doc) {
+            DuplicateDocumentResponse.DuplicateFileInfo info = new DuplicateDocumentResponse.DuplicateFileInfo();
+            info.setDuplicateId(doc.getId());
+            info.setDuplicateFileName(doc.getDocName());
+            info.setDuplicateFilePath(doc.getPath());
+            info.setVersion(doc.getVersion());
+            info.setCreatedOn(doc.getCreatedOn());
+            return info;
+        }
+
+        @Override
+        @Transactional
+        public ApiResponse<MessageResponse> deleteDuplicateFile(Integer duplicateId, HttpServletRequest request) {
+            MessageResponse msg = new MessageResponse();
+            Employee empObj = currentUser.getCurrentEmployeeOrThrow();
+
+            try {
+                // Find the duplicate document
+                DocumentDetails duplicateDoc = documentDetailsRepository.findById(duplicateId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Duplicate document not found with id: " + duplicateId));
+
+                // Verify it's actually marked as duplicate
+                if (!duplicateDoc.getIsDuplicate()) {
+                    msg.setMsg("Document is not marked as a duplicate");
+                    return ResponseUtils.createFailureResponse(
+                            msg,
+                            new TypeReference<>() {},
+                            "Document is not marked as duplicate",
+                            HttpStatus.BAD_REQUEST.value()
+                    );
+                }
+
+                // Get file path
+                String filePath = duplicateDoc.getPath();
+                Path physicalFilePath = Paths.get(documentStoragePath, filePath);
+
+                // Log audit before deletion
+                Map<String, Object> detailsJson = new HashMap<>();
+                detailsJson.put("duplicateId", duplicateDoc.getId());
+                detailsJson.put("fileName", duplicateDoc.getDocName());
+                detailsJson.put("originalDocumentId", duplicateDoc.getDocumentId() != null ? duplicateDoc.getDocumentId().getId() : null);
+
+                // Delete physical file
+                boolean physicalFileDeleted = false;
+                if (Files.exists(physicalFilePath)) {
+                    try {
+                        Files.delete(physicalFilePath);
+                        physicalFileDeleted = true;
+                        log.info("Deleted physical file: {}", physicalFilePath);
+                    } catch (IOException e) {
+                        log.error("Failed to delete physical file: {}", physicalFilePath, e);
+                        // Continue with DB deletion even if physical file deletion fails
+                    }
+                }
+
+                // Delete from database
+                documentDetailsRepository.delete(duplicateDoc);
+
+                // Update original document if needed (remove reference)
+                if (duplicateDoc.getDocumentId() != null) {
+                    // Check if any duplicates remain for this original
+                    List<DocumentDetails> remainingDuplicates = documentDetailsRepository
+                            .findByDocumentIdAndIsDuplicateTrue(duplicateDoc.getDocumentId());
+                    if (remainingDuplicates.isEmpty()) {
+                        // No duplicates left, update the original if needed
+                        DocumentDetails original = documentDetailsRepository.findById(duplicateDoc.getDocumentId().getId())
+                                .orElse(null);
+                        if (original != null) {
+                            // You can update original document properties here if needed
+                            // For example: original.setHasDuplicates(false);
+                        }
+                    }
+                }
+
+                msg.setMsg("Duplicate file deleted successfully");
+
+                // Audit log
+                auditLogUtil.logDocumentAction(
+                        empObj,
+                        "DuplicateDocument",
+                        "Delete",
+                        "Success",
+                        duplicateDoc.getDocumentId() != null ? duplicateDoc.getDocumentId().getId() : null,
+                        null,
+                        detailsJson,
+                        request
+                );
+
+                return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
+
+            } catch (ResourceNotFoundException e) {
+                msg.setMsg("Duplicate document not found");
+                auditLogUtil.logDocumentAction(
+                        empObj,
+                        "DuplicateDocument",
+                        "Delete",
+                        "Failure",
+                        null,
+                        null,
+                        Map.of("error", e.getMessage(), "duplicateId", duplicateId),
+                        request
+                );
+                return ResponseUtils.createNotFoundResponse(String.valueOf(msg), HttpStatus.NOT_FOUND.value());
+
+            } catch (Exception e) {
+                log.error("Error deleting duplicate file: {}", duplicateId, e);
+                msg.setMsg("Failed to delete duplicate file");
+
+                auditLogUtil.logDocumentAction(
+                        empObj,
+                        "DuplicateDocument",
+                        "Delete",
+                        "Failure",
+                        null,
+                        null,
+                        Map.of("error", e.getMessage(), "duplicateId", duplicateId),
+                        request
+                );
+
+                return ResponseUtils.createFailureResponse(
+                        msg,
+                        new TypeReference<>() {},
+                        e.getMessage(),
+                        HttpStatus.INTERNAL_SERVER_ERROR.value()
+                );
+            }
+        }
+
+        @Override
+        @Transactional
+        public ApiResponse<MessageResponse> deleteAllDuplicatesForOriginal(Integer originalId, HttpServletRequest request) {
+            MessageResponse msg = new MessageResponse();
+            Employee empObj = currentUser.getCurrentEmployeeOrThrow();
+
+            try {
+                // Find original document
+                DocumentDetails originalDoc = documentDetailsRepository.findById(originalId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Original document not found with id: " + originalId));
+
+                // Find all duplicates for this original
+                List<DocumentDetails> duplicates = documentDetailsRepository
+                        .findByDocumentIdAndIsDuplicateTrue(originalDoc);
+
+                if (duplicates.isEmpty()) {
+                    msg.setMsg("No duplicate files found for the original document");
+                    return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
+                }
+
+                int deletedCount = 0;
+                int failedCount = 0;
+
+                // Delete each duplicate
+                for (DocumentDetails duplicate : duplicates) {
+                    try {
+                        // Delete physical file
+                        String filePath = duplicate.getPath();
+                        Path physicalFilePath = Paths.get(documentStoragePath, filePath);
+
+                        if (Files.exists(physicalFilePath)) {
+                            try {
+                                Files.delete(physicalFilePath);
+                                log.info("Deleted physical file: {}", physicalFilePath);
+                            } catch (IOException e) {
+                                log.error("Failed to delete physical file: {}", physicalFilePath, e);
+                                // Continue with DB deletion even if physical file deletion fails
+                            }
+                        }
+
+                        // Delete from database
+                        documentDetailsRepository.delete(duplicate);
+                        deletedCount++;
+
+                        log.info("Successfully deleted duplicate with id: {}", duplicate.getId());
+
+                    } catch (Exception e) {
+                        log.error("Failed to delete duplicate with id: {}", duplicate.getId(), e);
+                        failedCount++;
+                    }
+                }
+
+                // Update original document to remove duplicate flag
+                if (deletedCount > 0) {
+                    // You can update original document properties here
+                    // For example: originalDoc.setHasDuplicates(false);
+                }
+
+                msg.setMsg(String.format("Deleted %d duplicate files. Failed: %d", deletedCount, failedCount));
+
+                // Audit log
+                Map<String, Object> detailsJson = new HashMap<>();
+                detailsJson.put("originalId", originalId);
+                detailsJson.put("originalFileName", originalDoc.getDocName());
+                detailsJson.put("deletedCount", deletedCount);
+                detailsJson.put("failedCount", failedCount);
+                detailsJson.put("totalDuplicates", duplicates.size());
+
+                auditLogUtil.logDocumentAction(
+                        empObj,
+                        "DuplicateDocument",
+                        "DeleteAll",
+                        deletedCount > 0 ? "Success" : "Failure",
+                        originalId,
+                        null,
+                        detailsJson,
+                        request
+                );
+
+                return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
+
+            } catch (ResourceNotFoundException e) {
+                msg.setMsg("Original document not found");
+
+                auditLogUtil.logDocumentAction(
+                        empObj,
+                        "DuplicateDocument",
+                        "DeleteAll",
+                        "Failure",
+                        originalId,
+                        null,
+                        Map.of("error", e.getMessage()),
+                        request
+                );
+
+                return ResponseUtils.createNotFoundResponse(String.valueOf(msg), HttpStatus.NOT_FOUND.value());
+
+            } catch (Exception e) {
+                log.error("Error deleting all duplicates for original: {}", originalId, e);
+                msg.setMsg("Failed to delete duplicate files");
+
+                auditLogUtil.logDocumentAction(
+                        empObj,
+                        "DuplicateDocument",
+                        "DeleteAll",
+                        "Failure",
+                        originalId,
+                        null,
+                        Map.of("error", e.getMessage()),
+                        request
+                );
+
+                return ResponseUtils.createFailureResponse(
+                        msg,
+                        new TypeReference<>() {},
+                        e.getMessage(),
+                        HttpStatus.INTERNAL_SERVER_ERROR.value()
+                );
+            }
+        }
+
+        // Helper method to find duplicates for a document
+        public List<DocumentDetails> findDuplicatesForDocument(DocumentDetails originalDoc) {
+            if (originalDoc == null) {
+                return Collections.emptyList();
+            }
+            return documentDetailsRepository.findByDocumentIdAndIsDuplicateTrue(originalDoc);
+        }
+
+
+
 }
 

@@ -113,4 +113,19 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
             @Param("documentHeaderId") Integer documentHeaderId,
             @Param("archiveJobId") Long archiveJobId,
             @Param("version") String version);
+    List<DocumentDetails> findByIsDuplicateTrue();
+
+    // Find duplicates for a specific original document
+    List<DocumentDetails> findByDocumentIdAndIsDuplicateTrue(DocumentDetails originalDoc);
+
+    // Optional: Find by documentId
+    List<DocumentDetails> findByDocumentId_Id(Integer originalId);
+
+    long countByIsDeletedTrue();
+
+    long countByDocumentHeader_Employee_IdAndIsDeletedTrue(Integer empId);
+
+    long countByDocumentHeader_Employee_Branch_IdAndIsDeletedTrue(Integer branchId);
+
+    long countByDocumentHeader_Employee_Department_IdAndIsDeletedTrue(Integer departmentId);
 }

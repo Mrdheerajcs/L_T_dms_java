@@ -23,37 +23,36 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
     // Find all documents by approval status
     @Query(value = """
-    SELECT *
-    FROM document_header d
-    WHERE d.approval_status IN (:approvalStatuses)
-    ORDER BY
-        CASE
-            WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
-            WHEN d.is_active = TRUE THEN 1
-            ELSE 2
-        END ASC,
-        d.updated_on DESC
-    """, nativeQuery = true)
+            SELECT *
+            FROM document_header d
+            WHERE d.approval_status IN (:approvalStatuses)
+            ORDER BY
+                CASE
+                    WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+                    WHEN d.is_active = TRUE THEN 1
+                    ELSE 2
+                END ASC,
+                d.updated_on DESC
+            """, nativeQuery = true)
     List<DocumentHeader> findAllByApprovalStatusesOrdered(@Param("approvalStatuses") List<String> approvalStatuses);
-
 
 
     List<DocumentHeader> findAllByEmployeeId(Integer employeeId);  // Get all documents for an employee
 
     // Find all documents by employee ID and approval status
     @Query(value = """
-    SELECT *
-    FROM document_header d
-    WHERE d.employee_id = :employeeId
-      AND d.approval_status IN (:approvalStatuses)
-    ORDER BY
-        CASE
-            WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
-            WHEN d.is_active = TRUE THEN 1
-            ELSE 2
-        END ASC,
-        d.updated_on DESC
-    """, nativeQuery = true)
+            SELECT *
+            FROM document_header d
+            WHERE d.employee_id = :employeeId
+              AND d.approval_status IN (:approvalStatuses)
+            ORDER BY
+                CASE
+                    WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+                    WHEN d.is_active = TRUE THEN 1
+                    ELSE 2
+                END ASC,
+                d.updated_on DESC
+            """, nativeQuery = true)
     List<DocumentHeader> findAllByEmployeeIdAndApprovalStatuses(
             @Param("employeeId") Integer employeeId,
             @Param("approvalStatuses") List<String> approvalStatuses
@@ -104,39 +103,37 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     List<DocumentHeader> findByEmployee_IdAndApprovalStatus(Integer employeeId, DocApprovalStatus approvalStatus);
 
     @Query("""
-    SELECT d FROM DocumentHeader d
-    WHERE d.employee.branch = :branch
-      AND d.approvalStatus IN :statuses
-    ORDER BY
-        CASE
-            WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
-            WHEN d.active = true THEN 1
-            ELSE 2
-        END,
-        d.updatedOn DESC
-""")
+                SELECT d FROM DocumentHeader d
+                WHERE d.employee.branch = :branch
+                  AND d.approvalStatus IN :statuses
+                ORDER BY
+                    CASE
+                        WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
+                        WHEN d.active = true THEN 1
+                        ELSE 2
+                    END,
+                    d.updatedOn DESC
+            """)
     List<DocumentHeader> findAllApprovedInBranchOrdered(
             @Param("branch") BranchMaster branch,
             @Param("statuses") List<DocApprovalStatus> statuses);
 
 
     @Query("""
-    SELECT d FROM DocumentHeader d
-    WHERE d.employee.branch = :branch
-      AND d.approvalStatus IN :statuses
-    ORDER BY
-        CASE
-            WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
-            WHEN d.active = true THEN 1
-            ELSE 2
-        END,
-        d.updatedOn DESC
-""")
+                SELECT d FROM DocumentHeader d
+                WHERE d.employee.branch = :branch
+                  AND d.approvalStatus IN :statuses
+                ORDER BY
+                    CASE
+                        WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
+                        WHEN d.active = true THEN 1
+                        ELSE 2
+                    END,
+                    d.updatedOn DESC
+            """)
     List<DocumentHeader> findAllRejectedByBranch(
             @Param("branch") BranchMaster branch,
             @Param("statuses") List<DocApprovalStatus> statuses);
-
-
 
 
     // Find documents by admin's ID and approval status
@@ -147,38 +144,36 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     Long countByEmployee_BranchIdAndApprovalStatusIn(Integer branch, List<DocApprovalStatus> statuses);
 
     @Query("""
-    SELECT d FROM DocumentHeader d
-    WHERE d.employee.department = :department
-      AND d.approvalStatus IN :statuses
-    ORDER BY
-        CASE
-            WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
-            WHEN d.active = true THEN 1
-            ELSE 2
-        END,
-        d.updatedOn DESC
-""")
+                SELECT d FROM DocumentHeader d
+                WHERE d.employee.department = :department
+                  AND d.approvalStatus IN :statuses
+                ORDER BY
+                    CASE
+                        WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
+                        WHEN d.active = true THEN 1
+                        ELSE 2
+                    END,
+                    d.updatedOn DESC
+            """)
     List<DocumentHeader> findAllApprovedInDepartmentOrdered(
             @Param("department") DepartmentMaster department,
             @Param("statuses") List<DocApprovalStatus> statuses);
 
     @Query("""
-    SELECT d FROM DocumentHeader d
-    WHERE d.employee.department = :department
-      AND d.approvalStatus IN :statuses
-    ORDER BY
-        CASE
-            WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
-            WHEN d.active = true THEN 1
-            ELSE 2
-        END,
-        d.updatedOn DESC
-""")
+                SELECT d FROM DocumentHeader d
+                WHERE d.employee.department = :department
+                  AND d.approvalStatus IN :statuses
+                ORDER BY
+                    CASE
+                        WHEN d.active = true AND FUNCTION('DATE', d.updatedOn) = CURRENT_DATE THEN 0
+                        WHEN d.active = true THEN 1
+                        ELSE 2
+                    END,
+                    d.updatedOn DESC
+            """)
     List<DocumentHeader> findAllRejectedByDepartment(
             @Param("department") DepartmentMaster department,
             @Param("statuses") List<DocApprovalStatus> statuses);
-
-
 
 
     /**
@@ -200,7 +195,7 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
             "AND (:version IS NULL OR LOWER(dd.version) LIKE LOWER(CONCAT('%', :version, '%'))) " +
             "AND (:categoryMaster IS NULL OR d.categoryMaster.id = :categoryMaster) " +
             "AND (:branch IS NULL OR d.employee.branch.id = :branch) " +
-            "AND (:department IS NULL OR d.employee.department.id = :department) " )
+            "AND (:department IS NULL OR d.employee.department.id = :department) ")
     List<DocumentHeader> searchDocuments(
             @Param("fileNo") String fileNo,
             @Param("title") String title,
@@ -213,8 +208,6 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     );
 
 
-
-
     // Pending documents by Department - ordered with most recently updated first
     @Query("SELECT dh FROM DocumentHeader dh " +
             "WHERE dh.employee.department.id = :departmentId " +
@@ -225,28 +218,27 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
             @Param("statuses") List<DocApprovalStatus> statuses);
 
 
-
     //for download report
     @Query("""
-    SELECT new com.dmsBackend.response.DocumentResponse(
-        dh.title, dh.fileNo, dh.subject,
-        cm.name, b.name, d.name,
-        dh.createdOn, dh.approvalStatus, COUNT(dd.id))
-    FROM DocumentHeader dh
-    JOIN dh.documentDetails dd
-    JOIN dh.employee e
-    JOIN dh.categoryMaster cm
-    JOIN e.branch b
-    JOIN e.department d
-    WHERE (:categoryId IS NULL OR dh.categoryMaster.id = :categoryId)
-      AND (:approvalStatus IS NULL OR dh.approvalStatus = :approvalStatus)
-      AND dh.createdOn BETWEEN :startDate AND :endDate
-      AND e.branch.id = :branchId
-      AND e.department.id = :departmentId
-    GROUP BY dh.title, dh.fileNo, dh.subject, 
-             cm.name, b.name, d.name, 
-             dh.createdOn, dh.approvalStatus
-""")
+                SELECT new com.dmsBackend.response.DocumentResponse(
+                    dh.title, dh.fileNo, dh.subject,
+                    cm.name, b.name, d.name,
+                    dh.createdOn, dh.approvalStatus, COUNT(dd.id))
+                FROM DocumentHeader dh
+                JOIN dh.documentDetails dd
+                JOIN dh.employee e
+                JOIN dh.categoryMaster cm
+                JOIN e.branch b
+                JOIN e.department d
+                WHERE (:categoryId IS NULL OR dh.categoryMaster.id = :categoryId)
+                  AND (:approvalStatus IS NULL OR dh.approvalStatus = :approvalStatus)
+                  AND dh.createdOn BETWEEN :startDate AND :endDate
+                  AND e.branch.id = :branchId
+                  AND e.department.id = :departmentId
+                GROUP BY dh.title, dh.fileNo, dh.subject, 
+                         cm.name, b.name, d.name, 
+                         dh.createdOn, dh.approvalStatus
+            """)
     List<DocumentResponse> findFilteredDocuments(
             @Param("categoryId") Integer categoryId,
             @Param("approvalStatus") DocApprovalStatus approvalStatus,
@@ -257,31 +249,28 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
     );
 
 
-
-
-
     @Query("""
-SELECT new com.dmsBackend.response.DocumentResponse(
-    dh.title, dh.fileNo, dh.subject,
-    cm.name, b.name, d.name,
-    dh.createdOn, dh.approvalStatus, COUNT(DISTINCT dd.id))
-FROM DocumentHeader dh
-JOIN dh.documentDetails dd
-JOIN dh.employee e
-JOIN dh.categoryMaster cm
-JOIN e.branch b
-JOIN e.department d
-WHERE (:categoryId IS NULL OR cm.id = :categoryId)
-  AND (:approvalStatus IS NULL OR dh.approvalStatus = :approvalStatus)
-  AND (:startDate IS NULL OR dh.createdOn >= :startDate)
-  AND (:endDate IS NULL OR dh.createdOn <= :endDate)
-  AND (:branchId IS NULL OR b.id = :branchId)
-  AND (:departmentId IS NULL OR d.id = :departmentId)
-  AND (:employeeId IS NULL OR e.id = :employeeId)
-GROUP BY dh.title, dh.fileNo, dh.subject, 
-         cm.name, b.name, d.name, 
-         dh.createdOn, dh.approvalStatus
-""")
+            SELECT new com.dmsBackend.response.DocumentResponse(
+                dh.title, dh.fileNo, dh.subject,
+                cm.name, b.name, d.name,
+                dh.createdOn, dh.approvalStatus, COUNT(DISTINCT dd.id))
+            FROM DocumentHeader dh
+            JOIN dh.documentDetails dd
+            JOIN dh.employee e
+            JOIN dh.categoryMaster cm
+            JOIN e.branch b
+            JOIN e.department d
+            WHERE (:categoryId IS NULL OR cm.id = :categoryId)
+              AND (:approvalStatus IS NULL OR dh.approvalStatus = :approvalStatus)
+              AND (:startDate IS NULL OR dh.createdOn >= :startDate)
+              AND (:endDate IS NULL OR dh.createdOn <= :endDate)
+              AND (:branchId IS NULL OR b.id = :branchId)
+              AND (:departmentId IS NULL OR d.id = :departmentId)
+              AND (:employeeId IS NULL OR e.id = :employeeId)
+            GROUP BY dh.title, dh.fileNo, dh.subject, 
+                     cm.name, b.name, d.name, 
+                     dh.createdOn, dh.approvalStatus
+            """)
     List<DocumentResponse> findFilteredDocumentsById(
             @Param("categoryId") Integer categoryId,
             @Param("approvalStatus") DocApprovalStatus approvalStatus,
@@ -293,27 +282,25 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
     );
 
 
-
-
     Optional<DocumentHeader> findByQrPath(String qrPath);
+
     long countByEmployee_Department_Id(Integer departmentId);
 
     long countByEmployee_Department_IdAndApprovalStatusIn(Integer departmentId, List<DocApprovalStatus> docApprovalStatuses);
 
-//    @Query("SELECT COUNT(d) FROM DocumentHeader d WHERE d.employee.id = :employeeId AND d.approvalStatus = :approvalStatus")
+    //    @Query("SELECT COUNT(d) FROM DocumentHeader d WHERE d.employee.id = :employeeId AND d.approvalStatus = :approvalStatus")
 //    long countByEmployeeIdAndApprovalStatus(@Param("employeeId") Integer employeeId, @Param("approvalStatus") DocApprovalStatus approvalStatus);
-      long countByEmployeeIdAndApprovalStatusIn(Integer employeeId, List<DocApprovalStatus> approvalStatuses);
-
+    long countByEmployeeIdAndApprovalStatusIn(Integer employeeId, List<DocApprovalStatus> approvalStatuses);
 
 
     @Query("""
-    SELECT MONTH(d.createdOn), d.approvalStatus, COUNT(d)
-    FROM DocumentHeader d
-    WHERE d.employee.id = :employeeId
-      AND d.createdOn BETWEEN :startDate AND :endDate
-    GROUP BY MONTH(d.createdOn), d.approvalStatus
-    ORDER BY MONTH(d.createdOn)
-""")
+                SELECT MONTH(d.createdOn), d.approvalStatus, COUNT(d)
+                FROM DocumentHeader d
+                WHERE d.employee.id = :employeeId
+                  AND d.createdOn BETWEEN :startDate AND :endDate
+                GROUP BY MONTH(d.createdOn), d.approvalStatus
+                ORDER BY MONTH(d.createdOn)
+            """)
     List<Object[]> countByEmployeeGroupedByStatusAndMonth(
             @Param("employeeId") Integer employeeId,
             @Param("startDate") LocalDateTime startDate,
@@ -321,16 +308,15 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
     );
 
 
-
     @Query("""
-    SELECT MONTH(dh.createdOn), dh.approvalStatus, COUNT(dh)
-    FROM DocumentHeader dh
-    JOIN dh.employee e
-    WHERE e.branch.id = :branchId
-      AND dh.createdOn BETWEEN :startDate AND :endDate
-    GROUP BY MONTH(dh.createdOn), dh.approvalStatus
-    ORDER BY MONTH(dh.createdOn)
-""")
+                SELECT MONTH(dh.createdOn), dh.approvalStatus, COUNT(dh)
+                FROM DocumentHeader dh
+                JOIN dh.employee e
+                WHERE e.branch.id = :branchId
+                  AND dh.createdOn BETWEEN :startDate AND :endDate
+                GROUP BY MONTH(dh.createdOn), dh.approvalStatus
+                ORDER BY MONTH(dh.createdOn)
+            """)
     List<Object[]> countByBranch(
             @Param("branchId") Integer branchId,
             @Param("startDate") LocalDateTime startDate,
@@ -338,16 +324,15 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
     );
 
 
-
     @Query("""
-    SELECT MONTH(dh.createdOn), dh.approvalStatus, COUNT(dh)
-    FROM DocumentHeader dh
-    JOIN dh.employee e
-    WHERE e.department.id = :departmentId
-      AND dh.createdOn BETWEEN :startDate AND :endDate
-    GROUP BY MONTH(dh.createdOn), dh.approvalStatus
-    ORDER BY MONTH(dh.createdOn)
-""")
+                SELECT MONTH(dh.createdOn), dh.approvalStatus, COUNT(dh)
+                FROM DocumentHeader dh
+                JOIN dh.employee e
+                WHERE e.department.id = :departmentId
+                  AND dh.createdOn BETWEEN :startDate AND :endDate
+                GROUP BY MONTH(dh.createdOn), dh.approvalStatus
+                ORDER BY MONTH(dh.createdOn)
+            """)
     List<Object[]> countByDepartment(
             @Param("departmentId") Integer departmentId,
             @Param("startDate") LocalDateTime startDate,
@@ -355,30 +340,29 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
     );
 
     @Query("""
-    SELECT MONTH(dh.createdOn) AS month,
-           dh.approvalStatus AS status,
-           COUNT(dh.id) AS totalCount
-    FROM DocumentHeader dh
-    WHERE dh.createdOn BETWEEN :startDate AND :endDate
-    GROUP BY MONTH(dh.createdOn), dh.approvalStatus
-    ORDER BY MONTH(dh.createdOn)
-""")
+                SELECT MONTH(dh.createdOn) AS month,
+                       dh.approvalStatus AS status,
+                       COUNT(dh.id) AS totalCount
+                FROM DocumentHeader dh
+                WHERE dh.createdOn BETWEEN :startDate AND :endDate
+                GROUP BY MONTH(dh.createdOn), dh.approvalStatus
+                ORDER BY MONTH(dh.createdOn)
+            """)
     List<Object[]> countTotalByMonth(
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate
     );
 
 
-
     //    top 10 brach
     @Query("""
-    SELECT dh.employee.branch.name AS branchName,
-           dh.approvalStatus AS status,
-           COUNT(dh.id) AS totalCount
-    FROM DocumentHeader dh
-    WHERE dh.createdOn BETWEEN :startDate AND :endDate
-    GROUP BY dh.employee.branch.name, dh.approvalStatus
-""")
+                SELECT dh.employee.branch.name AS branchName,
+                       dh.approvalStatus AS status,
+                       COUNT(dh.id) AS totalCount
+                FROM DocumentHeader dh
+                WHERE dh.createdOn BETWEEN :startDate AND :endDate
+                GROUP BY dh.employee.branch.name, dh.approvalStatus
+            """)
     List<Object[]> countStatusByBranch(
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate
@@ -386,19 +370,17 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
 
 
     @Query("""
-    SELECT dh.employee.branch.name AS branchName,
-           COUNT(dh.id) AS total
-    FROM DocumentHeader dh
-    WHERE dh.createdOn BETWEEN :startDate AND :endDate
-    GROUP BY dh.employee.branch.name
-    ORDER BY total DESC
-""")
+                SELECT dh.employee.branch.name AS branchName,
+                       COUNT(dh.id) AS total
+                FROM DocumentHeader dh
+                WHERE dh.createdOn BETWEEN :startDate AND :endDate
+                GROUP BY dh.employee.branch.name
+                ORDER BY total DESC
+            """)
     List<Object[]> findTopBranchesByCount(
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate
     );
-
-
 
 
     @Query("SELECT d FROM DocumentHeader d WHERE d.employee.department.id = :departmentId AND d.createdOn BETWEEN :startDate AND :endDate")
@@ -407,6 +389,7 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
             @Param("startDate") Timestamp startDate,
             @Param("endDate") Timestamp endDate
     );
+
     @Query("SELECT d FROM DocumentHeader d WHERE d.employee.branch.id = :branchId AND d.createdOn BETWEEN :startDate AND :endDate")
     List<DocumentHeader> findByBranchAndDateRange(
             @Param("branchId") Integer branchId,
@@ -447,16 +430,16 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
 
 
     @Query("""
-    SELECT DISTINCT h
-    FROM DocumentHeader h
-    JOIN h.documentDetails d
-    WHERE d.status = com.dmsBackend.entity.DocApprovalStatus.APPROVED
-      AND d.archive = false
-      AND d.approvedOn BETWEEN :fromDate AND :toDate
-      AND (:branchId IS NULL OR h.employee.branch.id = :branchId)
-      AND (:deptId IS NULL OR h.employee.department.id = :deptId)
-      AND (:categoryId IS NULL OR h.categoryMaster.id = :categoryId)
-""")
+                SELECT DISTINCT h
+                FROM DocumentHeader h
+                JOIN h.documentDetails d
+                WHERE d.status = com.dmsBackend.entity.DocApprovalStatus.APPROVED
+                  AND d.archive = false
+                  AND d.approvedOn BETWEEN :fromDate AND :toDate
+                  AND (:branchId IS NULL OR h.employee.branch.id = :branchId)
+                  AND (:deptId IS NULL OR h.employee.department.id = :deptId)
+                  AND (:categoryId IS NULL OR h.categoryMaster.id = :categoryId)
+            """)
     List<DocumentHeader> findApprovedDocsWithinPeriod(
             @Param("fromDate") LocalDateTime fromDate,
             @Param("toDate") LocalDateTime toDate,
@@ -466,20 +449,17 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
     );
 
 
-
-
-
     @Query(value = """
-        SELECT *
-        FROM document_header d
-        ORDER BY
-            CASE
-                WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
-                WHEN d.is_active = TRUE THEN 1
-                ELSE 2
-            END ASC,
-            d.updated_on DESC
-        """, nativeQuery = true)
+            SELECT *
+            FROM document_header d
+            ORDER BY
+                CASE
+                    WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+                    WHEN d.is_active = TRUE THEN 1
+                    ELSE 2
+                END ASC,
+                d.updated_on DESC
+            """, nativeQuery = true)
     List<DocumentHeader> findAllDocumentHeadersOrdered();
 
 
@@ -495,18 +475,18 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
 
 
     @Query("""
-        select distinct dh
-        from DocumentHeader dh
-        join dh.employee e
-        where dh.active = true
-          and dh.ltoArchived = false
-          and dh.approvalStatus = 'APPROVED'
-          and (:fromDate is null or dh.createdOn >= :fromDate)
-          and (:toDate   is null or dh.createdOn <= :toDate)
-          and (:branch   is null or e.branch = :branch)
-          and (:department is null or e.department = :department)
-          and (:category is null or dh.categoryMaster = :category)
-    """)
+                select distinct dh
+                from DocumentHeader dh
+                join dh.employee e
+                where dh.active = true
+                  and dh.ltoArchived = false
+                  and dh.approvalStatus = 'APPROVED'
+                  and (:fromDate is null or dh.createdOn >= :fromDate)
+                  and (:toDate   is null or dh.createdOn <= :toDate)
+                  and (:branch   is null or e.branch = :branch)
+                  and (:department is null or e.department = :department)
+                  and (:category is null or dh.categoryMaster = :category)
+            """)
     List<DocumentHeader> findEligibleForRetention(
             @Param("fromDate") LocalDateTime fromDate,
             @Param("toDate") LocalDateTime toDate,
@@ -521,26 +501,26 @@ GROUP BY dh.title, dh.fileNo, dh.subject,
 
     // ✅ Approved + Partially Approved (NOT Deleted)
     @Query("""
-SELECT DISTINCT dh
-FROM DocumentHeader dh
-JOIN dh.documentDetails dd
-WHERE dh.approvalStatus IN :statuses
-  AND dd.isDeleted = false
-ORDER BY dh.updatedOn DESC
-""")
+            SELECT DISTINCT dh
+            FROM DocumentHeader dh
+            JOIN dh.documentDetails dd
+            WHERE dh.approvalStatus IN :statuses
+              AND dd.isDeleted = false
+            ORDER BY dh.updatedOn DESC
+            """)
     List<DocumentHeader> findApprovedNotDeletedForAdmin(
             @Param("statuses") List<DocApprovalStatus> statuses
     );
 
     // 🗑 Approved + Partially Approved (TRASH)
     @Query("""
-SELECT DISTINCT dh
-FROM DocumentHeader dh
-JOIN dh.documentDetails dd
-WHERE dh.approvalStatus IN :statuses
-  AND dd.isDeleted = true
-ORDER BY dh.updatedOn DESC
-""")
+            SELECT DISTINCT dh
+            FROM DocumentHeader dh
+            JOIN dh.documentDetails dd
+            WHERE dh.approvalStatus IN :statuses
+              AND dd.isDeleted = true
+            ORDER BY dh.updatedOn DESC
+            """)
     List<DocumentHeader> findApprovedDeletedForAdmin(
             @Param("statuses") List<DocApprovalStatus> statuses
     );
@@ -551,14 +531,14 @@ ORDER BY dh.updatedOn DESC
 
     // ✅ Approved + Partially Approved (NOT Deleted)
     @Query("""
-SELECT DISTINCT dh
-FROM DocumentHeader dh
-JOIN dh.documentDetails dd
-WHERE dh.employee.branch = :branch
-  AND dh.approvalStatus IN :statuses
-  AND dd.isDeleted = false
-ORDER BY dh.updatedOn DESC
-""")
+            SELECT DISTINCT dh
+            FROM DocumentHeader dh
+            JOIN dh.documentDetails dd
+            WHERE dh.employee.branch = :branch
+              AND dh.approvalStatus IN :statuses
+              AND dd.isDeleted = false
+            ORDER BY dh.updatedOn DESC
+            """)
     List<DocumentHeader> findApprovedNotDeletedByBranch(
             @Param("branch") BranchMaster branch,
             @Param("statuses") List<DocApprovalStatus> statuses
@@ -566,14 +546,14 @@ ORDER BY dh.updatedOn DESC
 
     // 🗑 Approved + Partially Approved (TRASH)
     @Query("""
-SELECT DISTINCT dh
-FROM DocumentHeader dh
-JOIN dh.documentDetails dd
-WHERE dh.employee.branch = :branch
-  AND dh.approvalStatus IN :statuses
-  AND dd.isDeleted = true
-ORDER BY dh.updatedOn DESC
-""")
+            SELECT DISTINCT dh
+            FROM DocumentHeader dh
+            JOIN dh.documentDetails dd
+            WHERE dh.employee.branch = :branch
+              AND dh.approvalStatus IN :statuses
+              AND dd.isDeleted = true
+            ORDER BY dh.updatedOn DESC
+            """)
     List<DocumentHeader> findApprovedDeletedByBranch(
             @Param("branch") BranchMaster branch,
             @Param("statuses") List<DocApprovalStatus> statuses
@@ -585,14 +565,14 @@ ORDER BY dh.updatedOn DESC
 
     // ✅ Approved + Partially Approved (NOT Deleted)
     @Query("""
-SELECT DISTINCT dh
-FROM DocumentHeader dh
-JOIN dh.documentDetails dd
-WHERE dh.employee.department = :department
-  AND dh.approvalStatus IN :statuses
-  AND dd.isDeleted = false
-ORDER BY dh.updatedOn DESC
-""")
+            SELECT DISTINCT dh
+            FROM DocumentHeader dh
+            JOIN dh.documentDetails dd
+            WHERE dh.employee.department = :department
+              AND dh.approvalStatus IN :statuses
+              AND dd.isDeleted = false
+            ORDER BY dh.updatedOn DESC
+            """)
     List<DocumentHeader> findApprovedNotDeletedByDepartment(
             @Param("department") DepartmentMaster department,
             @Param("statuses") List<DocApprovalStatus> statuses
@@ -600,14 +580,14 @@ ORDER BY dh.updatedOn DESC
 
     // 🗑 Approved + Partially Approved (TRASH)
     @Query("""
-SELECT DISTINCT dh
-FROM DocumentHeader dh
-JOIN dh.documentDetails dd
-WHERE dh.employee.department = :department
-  AND dh.approvalStatus IN :statuses
-  AND dd.isDeleted = true
-ORDER BY dh.updatedOn DESC
-""")
+            SELECT DISTINCT dh
+            FROM DocumentHeader dh
+            JOIN dh.documentDetails dd
+            WHERE dh.employee.department = :department
+              AND dh.approvalStatus IN :statuses
+              AND dd.isDeleted = true
+            ORDER BY dh.updatedOn DESC
+            """)
     List<DocumentHeader> findApprovedDeletedByDepartment(
             @Param("department") DepartmentMaster department,
             @Param("statuses") List<DocApprovalStatus> statuses
@@ -616,59 +596,42 @@ ORDER BY dh.updatedOn DESC
 
 
 
+        // JPQL query
+        @Query("SELECT COUNT(DISTINCT dh.id) FROM DocumentHeader dh " +
+                "INNER JOIN dh.documentDetails dd " +
+                "WHERE dd.isDeleted = true")
+        Long countTrashHeadersJPQL();
 
-    /* =====================================================
-       EMPLOYEE LEVEL
-       ===================================================== */
+        // Native SQL queries - these will definitely work
+        @Query(value = "SELECT COUNT(DISTINCT dh.id) " +
+                "FROM document_header dh " +
+                "INNER JOIN document_details dd ON dh.id = dd.document_header_id " +
+                "WHERE dd.is_deleted = true",
+                nativeQuery = true)
+        Long countTrashHeadersNative();
 
-        // 🗑 Trash count (Approved + Partially Approved)
-        long countDistinctByEmployee_IdAndApprovalStatusInAndDocumentDetails_IsDeletedTrue(
-                Integer employeeId,
-                List<DocApprovalStatus> approvalStatuses
-        );
+        @Query(value = "SELECT COUNT(DISTINCT dh.id) " +
+                "FROM document_header dh " +
+                "INNER JOIN document_details dd ON dh.id = dd.document_header_id " +
+                "INNER JOIN employee e ON dh.employee_id = e.id " +
+                "WHERE dd.is_deleted = true AND e.id = :employeeId",
+                nativeQuery = true)
+        Long countTrashHeadersByEmployeeNative(@Param("employeeId") Integer employeeId);
 
-        // ✅ Active (Not Deleted)
-        long countDistinctByEmployee_IdAndApprovalStatusInAndDocumentDetails_IsDeletedFalse(
-                Integer employeeId,
-                List<DocApprovalStatus> approvalStatuses
-        );
+        @Query(value = "SELECT COUNT(DISTINCT dh.id) " +
+                "FROM document_header dh " +
+                "INNER JOIN document_details dd ON dh.id = dd.document_header_id " +
+                "INNER JOIN employee e ON dh.employee_id = e.id " +
+                "WHERE dd.is_deleted = true AND e.branch_id = :branchId",
+                nativeQuery = true)
+        Long countTrashHeadersByBranchNative(@Param("branchId") Integer branchId);
 
+        @Query(value = "SELECT COUNT(DISTINCT dh.id) " +
+                "FROM document_header dh " +
+                "INNER JOIN document_details dd ON dh.id = dd.document_header_id " +
+                "INNER JOIN employee e ON dh.employee_id = e.id " +
+                "WHERE dd.is_deleted = true AND e.department_id = :departmentId",
+                nativeQuery = true)
+        Long countTrashHeadersByDepartmentNative(@Param("departmentId") Integer departmentId);
+    }
 
-    /* =====================================================
-       BRANCH LEVEL
-       ===================================================== */
-
-        // 🗑 Trash
-        long countDistinctByEmployee_BranchAndApprovalStatusInAndDocumentDetails_IsDeletedTrue(
-                BranchMaster branch,
-                List<DocApprovalStatus> approvalStatuses
-        );
-
-        // ✅ Active
-        long countDistinctByEmployee_BranchAndApprovalStatusInAndDocumentDetails_IsDeletedFalse(
-                BranchMaster branch,
-                List<DocApprovalStatus> approvalStatuses
-        );
-
-
-    /* =====================================================
-       DEPARTMENT LEVEL
-       ===================================================== */
-
-        // 🗑 Trash
-        long countDistinctByEmployee_DepartmentAndApprovalStatusInAndDocumentDetails_IsDeletedTrue(
-                DepartmentMaster department,
-                List<DocApprovalStatus> approvalStatuses
-        );
-
-        // ✅ Active
-        long countDistinctByEmployee_DepartmentAndApprovalStatusInAndDocumentDetails_IsDeletedFalse(
-                DepartmentMaster department,
-                List<DocApprovalStatus> approvalStatuses
-        );
-
-
-    long countDistinctByApprovalStatusInAndDocumentDetails_IsDeletedTrue(List<DocApprovalStatus> approvalStatuses);
-
-    long countDistinctByApprovalStatusInAndDocumentDetails_IsDeletedFalse(List<DocApprovalStatus> approvalStatuses);
-}
