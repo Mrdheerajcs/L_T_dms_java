@@ -1474,6 +1474,77 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
 
 
+//counts
+
+    @Override
+    public Long countTotalDocByBranchId(Integer branch) {
+        return documentDetailsRepository.countTotalDetailsByBranch(branch);
+    }
+
+
+    @Override
+    public Long countApprovedByBranchId(Integer branch) {
+        return documentDetailsRepository.countApprovedDetailsByBranch(
+                branch,
+                DocApprovalStatus.APPROVED
+        );
+    }
+
+    @Override
+    public Long countPendingDocumentsByBranchId(Integer branch) {
+        return documentDetailsRepository.countApprovedDetailsByBranch(
+                branch,
+                DocApprovalStatus.PENDING
+        );
+    }
+
+
+    @Override
+    public Long countRejectedByBranchId(Integer branch) {
+        return documentDetailsRepository.countApprovedDetailsByBranch(
+                branch,
+                DocApprovalStatus.REJECTED
+        );
+    }
+
+
+
+    @Override
+    public Long countTotalDocByDepartmentId(Integer departmentId) {
+        return documentDetailsRepository.countTotalDetailsByDepartment(departmentId);
+    }
+
+    @Override
+    public Long countPendingDocumentsByDepartmentId(Integer departmentId) {
+        return documentDetailsRepository.countApprovedDetailsByDepartment(
+                departmentId,
+                DocApprovalStatus.PENDING
+        );
+    }
+
+    @Override
+    public Long countApprovedDetailsByDepartmentId(Integer departmentId) {
+        return documentDetailsRepository.countApprovedDetailsByDepartment(
+                departmentId,
+                DocApprovalStatus.APPROVED
+        );
+    }
+
+    @Override
+    public Long countRejectedByDepartmentId(Integer departmentId) {
+        return documentDetailsRepository.countApprovedDetailsByDepartment(
+                departmentId,
+                DocApprovalStatus.REJECTED
+        );
+    }
+
+
+    @Override
+    public Long countApprovedDetails(DocApprovalStatus status) {
+        return documentDetailsRepository.countApprovedDetails(
+                status
+        );
+    }
 
 
 }

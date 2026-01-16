@@ -151,5 +151,88 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
             "AND d.ltoRestoredOn <= :cutoffDate")
     List<DocumentDetails> findRestoredBefore(@Param("cutoffDate") LocalDateTime cutoffDate);
 
+
+    // counts new
+    @Query("""
+    SELECT COUNT(dd)
+    FROM DocumentDetails dd
+    JOIN dd.documentHeader dh
+    WHERE dh.employee.branch.id = :branchId
+      AND dd.status = :detailStatus
+""")
+    Long countApprovedDetailsByBranch(
+            @Param("branchId") Integer branchId,
+            @Param("detailStatus") DocApprovalStatus detailStatus
+    );
+
+
+    @Query("""
+    SELECT COUNT(dd)
+    FROM DocumentDetails dd
+    JOIN dd.documentHeader dh
+    WHERE dh.employee.branch.id = :branchId
+""")
+    Long countTotalDetailsByBranch(@Param("branchId") Integer branchId);
+
+
+    @Query("""
+    SELECT COUNT(dd)
+    FROM DocumentDetails dd
+    JOIN dd.documentHeader dh
+    JOIN dh.employee e
+    JOIN e.department d
+    WHERE d.id = :departmentId
+""")
+    Long countTotalDetailsByDepartment(
+            @Param("departmentId") Integer departmentId
+    );
+
+
+    @Query("""
+    SELECT COUNT(dd)
+    FROM DocumentDetails dd
+    JOIN dd.documentHeader dh
+    JOIN dh.employee e
+    JOIN e.department d
+    WHERE d.id = :departmentId
+      AND dd.status = :detailStatus
+""")
+    Long countApprovedDetailsByDepartment(
+            @Param("departmentId") Integer departmentId,
+            @Param("detailStatus") DocApprovalStatus detailStatus
+    );
+
+
+
+    @Query("""
+    SELECT COUNT(dd)
+    FROM DocumentDetails dd
+    JOIN dd.documentHeader dh
+    JOIN dh.employee e
+    WHERE e.id = :employeeId
+      AND dd.status = :detailStatus
+""")
+    Long countApprovedDetailsByEmployee(
+            @Param("employeeId") Integer employeeId,
+            @Param("detailStatus") DocApprovalStatus detailStatus
+    );
+
+
+    @Query("""
+    SELECT COUNT(dd)
+    FROM DocumentDetails dd
+    WHERE dd.status = :detailStatus
+""")
+    Long countApprovedDetails(
+            @Param("detailStatus") DocApprovalStatus detailStatus
+    );
+
+
+    @Query("""
+    SELECT COUNT(dd)
+    FROM DocumentDetails dd
+""")
+    Long countTotalDetails();
+
 }
 

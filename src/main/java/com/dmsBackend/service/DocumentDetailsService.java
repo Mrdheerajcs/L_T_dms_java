@@ -51,4 +51,23 @@ public interface DocumentDetailsService {
 
     public DocumentDetails updateDeleteStatus(Integer detailId, Boolean isDeleted, HttpServletRequest request);
 
+
+    Long countTotalDocByBranchId(Integer branch);
+
+    // counts new
+    Long countApprovedByBranchId(Integer branch);
+
+    Long countPendingDocumentsByBranchId(Integer branch);
+
+    Long countRejectedByBranchId(Integer branch);
+
+    Long countTotalDocByDepartmentId(Integer departmentId);
+
+    Long countPendingDocumentsByDepartmentId(Integer departmentId);
+
+    Long countApprovedDetailsByDepartmentId(Integer departmentId);
+
+    Long countRejectedByDepartmentId(Integer departmentId);
+
+    Long countApprovedDetails(DocApprovalStatus status);
 }

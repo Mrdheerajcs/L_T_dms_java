@@ -5,6 +5,7 @@ import com.dmsBackend.entity.Employee;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.DashboardResponse;
 import com.dmsBackend.service.DashboardService;
+import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentHeaderService;
 import com.dmsBackend.service.EmployeeService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +21,9 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Autowired
     DocumentHeaderService documentHeaderService;
+
+    @Autowired
+    DocumentDetailsService documentDetailsService;
 
     @Autowired
     EmployeeService employeeService;
@@ -80,7 +84,7 @@ public class DashboardServiceImpl implements DashboardService {
 
         // Set general counts
         dashboardResponse.setTotalUser(employeeRepository.count());
-        dashboardResponse.setTotalDocument(documentHeaderRepository.count());
+        dashboardResponse.setTotalDocument(documentDetailRepository.countTotalDetails());
         dashboardResponse.setPendingDocument(documentDetailRepository.count());
         dashboardResponse.setStorageUsed(documentDetailRepository.count());
         dashboardResponse.setTotalBranches(branchMasterRepository.count());
@@ -90,9 +94,9 @@ public class DashboardServiceImpl implements DashboardService {
         dashboardResponse.setDocumentType(typeMasterRepository.count());
         dashboardResponse.setAnnualYear(yearMasterRepository.count());
         dashboardResponse.setTotalCategories(categoryMasterRepository.count());
-        dashboardResponse.setTotalApprovedDocuments(documentHeaderService.countApprovedDocuments());
-        dashboardResponse.setTotalRejectedDocuments(documentHeaderService.countRejectedDocuments());
-        dashboardResponse.setTotalPendingDocuments(documentHeaderService.countPendingDocuments());
+        dashboardResponse.setTotalApprovedDocuments(documentDetailsService.countApprovedDetails(DocApprovalStatus.APPROVED));
+        dashboardResponse.setTotalRejectedDocuments(documentDetailsService.countApprovedDetails(DocApprovalStatus.REJECTED));
+        dashboardResponse.setTotalPendingDocuments(documentDetailsService.countApprovedDetails(DocApprovalStatus.PENDING));
         dashboardResponse.setTotalNullEmployeeType(employeeService.countEmployeesByRoleNull());
         dashboardResponse.setTotalLanguage(languageMasterRepository.count());
 
@@ -104,14 +108,14 @@ public class DashboardServiceImpl implements DashboardService {
         dashboardResponse.setCreatedByCount(createdByCount);
 
         // Approval status lists
-        List<DocApprovalStatus> pendingStatuses = List.of(DocApprovalStatus.PENDING, DocApprovalStatus.PARTIALLY_PENDING);
-        List<DocApprovalStatus> approvedStatuses = List.of(DocApprovalStatus.APPROVED, DocApprovalStatus.PARTIALLY_APPROVED);
-        List<DocApprovalStatus> rejectedStatuses = List.of(DocApprovalStatus.REJECTED, DocApprovalStatus.PARTIALLY_REJECT);
+        DocApprovalStatus pendingStatuses = DocApprovalStatus.PENDING;
+        DocApprovalStatus approvedStatuses = DocApprovalStatus.APPROVED;
+        DocApprovalStatus rejectedStatuses = DocApprovalStatus.REJECTED;
 
         // Employee document counts
-        long pendingCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatusIn(empId, pendingStatuses);
-        long approvedCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatusIn(empId, approvedStatuses);
-        long rejectedCount = documentHeaderRepository.countByEmployeeIdAndApprovalStatusIn(empId, rejectedStatuses);
+        long pendingCount = documentDetailRepository.countApprovedDetailsByEmployee(empId, pendingStatuses);
+        long approvedCount = documentDetailRepository.countApprovedDetailsByEmployee(empId, approvedStatuses);
+        long rejectedCount = documentDetailRepository.countApprovedDetailsByEmployee(empId, rejectedStatuses);
 
         dashboardResponse.setPendingDocsbyid(pendingCount);
         dashboardResponse.setApprovedDocsbyid(approvedCount);
@@ -195,10 +199,10 @@ public class DashboardServiceImpl implements DashboardService {
             dashboardResponse.setNullRoleEmployeeCountForBranch(employeeRepository.countByBranchIdAndRoleIsNull(branchId));
 
             // Branch document counts
-            dashboardResponse.setTotalDocumentsById(documentHeaderService.countDocumentHeadersByBranchId(branchId));
-            dashboardResponse.setTotalPendingDocumentsById(documentHeaderService.countPendingDocumentsByBranchId(branchId));
-            dashboardResponse.setTotalApprovedStatusDocById(documentHeaderService.countApprovedByBranchId(branchId));
-            dashboardResponse.setTotalRejectedStatusDocById(documentHeaderService.countRejectedByBranchId(branchId));
+            dashboardResponse.setTotalDocumentsById(documentDetailsService.countTotalDocByBranchId(branchId));
+            dashboardResponse.setTotalPendingDocumentsById(documentDetailsService.countPendingDocumentsByBranchId(branchId));
+            dashboardResponse.setTotalApprovedStatusDocById(documentDetailsService.countApprovedByBranchId(branchId));
+            dashboardResponse.setTotalRejectedStatusDocById(documentDetailsService.countRejectedByBranchId(branchId));
         }
 
         // Department-specific counts (if employee has department)
@@ -210,10 +214,10 @@ public class DashboardServiceImpl implements DashboardService {
             dashboardResponse.setNullRoleEmployeeCountForDepartment(employeeRepository.countByDepartmentIdAndRoleIsNull(departmentId));
 
             // Department document counts
-            dashboardResponse.setTotalDocumentsByDepartmentId(documentHeaderService.countDocumentHeadersByDepartmentId(departmentId));
-            dashboardResponse.setTotalPendingDocumentsByDepartmentId(documentHeaderService.countPendingDocumentsByDepartmentId(departmentId));
-            dashboardResponse.setTotalApprovedStatusDocByDepartmentId(documentHeaderService.countApprovedByDepartmentId(departmentId));
-            dashboardResponse.setTotalRejectedStatusDocByDepartmentId(documentHeaderService.countRejectedByDepartmentId(departmentId));
+            dashboardResponse.setTotalDocumentsByDepartmentId(documentDetailsService.countTotalDocByDepartmentId(departmentId));
+            dashboardResponse.setTotalPendingDocumentsByDepartmentId(documentDetailsService.countPendingDocumentsByDepartmentId(departmentId));
+            dashboardResponse.setTotalApprovedStatusDocByDepartmentId(documentDetailsService.countApprovedDetailsByDepartmentId(departmentId));
+            dashboardResponse.setTotalRejectedStatusDocByDepartmentId(documentDetailsService.countRejectedByDepartmentId(departmentId));
         }
 
         // For SYSTEM ADMIN (no branch/department)

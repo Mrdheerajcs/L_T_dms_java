@@ -474,9 +474,10 @@ public class P5RestoreApiService {
                 }
 
                 // Update DB flags
-                doc.setLtoArchived(false);
+                doc.setRestored(false);
                 doc.setRestoredStatus(null);
-                doc.setLtoRestoredOn(null); // optional, reset restored date
+                doc.setLtoRestoredOn(null);
+                doc.setRestoreJobId(null);
                 documentRepo.save(doc);
 
             } catch (Exception e) {

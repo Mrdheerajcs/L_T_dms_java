@@ -89,10 +89,10 @@ public class DocumentDetails {
 
     // ───── Duplicate / Delete Flags ─────
     @Column(name = "is_deleted", nullable = false)
-    private Boolean isDeleted ;
+    private Boolean isDeleted   = false;
 
     @Column(name = "is_duplicate", nullable = false)
-    private Boolean isDuplicate;
+    private Boolean isDuplicate = false;
 
     // ───── Self Reference (Original Document) ─────
     @ManyToOne(fetch = FetchType.LAZY)
