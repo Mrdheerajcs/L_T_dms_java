@@ -54,8 +54,13 @@ public class DocumentsAuditLog {
     @Column(name = "status", length = 20)
     private String status; // Success / Failure
 
-    @JdbcTypeCode(SqlTypes.JSON)   // ✅ Hibernate 6+ में JSON mapping
-    @Column(name = "details", columnDefinition = "jsonb")
+//    @JdbcTypeCode(SqlTypes.JSON)   // ✅ Hibernate 6+ में JSON mapping
+//    @Column(name = "details", columnDefinition = "jsonb")
+//    private Map<String, Object> detailsJson;
+
+    // ✅ FIXED: MySQL JSON (NOT jsonb)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "details", columnDefinition = "json")
     private Map<String, Object> detailsJson;
 
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
