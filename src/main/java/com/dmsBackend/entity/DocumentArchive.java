@@ -14,7 +14,7 @@ import org.hibernate.type.SqlTypes;
         indexes = {
                 @Index(name = "idx_docarchive_doc_id", columnList = "doc_id"),
                 @Index(name = "idx_docarchive_archive_job_id", columnList = "archiveJobId"),
-                @Index(name = "idx_docarchive_comments", columnList = "comments"),
+//                @Index(name = "idx_docarchive_comments", columnList = "comments"),
                 @Index(name = "idx_docarchive_version", columnList = "version"),
                 @Index(name = "idx_docarchive_status", columnList = "status"),
                 @Index(name = "idx_docarchive_request_id", columnList = "requestid")
