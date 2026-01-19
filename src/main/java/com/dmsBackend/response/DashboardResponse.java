@@ -49,9 +49,10 @@ public class DashboardResponse {
     private long totalUserApplications;
     private long totalTemplate;
 
-    private long trashApprovedDocsById;
-    private long trashApprovedDocsByBranch;
-    private long trashApprovedDocsByDepartment;
+    private long trashTotalDoc;
+    private long trashTotalDocByEmpId;
+    private long trashTotalDocByBranch;
+    private long trashTotalDocByDepartment;
 
 
 

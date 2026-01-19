@@ -68,7 +68,7 @@ public interface DocumentHeaderService {
 
     List<DocumentHeader> findAllApprovedByActionEmployeeId(Integer employeeId);
 
-    public List<DocumentHeader> findAllTrashApprovedByEmployeeId(Integer employeeId);
+     List<DocumentHeader> findAllTrashApprovedByEmployeeId(Integer employeeId);
 
     //For Count
 

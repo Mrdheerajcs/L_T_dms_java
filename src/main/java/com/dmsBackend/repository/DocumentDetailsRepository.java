@@ -129,12 +129,35 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
 
     long countByIsDeletedTrue();
 
-    long countByDocumentHeader_Employee_IdAndIsDeletedTrue(Integer empId);
 
-    long countByDocumentHeader_Employee_Branch_IdAndIsDeletedTrue(Integer branchId);
+    @Query("""
+        SELECT COUNT(dd)
+        FROM DocumentDetails dd
+        JOIN dd.documentHeader dh
+        WHERE dd.isDeleted = true
+        AND dh.employee.id = :empId
+    """)
+    long countTrashByEmployee(@Param("empId") Integer empId);
 
-    long countByDocumentHeader_Employee_Department_IdAndIsDeletedTrue(Integer departmentId);
 
+    @Query("""
+        SELECT COUNT(dd)
+        FROM DocumentDetails dd
+        JOIN dd.documentHeader dh
+        WHERE dd.isDeleted = true
+        AND dh.branchMaster.id = :branchId
+    """)
+    long countTrashByBranch(@Param("branchId") Integer branchId);
+
+
+    @Query("""
+        SELECT COUNT(dd)
+        FROM DocumentDetails dd
+        JOIN dd.documentHeader dh
+        WHERE dd.isDeleted = true
+        AND dh.departmentMaster.id = :deptId
+    """)
+    long countTrashByDepartment(@Param("deptId") Integer deptId);
 
 
     List<DocumentDetails> findByLtoJobId(String toString);

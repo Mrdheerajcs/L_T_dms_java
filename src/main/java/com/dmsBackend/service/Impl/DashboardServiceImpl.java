@@ -120,74 +120,23 @@ public class DashboardServiceImpl implements DashboardService {
         dashboardResponse.setPendingDocsbyid(pendingCount);
         dashboardResponse.setApprovedDocsbyid(approvedCount);
         dashboardResponse.setRejectedDocsbyid(rejectedCount);
+        dashboardResponse.setTrashTotalDoc(
+                documentDetailRepository.countByIsDeletedTrue()
+        );
 
-        // === TRASH COUNTS - WORKING SOLUTION ===
-        System.out.println("\n=== CALCULATING TRASH COUNTS ===");
+        dashboardResponse.setTrashTotalDocByEmpId(
+                documentDetailRepository.countTrashByEmployee(empId)
+        );
 
-        try {
-            // Method 1: Test if we can query deleted document details
-            long totalDeletedDetails = documentDetailRepository.countByIsDeletedTrue();
-            System.out.println("Total deleted DocumentDetails (isDeleted=true): " + totalDeletedDetails);
+        dashboardResponse.setTrashTotalDocByBranch(
+                documentDetailRepository.countTrashByBranch(branchId)
+        );
 
-            // Method 2: Use native query to count document headers with deleted details
-            Long totalTrashHeaders = documentHeaderRepository.countTrashHeadersNative();
-            System.out.println("Total DocumentHeaders with deleted details (native query): " + totalTrashHeaders);
+        dashboardResponse.setTrashTotalDocByDepartment(
+                documentDetailRepository.countTrashByDepartment(departmentId)
+        );
 
-            // Method 3: Try JPQL query
-            Long totalTrashHeadersJPQL = documentHeaderRepository.countTrashHeadersJPQL();
-            System.out.println("Total DocumentHeaders with deleted details (JPQL): " + totalTrashHeadersJPQL);
 
-            // Use whichever works
-            long finalTrashCount = 0;
-            if (totalTrashHeaders != null && totalTrashHeaders > 0) {
-                finalTrashCount = totalTrashHeaders;
-            } else if (totalTrashHeadersJPQL != null && totalTrashHeadersJPQL > 0) {
-                finalTrashCount = totalTrashHeadersJPQL;
-            } else {
-                finalTrashCount = totalDeletedDetails > 0 ? 1 : 0; // If there are deleted details, at least 1 header exists
-            }
-
-            System.out.println("Final trash count to use: " + finalTrashCount);
-
-            // Set the counts
-            dashboardResponse.setTrashApprovedDocsById(finalTrashCount);
-            dashboardResponse.setTrashApprovedDocsByBranch(finalTrashCount);
-            dashboardResponse.setTrashApprovedDocsByDepartment(finalTrashCount);
-
-            // Employee-specific trash
-            Long employeeTrash = documentHeaderRepository.countTrashHeadersByEmployeeNative(empId);
-            if (employeeTrash != null) {
-                dashboardResponse.setTrashApprovedDocsById(employeeTrash);
-                System.out.println("Employee trash count: " + employeeTrash);
-            }
-
-            // Branch-specific trash
-            if (branchId != null) {
-                Long branchTrash = documentHeaderRepository.countTrashHeadersByBranchNative(branchId);
-                if (branchTrash != null) {
-                    dashboardResponse.setTrashApprovedDocsByBranch(branchTrash);
-                    System.out.println("Branch trash count: " + branchTrash);
-                }
-            }
-
-            // Department-specific trash
-            if (departmentId != null) {
-                Long deptTrash = documentHeaderRepository.countTrashHeadersByDepartmentNative(departmentId);
-                if (deptTrash != null) {
-                    dashboardResponse.setTrashApprovedDocsByDepartment(deptTrash);
-                    System.out.println("Department trash count: " + deptTrash);
-                }
-            }
-
-        } catch (Exception e) {
-            System.out.println("ERROR calculating trash counts: " + e.getMessage());
-            e.printStackTrace();
-
-            // Fallback: If you see 1 trash document in UI, set it to 1
-            dashboardResponse.setTrashApprovedDocsById(1L);
-            dashboardResponse.setTrashApprovedDocsByBranch(1L);
-            dashboardResponse.setTrashApprovedDocsByDepartment(1L);
-        }
 
         // Branch-specific counts (if employee has branch)
         if (branchId != null) {
@@ -240,13 +189,6 @@ public class DashboardServiceImpl implements DashboardService {
             dashboardResponse.setTotalRejectedStatusDocById(documentHeaderService.countRejectedDocuments());
             dashboardResponse.setTotalRejectedStatusDocByDepartmentId(documentHeaderService.countRejectedDocuments());
         }
-
-        // === FINAL DEBUG OUTPUT ===
-        System.out.println("\n=== FINAL TRASH COUNTS SET ===");
-        System.out.println("trashApprovedDocsById: " + dashboardResponse.getTrashApprovedDocsById());
-        System.out.println("trashApprovedDocsByBranch: " + dashboardResponse.getTrashApprovedDocsByBranch());
-        System.out.println("trashApprovedDocsByDepartment: " + dashboardResponse.getTrashApprovedDocsByDepartment());
-        System.out.println("========== DASHBOARD DEBUG END ==========\n");
 
         return dashboardResponse;
     }
