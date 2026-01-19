@@ -25,7 +25,14 @@ import java.util.List;
                 @Index(name = "idx_doc_is_active", columnList = "is_active")
         }
 )
-@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
+@JsonIgnoreProperties({
+        "branch",
+        "department",
+        "language",
+        "profileImage",
+        "role",
+        "hibernateLazyInitializer", "handler"
+})
 public class DocumentHeader {
 
     // ───── Primary Key ─────
@@ -43,11 +50,31 @@ public class DocumentHeader {
     @Column(name = "doc_sub", nullable = false)
     private String subject;
 
+    // ------------ approval flag --------------
+    @Column(name = "if_approved")
+    private Boolean ifApproved = false;
+
+    @Column(name = "if_rejected")
+    private Boolean ifRejected = false;
+
+    @Column(name = "if_pending")
+    private Boolean ifPending = true;
+
     // ───── Relations ─────
     @ManyToOne
 //    @JsonIgnore
     @JoinColumn(name = "category_id", referencedColumnName = "id")
     private CategoryMaster categoryMaster;
+
+    @ManyToOne
+//    @JsonIgnore
+    @JoinColumn(name = "branch_id", referencedColumnName = "id", nullable = false)
+    private BranchMaster branchMaster;
+
+    @ManyToOne
+//    @JsonIgnore
+    @JoinColumn(name = "department_id", referencedColumnName = "id", nullable = false)
+    private DepartmentMaster departmentMaster;
 
     @ManyToOne
 //    @JsonIgnore

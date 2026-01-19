@@ -41,22 +41,71 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
     // Find all documents by employee ID and approval status
     @Query(value = """
-            SELECT *
-            FROM document_header d
-            WHERE d.employee_id = :employeeId
-              AND d.approval_status IN (:approvalStatuses)
-            ORDER BY
-                CASE
-                    WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
-                    WHEN d.is_active = TRUE THEN 1
-                    ELSE 2
-                END ASC,
-                d.updated_on DESC
-            """, nativeQuery = true)
-    List<DocumentHeader> findAllByEmployeeIdAndApprovalStatuses(
-            @Param("employeeId") Integer employeeId,
-            @Param("approvalStatuses") List<String> approvalStatuses
+    SELECT DISTINCT d.*
+    FROM document_header d
+    JOIN document_details dd
+        ON dd.document_header_id = d.id
+    WHERE d.employee_id = :employeeId
+      AND d.if_rejected = true
+      AND dd.status = 'REJECTED'
+      AND dd.is_deleted = false
+    ORDER BY
+        CASE
+            WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+            WHEN d.is_active = TRUE THEN 1
+            ELSE 2
+        END ASC,
+        d.updated_on DESC
+    """, nativeQuery = true)
+    List<DocumentHeader> findAllRejectedByEmployeeId(
+            @Param("employeeId") Integer employeeId
     );
+
+
+    @Query(value = """
+    SELECT DISTINCT d.*
+    FROM document_header d
+    JOIN document_details dd
+        ON dd.document_header_id = d.id
+    WHERE d.employee_id = :employeeId
+      AND d.if_pending = true
+      AND dd.status = 'PENDING'
+      AND dd.is_deleted = false
+    ORDER BY
+        CASE
+            WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+            WHEN d.is_active = TRUE THEN 1
+            ELSE 2
+        END ASC,
+        d.updated_on DESC
+    """, nativeQuery = true)
+    List<DocumentHeader> findAllPendingByEmployeeId(
+            @Param("employeeId") Integer employeeId
+    );
+
+
+
+    @Query(value = """
+    SELECT DISTINCT d.*
+    FROM document_header d
+    JOIN document_details dd
+        ON dd.document_header_id = d.id
+    WHERE d.employee_id = :employeeId
+      AND d.if_approved = true
+      AND dd.status = 'APPROVED'
+      AND dd.is_deleted = false
+    ORDER BY
+        CASE
+            WHEN d.is_active = TRUE AND DATE(d.updated_on) = CURRENT_DATE THEN 0
+            WHEN d.is_active = TRUE THEN 1
+            ELSE 2
+        END ASC,
+        d.updated_on DESC
+    """, nativeQuery = true)
+    List<DocumentHeader> findAllApprovedByEmployeeId(
+            @Param("employeeId") Integer employeeId
+    );
+
 
 
     // Find documents by employee ID, approval status, and a date range
@@ -501,16 +550,16 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
     // ✅ Approved + Partially Approved (NOT Deleted)
     @Query("""
-            SELECT DISTINCT dh
-            FROM DocumentHeader dh
-            JOIN dh.documentDetails dd
-            WHERE dh.approvalStatus IN :statuses
-              AND dd.isDeleted = false
-            ORDER BY dh.updatedOn DESC
-            """)
-    List<DocumentHeader> findApprovedNotDeletedForAdmin(
-            @Param("statuses") List<DocApprovalStatus> statuses
-    );
+    SELECT DISTINCT dh
+    FROM DocumentHeader dh
+    JOIN FETCH dh.documentDetails dd
+    WHERE dh.ifApproved = true
+      AND dd.isDeleted = false
+      AND dd.status = 'APPROVED'
+    ORDER BY dh.updatedOn DESC
+""")
+    List<DocumentHeader> findApprovedHeadersForAdmin();
+
 
     // 🗑 Approved + Partially Approved (TRASH)
     @Query("""
@@ -531,17 +580,17 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
     // ✅ Approved + Partially Approved (NOT Deleted)
     @Query("""
-            SELECT DISTINCT dh
-            FROM DocumentHeader dh
-            JOIN dh.documentDetails dd
-            WHERE dh.employee.branch = :branch
-              AND dh.approvalStatus IN :statuses
-              AND dd.isDeleted = false
-            ORDER BY dh.updatedOn DESC
-            """)
-    List<DocumentHeader> findApprovedNotDeletedByBranch(
-            @Param("branch") BranchMaster branch,
-            @Param("statuses") List<DocApprovalStatus> statuses
+    SELECT DISTINCT dh
+    FROM DocumentHeader dh
+    JOIN FETCH dh.documentDetails dd
+    WHERE dh.ifApproved = true
+      AND dh.employee.branch = :branch
+      AND dd.isDeleted = false
+      AND dd.status = 'APPROVED'
+    ORDER BY dh.updatedOn DESC
+""")
+    List<DocumentHeader> findApprovedHeadersByBranch(
+            @Param("branch") BranchMaster branch
     );
 
     // 🗑 Approved + Partially Approved (TRASH)
@@ -565,18 +614,19 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
 
     // ✅ Approved + Partially Approved (NOT Deleted)
     @Query("""
-            SELECT DISTINCT dh
-            FROM DocumentHeader dh
-            JOIN dh.documentDetails dd
-            WHERE dh.employee.department = :department
-              AND dh.approvalStatus IN :statuses
-              AND dd.isDeleted = false
-            ORDER BY dh.updatedOn DESC
-            """)
-    List<DocumentHeader> findApprovedNotDeletedByDepartment(
-            @Param("department") DepartmentMaster department,
-            @Param("statuses") List<DocApprovalStatus> statuses
+    SELECT DISTINCT dh
+    FROM DocumentHeader dh
+    JOIN FETCH dh.documentDetails dd
+    WHERE dh.ifApproved = true
+      AND dh.employee.department = :department
+      AND dd.isDeleted = false
+      AND dd.status = 'APPROVED'
+    ORDER BY dh.updatedOn DESC
+""")
+    List<DocumentHeader> findApprovedHeadersByDepartment(
+            @Param("department") DepartmentMaster department
     );
+
 
     // 🗑 Approved + Partially Approved (TRASH)
     @Query("""
@@ -618,19 +668,26 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
                 nativeQuery = true)
         Long countTrashHeadersByEmployeeNative(@Param("employeeId") Integer employeeId);
 
-        @Query(value = "SELECT COUNT(DISTINCT dh.id) " +
-                "FROM document_header dh " +
-                "INNER JOIN document_details dd ON dh.id = dd.document_header_id " +
-                "INNER JOIN employee e ON dh.employee_id = e.id " +
-                "WHERE dd.is_deleted = true AND e.branch_id = :branchId",
-                nativeQuery = true)
-        Long countTrashHeadersByBranchNative(@Param("branchId") Integer branchId);
+    @Query(
+            value = """
+        SELECT COUNT(DISTINCT dh.id)
+        FROM document_header dh
+        INNER JOIN document_details dd
+            ON dh.id = dd.document_header_id
+        INNER JOIN employee e
+            ON dh.employee_id = e.id
+        WHERE dd.is_deleted = true
+          AND dh.branch_id = :branchId
+        """,
+            nativeQuery = true
+    )
+    Long countTrashHeadersByBranchNative(@Param("branchId") Integer branchId);
 
         @Query(value = "SELECT COUNT(DISTINCT dh.id) " +
                 "FROM document_header dh " +
                 "INNER JOIN document_details dd ON dh.id = dd.document_header_id " +
                 "INNER JOIN employee e ON dh.employee_id = e.id " +
-                "WHERE dd.is_deleted = true AND e.department_id = :departmentId",
+                "WHERE dd.is_deleted = true AND dh.department_id = :departmentId",
                 nativeQuery = true)
         Long countTrashHeadersByDepartmentNative(@Param("departmentId") Integer departmentId);
 

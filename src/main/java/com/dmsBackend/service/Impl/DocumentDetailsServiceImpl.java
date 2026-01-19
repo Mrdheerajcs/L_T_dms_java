@@ -1000,6 +1000,29 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
 
     @Override
+    public List<DocumentDetailsResponse> findDocumentsByHeaderId(Integer headerId, DocApprovalStatus status) {
+        List<DocumentDetails> documentDetails = documentDetailsRepository.findByHeaderIdAndStatus(headerId, status);
+        return documentDetails.stream()
+                .map(details -> {
+                    DocumentDetailsResponse response = new DocumentDetailsResponse();
+                    response.setId(details.getId());
+                    response.setDocName(details.getDocName());
+                    response.setPath(details.getPath());
+                    response.setVersion(details.getVersion());
+                    response.setCreatedOn(details.getCreatedOn());
+                    response.setUpdatedOn(details.getUpdatedOn());
+                    response.setYear(details.getYearMaster().getName());
+                    response.setStatus(details.getStatus().name());
+                    response.setApprovedBy(details.getApprovedBy());
+                    response.setCreatedBy(details.getCreatedBy());
+                    response.setApprovedOn(details.getApprovedOn());
+                    response.setRejectionReason(details.getRejectionReason());
+                    return response;
+                })
+                .collect(Collectors.toList());
+    }
+
+    @Override
     public List<DocumentDetailsResponse> findDocumentsByHeaderId(Integer headerId) {
         List<DocumentDetails> documentDetails = documentDetailsRepository.findByDocumentHeaderId(headerId);
         return documentDetails.stream()

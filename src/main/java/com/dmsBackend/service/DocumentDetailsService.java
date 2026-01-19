@@ -36,8 +36,8 @@ public interface DocumentDetailsService {
             String version,
             boolean updatePaths);
 
+    List<DocumentDetailsResponse> findDocumentsByHeaderId(Integer headerId, DocApprovalStatus status);
     List<DocumentDetailsResponse> findDocumentsByHeaderId(Integer headerId);
-
 
     List<FileTypeCountDTO> getTop10FileTypesByYear();
 

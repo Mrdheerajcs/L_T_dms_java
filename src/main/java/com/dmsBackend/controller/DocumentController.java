@@ -309,10 +309,14 @@ public class DocumentController {
     }
 
 
+    @GetMapping("/byDocumentHeader/{id}/{status}")
+    public ResponseEntity<List<DocumentDetailsResponse>> getDocumentsByHeader(
+            @PathVariable Integer id,
+            @PathVariable DocApprovalStatus status) {
 
-    @GetMapping("/byDocumentHeader/{id}")
-    public ResponseEntity<List<DocumentDetailsResponse>> getDocumentsByHeader(@PathVariable Integer id) {
-        List<DocumentDetailsResponse> documents = documentDetailsService.findDocumentsByHeaderId(id);
+        List<DocumentDetailsResponse> documents =
+                documentDetailsService.findDocumentsByHeaderId(id, status);
+
         return ResponseEntity.ok(documents);
     }
 
