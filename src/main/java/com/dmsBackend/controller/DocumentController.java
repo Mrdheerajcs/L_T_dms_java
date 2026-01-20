@@ -247,7 +247,7 @@ public class DocumentController {
     @GetMapping("/pending")
     public ResponseEntity<?> getAllPending() {
         try {
-            List<DocumentHeader> pendingDocuments = documentHeaderService.getAllPending();
+            List<DocumentHeader> pendingDocuments = documentHeaderService.getAllPendingDocuments();
             return new ResponseEntity<>(pendingDocuments, HttpStatus.OK);
         } catch (RuntimeException e) {
             // Log the error
@@ -309,10 +309,14 @@ public class DocumentController {
     }
 
 
+    @GetMapping("/byDocumentHeader/{id}/{status}")
+    public ResponseEntity<List<DocumentDetailsResponse>> getDocumentsByHeader(
+            @PathVariable Integer id,
+            @PathVariable DocApprovalStatus status) {
 
-    @GetMapping("/byDocumentHeader/{id}")
-    public ResponseEntity<List<DocumentDetailsResponse>> getDocumentsByHeader(@PathVariable Integer id) {
-        List<DocumentDetailsResponse> documents = documentDetailsService.findDocumentsByHeaderId(id);
+        List<DocumentDetailsResponse> documents =
+                documentDetailsService.findDocumentsByHeaderId(id, status);
+
         return ResponseEntity.ok(documents);
     }
 
@@ -624,27 +628,38 @@ public class DocumentController {
 
 
     @GetMapping("/pendingByBranch/{branchId}/{departmentId}")
-    public ResponseEntity<List<DocumentHeader>> getPendingDocumentsByBranch(
+    public ResponseEntity<List<DocumentHeader>> getPendingDocumentsByScope(
             @PathVariable Integer branchId,
             @PathVariable(required = false) Integer departmentId,
             @AuthenticationPrincipal UserDetails userDetails) {
-        List<DocumentHeader> pendingDocuments = new ArrayList<>();
 
-        if (userDetails.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("ADMIN"))) {
-            pendingDocuments = documentHeaderService.getAllPendingDocuments();
-        } else if (userDetails.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("BRANCH ADMIN"))) {
-            pendingDocuments = documentHeaderService.getPendingDocumentsByBranch(branchId);
-        } else if (userDetails.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("DEPARTMENT ADMIN"))) {
-            if (departmentId != null) {
-                pendingDocuments = documentHeaderService.getPendingDocumentsByDepartment(departmentId);
-            } else {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Collections.emptyList());
+        if (hasRole(userDetails, "ADMIN")) {
+            return ResponseEntity.ok(
+                    documentHeaderService.getAllPendingDocuments()
+            );
+
+        } else if (hasRole(userDetails, "BRANCH ADMIN")) {
+            return ResponseEntity.ok(
+                    documentHeaderService.getPendingDocumentsByBranch(branchId)
+            );
+
+        } else if (hasRole(userDetails, "DEPARTMENT ADMIN")) {
+            if (departmentId == null) {
+                return ResponseEntity.badRequest().body(Collections.emptyList());
             }
-        } else {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Collections.emptyList());
+            return ResponseEntity.ok(
+                    documentHeaderService.getPendingDocumentsByDepartment(departmentId)
+            );
         }
 
-        return ResponseEntity.ok(pendingDocuments);
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Collections.emptyList());
+    }
+
+
+    private boolean hasRole(UserDetails userDetails, String role) {
+        return userDetails.getAuthorities()
+                .stream()
+                .anyMatch(a -> a.getAuthority().equalsIgnoreCase(role));
     }
 
 

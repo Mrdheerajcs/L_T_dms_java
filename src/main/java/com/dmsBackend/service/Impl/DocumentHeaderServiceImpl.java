@@ -190,6 +190,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             Employee emp = employeeRepository.findById(header.getEmployee().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
             header.setEmployee(emp);
+            header.setBranchMaster(emp.getBranch());
+            header.setDepartmentMaster(emp.getDepartment());
 
             // 1️⃣.1️⃣ Resolve full category
             if (header.getCategoryMaster() != null && header.getCategoryMaster().getId() != null) {
@@ -884,19 +886,29 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     public List<DocumentHeader> getAllApprovedByEmployeeId(Integer employeeId) {
-        List<DocumentHeader> headers = documentHeaderRepository
-                .findAllByEmployeeIdAndApprovalStatuses(
-                        employeeId,
-                        List.of(DocApprovalStatus.APPROVED.name(),
-                                DocApprovalStatus.PARTIALLY_APPROVED.name())
-                );
+
+        List<DocumentHeader> headers =
+                documentHeaderRepository.findAllApprovedByEmployeeId(employeeId);
 
         headers.forEach(header -> {
             if (header.getDocumentDetails() != null) {
-                // group by version and then flatten
-                List<DocumentDetails> rearranged = header.getDocumentDetails().stream()
-                        .collect(Collectors.groupingBy(DocumentDetails::getVersion,
-                                LinkedHashMap::new, Collectors.toList())) // keep insertion order
+
+                // 1️⃣ Keep ONLY APPROVED details
+                List<DocumentDetails> approvedOnly = header.getDocumentDetails()
+                        .stream()
+                        .filter(d ->
+                                d.getStatus() == DocApprovalStatus.APPROVED &&
+                                        Boolean.FALSE.equals(d.getIsDeleted())
+                        )
+                        .collect(Collectors.toList());
+
+                // 2️⃣ Group by version (your existing logic)
+                List<DocumentDetails> rearranged = approvedOnly.stream()
+                        .collect(Collectors.groupingBy(
+                                DocumentDetails::getVersion,
+                                LinkedHashMap::new,
+                                Collectors.toList()
+                        ))
                         .values()
                         .stream()
                         .flatMap(List::stream)
@@ -909,48 +921,107 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         return headers;
     }
 
-
     //Find All Reject Document For User
     @Override
     public List<DocumentHeader> getAllRejectedByEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.findAllByEmployeeIdAndApprovalStatuses(employeeId, List.of(DocApprovalStatus.REJECTED.name(), DocApprovalStatus.PARTIALLY_REJECT.name()));
+
+        List<DocumentHeader> headers =
+                documentHeaderRepository.findAllRejectedByEmployeeId(employeeId);
+
+        headers.forEach(header -> {
+            if (header.getDocumentDetails() != null) {
+
+                List<DocumentDetails> rejectedOnly = header.getDocumentDetails()
+                        .stream()
+                        .filter(d ->
+                                d.getStatus() == DocApprovalStatus.REJECTED &&
+                                        Boolean.FALSE.equals(d.getIsDeleted())
+                        )
+                        .collect(Collectors.toList());
+
+                header.setDocumentDetails(rejectedOnly);
+            }
+        });
+
+        return headers;
     }
 
     //Find All Pending Document For User
     @Override
     public List<DocumentHeader> getAllPendingByEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.findAllByEmployeeIdAndApprovalStatuses(
-                employeeId,
-                List.of(DocApprovalStatus.PENDING.name(), DocApprovalStatus.PARTIALLY_PENDING.name())
-        );
+
+        List<DocumentHeader> headers =
+                documentHeaderRepository.findAllPendingByEmployeeId(employeeId);
+
+        headers.forEach(header -> {
+            if (header.getDocumentDetails() != null) {
+
+                List<DocumentDetails> pendingOnly = header.getDocumentDetails()
+                        .stream()
+                        .filter(d ->
+                                d.getStatus() == DocApprovalStatus.PENDING &&
+                                        Boolean.FALSE.equals(d.getIsDeleted())
+                        )
+                        .collect(Collectors.toList());
+
+                header.setDocumentDetails(pendingOnly);
+            }
+        });
+
+        return headers;
     }
+
 
     //========================================== ADMIN ==========================================
 
     @Override
     public List<DocumentHeader> findAllRejectedByActionEmployeeId(Integer employeeId) {
-        // Fetch the employee to check their role
+
         Employee employee = employeeRepository.findById(employeeId)
-                .orElseThrow(() -> new IllegalArgumentException("Employee not found with ID: " + employeeId));
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Employee not found with ID: " + employeeId));
 
-        // Check the employee's role to determine document access
-        if (employee.getRole().getRole().equalsIgnoreCase("ADMIN")) {
-            // If Admin, fetch all rejected documents
-            return documentHeaderRepository.findAllByApprovalStatusesOrdered(List.of(
-                    DocApprovalStatus.REJECTED.name(),
-                    DocApprovalStatus.PARTIALLY_REJECT.name()
-            ));
-        } else if (employee.getRole().getRole().equalsIgnoreCase("BRANCH ADMIN")) {
-            // If Branch Admin, fetch rejected documents in the branch
-            return documentHeaderRepository.findAllRejectedByBranch(employee.getBranch(), List.of(DocApprovalStatus.REJECTED, DocApprovalStatus.PARTIALLY_REJECT));
+        String role = employee.getRole().getRole();
 
-        } else if (employee.getRole().getRole().equalsIgnoreCase("DEPARTMENT ADMIN")) {
-            // If Department Admin, fetch rejected documents in the department
-            return documentHeaderRepository.findAllRejectedByDepartment(employee.getDepartment(), List.of(DocApprovalStatus.REJECTED, DocApprovalStatus.PARTIALLY_REJECT));
+        List<DocumentHeader> headers;
+
+        if ("ADMIN".equalsIgnoreCase(role)) {
+            headers = documentHeaderRepository.findAllRejectedForAdmin();
+
+        } else if ("BRANCH ADMIN".equalsIgnoreCase(role)) {
+            headers = documentHeaderRepository.findAllRejectedByBranch(
+                    employee.getBranch().getId()
+            );
+
+        } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(role)) {
+            headers = documentHeaderRepository.findAllRejectedByDepartment(
+                    employee.getDepartment().getId()
+            );
+
         } else {
             throw new IllegalArgumentException("Unauthorized role for fetching rejected documents.");
         }
+
+    /* -------------------------------
+       SAFETY FILTER (MANDATORY)
+       ------------------------------- */
+        headers.forEach(header -> {
+            if (header.getDocumentDetails() != null) {
+                List<DocumentDetails> rejectedOnly =
+                        header.getDocumentDetails().stream()
+                                .filter(d ->
+                                        d.getStatus() == DocApprovalStatus.REJECTED &&
+                                                Boolean.FALSE.equals(d.getIsDeleted())
+                                )
+                                .toList();
+
+                header.setDocumentDetails(rejectedOnly);
+            }
+        });
+
+        return headers;
     }
+
 
 
     @Override
@@ -960,26 +1031,19 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 .orElseThrow(() ->
                         new IllegalArgumentException("Employee not found with ID: " + employeeId));
 
-        List<DocApprovalStatus> statuses = List.of(
-                DocApprovalStatus.APPROVED,
-                DocApprovalStatus.PARTIALLY_APPROVED
-        );
-
         String role = employee.getRole().getRole();
 
         if ("ADMIN".equalsIgnoreCase(role)) {
-            return documentHeaderRepository.findApprovedNotDeletedForAdmin(statuses);
+            return documentHeaderRepository.findApprovedHeadersForAdmin();
 
         } else if ("BRANCH ADMIN".equalsIgnoreCase(role)) {
-            return documentHeaderRepository.findApprovedNotDeletedByBranch(
-                    employee.getBranch(),
-                    statuses
+            return documentHeaderRepository.findApprovedHeadersByBranch(
+                    employee.getBranch()
             );
 
         } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(role)) {
-            return documentHeaderRepository.findApprovedNotDeletedByDepartment(
-                    employee.getDepartment(),
-                    statuses
+            return documentHeaderRepository.findApprovedHeadersByDepartment(
+                    employee.getDepartment()
             );
         }
 
@@ -994,32 +1058,24 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 .orElseThrow(() ->
                         new IllegalArgumentException("Employee not found with ID: " + employeeId));
 
-        List<DocApprovalStatus> statuses = List.of(
-                DocApprovalStatus.APPROVED,
-                DocApprovalStatus.PARTIALLY_APPROVED
-        );
-
         String role = employee.getRole().getRole();
 
         if ("ADMIN".equalsIgnoreCase(role)) {
-            return documentHeaderRepository.findApprovedDeletedForAdmin(statuses);
+            return documentHeaderRepository.findDeletedDetailsForAdmin();
 
         } else if ("BRANCH ADMIN".equalsIgnoreCase(role)) {
-            return documentHeaderRepository.findApprovedDeletedByBranch(
-                    employee.getBranch(),
-                    statuses
+            return documentHeaderRepository.findDeletedDetailsByBranch(
+                    employee.getBranch()
             );
 
         } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(role)) {
-            return documentHeaderRepository.findApprovedDeletedByDepartment(
-                    employee.getDepartment(),
-                    statuses
+            return documentHeaderRepository.findDeletedDetailsByDepartment(
+                    employee.getDepartment()
             );
         }
 
         throw new IllegalArgumentException("Unauthorized role for fetching trash documents.");
     }
-
 
 
     // ========================================================= Document Count Operations ========================================================= //
@@ -1132,12 +1188,30 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     public List<DocumentHeader> getPendingDocumentsByBranch(Integer branchId) {
-        List<DocApprovalStatus> statuses = Arrays.asList(
-                DocApprovalStatus.PENDING,
-                DocApprovalStatus.PARTIALLY_PENDING
-        );
-        return documentHeaderRepository.findPendingByBranch(branchId,statuses);
 
+        List<DocumentHeader> headers =
+                documentHeaderRepository.findPendingByBranch(branchId);
+
+        filterPendingDetails(headers);
+        return headers;
+    }
+
+
+
+    private void filterPendingDetails(List<DocumentHeader> headers) {
+
+        headers.forEach(header -> {
+            if (header.getDocumentDetails() != null) {
+                header.setDocumentDetails(
+                        header.getDocumentDetails().stream()
+                                .filter(d ->
+                                        d.getStatus() == DocApprovalStatus.PENDING &&
+                                                Boolean.FALSE.equals(d.getIsDeleted())
+                                )
+                                .toList()
+                );
+            }
+        });
     }
 
 
@@ -1151,13 +1225,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     public List<DocumentHeader> getAllPendingDocuments() {
-        return documentHeaderRepository.findAllByApprovalStatusesOrdered(
-                List.of(
-                        DocApprovalStatus.PENDING.name(),
-                        DocApprovalStatus.PARTIALLY_PENDING.name()
-                )
-        );
+
+        List<DocumentHeader> headers =
+                documentHeaderRepository.findAllPendingForAdmin();
+
+        filterPendingDetails(headers);
+        return headers;
     }
+
 
 
 //    @Override
@@ -1195,12 +1270,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     public List<DocumentHeader> getPendingDocumentsByDepartment(Integer departmentId) {
-        List<DocApprovalStatus> statuses = Arrays.asList(
-                DocApprovalStatus.PENDING,
-                DocApprovalStatus.PARTIALLY_PENDING
-        );
-        return documentHeaderRepository.findPendingByDepartment(departmentId,statuses);
+
+        List<DocumentHeader> headers =
+                documentHeaderRepository.findPendingByDepartment(departmentId);
+
+        filterPendingDetails(headers);
+        return headers;
     }
+
 
 
 

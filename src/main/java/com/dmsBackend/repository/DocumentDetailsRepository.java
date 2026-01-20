@@ -26,6 +26,12 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     List<DocumentDetails> findByDocumentHeader(DocumentHeader documentHeader);
     List<DocumentDetails> findByDocumentHeaderId(Integer documentHeaderId);
 
+    @Query("SELECT d FROM DocumentDetails d WHERE d.documentHeader.id = :headerId AND d.status = :status")
+    List<DocumentDetails> findByHeaderIdAndStatus(
+            @Param("headerId") Integer headerId,
+            @Param("status") DocApprovalStatus status);
+
+
     List<DocumentDetails> findByArchiveJobId(Long archiveJobId);
 
     DocumentDetails findByDocName (String docName);
@@ -123,12 +129,35 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
 
     long countByIsDeletedTrue();
 
-    long countByDocumentHeader_Employee_IdAndIsDeletedTrue(Integer empId);
 
-    long countByDocumentHeader_Employee_Branch_IdAndIsDeletedTrue(Integer branchId);
+    @Query("""
+        SELECT COUNT(dd)
+        FROM DocumentDetails dd
+        JOIN dd.documentHeader dh
+        WHERE dd.isDeleted = true
+        AND dh.employee.id = :empId
+    """)
+    long countTrashByEmployee(@Param("empId") Integer empId);
 
-    long countByDocumentHeader_Employee_Department_IdAndIsDeletedTrue(Integer departmentId);
 
+    @Query("""
+        SELECT COUNT(dd)
+        FROM DocumentDetails dd
+        JOIN dd.documentHeader dh
+        WHERE dd.isDeleted = true
+        AND dh.branchMaster.id = :branchId
+    """)
+    long countTrashByBranch(@Param("branchId") Integer branchId);
+
+
+    @Query("""
+        SELECT COUNT(dd)
+        FROM DocumentDetails dd
+        JOIN dd.documentHeader dh
+        WHERE dd.isDeleted = true
+        AND dh.departmentMaster.id = :deptId
+    """)
+    long countTrashByDepartment(@Param("deptId") Integer deptId);
 
 
     List<DocumentDetails> findByLtoJobId(String toString);
@@ -157,7 +186,7 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     SELECT COUNT(dd)
     FROM DocumentDetails dd
     JOIN dd.documentHeader dh
-    WHERE dh.employee.branch.id = :branchId
+    WHERE dh.branchMaster.id = :branchId
       AND dd.status = :detailStatus
 """)
     Long countApprovedDetailsByBranch(
@@ -170,7 +199,7 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     SELECT COUNT(dd)
     FROM DocumentDetails dd
     JOIN dd.documentHeader dh
-    WHERE dh.employee.branch.id = :branchId
+    WHERE dh.branchMaster.id = :branchId
 """)
     Long countTotalDetailsByBranch(@Param("branchId") Integer branchId);
 
@@ -179,9 +208,7 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     SELECT COUNT(dd)
     FROM DocumentDetails dd
     JOIN dd.documentHeader dh
-    JOIN dh.employee e
-    JOIN e.department d
-    WHERE d.id = :departmentId
+    WHERE dh.departmentMaster.id  = :departmentId
 """)
     Long countTotalDetailsByDepartment(
             @Param("departmentId") Integer departmentId
@@ -192,9 +219,7 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     SELECT COUNT(dd)
     FROM DocumentDetails dd
     JOIN dd.documentHeader dh
-    JOIN dh.employee e
-    JOIN e.department d
-    WHERE d.id = :departmentId
+    WHERE dh.departmentMaster.id = :departmentId
       AND dd.status = :detailStatus
 """)
     Long countApprovedDetailsByDepartment(

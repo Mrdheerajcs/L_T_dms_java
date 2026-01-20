@@ -29,10 +29,15 @@ public class DocHeaderStatusService {
     @Transactional
     public void recalcAndUpdateHeaderStatus(DocumentHeader header, String performedBy) {
         Integer headerId = header.getId();
+
         long total = detailsRepo.countByDocumentHeaderId(headerId);
+
         if (total == 0) {
-            // No details -> default to PENDING
-            updateHeaderStatusIfChanged(header, DocApprovalStatus.PENDING, performedBy);
+            // No details → reset everything
+            header.setApprovalStatus(DocApprovalStatus.PENDING);
+            header.setIfPending(true);
+            header.setIfApproved(false);
+            header.setIfRejected(false);
             return;
         }
 
@@ -40,50 +45,47 @@ public class DocHeaderStatusService {
         long approved = detailsRepo.countByDocumentHeaderIdAndStatus(headerId, DocApprovalStatus.APPROVED);
         long rejected = detailsRepo.countByDocumentHeaderIdAndStatus(headerId, DocApprovalStatus.REJECTED);
 
+    /* -------------------------------
+       1️⃣ Update FLAGS (your requirement)
+       ------------------------------- */
+        header.setIfPending(pending > 0);
+        header.setIfApproved(approved > 0);
+        header.setIfRejected(rejected > 0);
+
+    /* -------------------------------
+       2️⃣ Decide HEADER STATUS
+       ------------------------------- */
         DocApprovalStatus newStatus;
 
-        // ✅ Pure cases
         if (pending == total) {
             newStatus = DocApprovalStatus.PENDING;
         } else if (approved == total) {
             newStatus = DocApprovalStatus.APPROVED;
         } else if (rejected == total) {
             newStatus = DocApprovalStatus.REJECTED;
-        }
-        // ✅ Mixed cases
-        else if (pending > 0) {
-            // If ANY pending exists → Partially Pending
+        } else if (pending > 0) {
             newStatus = DocApprovalStatus.PARTIALLY_PENDING;
         } else {
-            // Only Approved + Rejected remain
-            if (approved > rejected) {
+            // Approved + Rejected only
+            if (approved >= rejected) {
                 newStatus = DocApprovalStatus.PARTIALLY_APPROVED;
-            } else if (rejected > approved) {
-                newStatus = DocApprovalStatus.PARTIALLY_REJECT;
             } else {
-                // Tie → choose PARTIALLY_APPROVED as default
-                newStatus = DocApprovalStatus.PARTIALLY_APPROVED;
+                newStatus = DocApprovalStatus.PARTIALLY_REJECT;
             }
         }
 
         updateHeaderStatusIfChanged(header, newStatus, performedBy);
     }
 
-    private void updateHeaderStatusIfChanged(DocumentHeader header, DocApprovalStatus newStatus, String by) {
-        DocApprovalStatus old = header.getApprovalStatus();
-        if (old != newStatus) {
+    private void updateHeaderStatusIfChanged(DocumentHeader header,
+                                             DocApprovalStatus newStatus,
+                                             String by) {
+
+        if (header.getApprovalStatus() != newStatus) {
             header.setApprovalStatus(newStatus);
-
-
-            // optional: enable audit logging
-//            auditService.log(
-//                    "DocumentHeader",
-//                    header.getId().longValue(),
-//                    "STATUS_RECALC",
-//                    old != null ? old.name() : null,
-//                    newStatus.name(),
-//                    by
-//            );
+            header.setUpdatedBy(by);
+            header.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
         }
     }
+
 }
