@@ -31,6 +31,7 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.*;
 import java.sql.Timestamp;
 import java.util.*;
@@ -56,6 +57,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     @Autowired
     AuditLogUtil auditLogUtil;
+    @Autowired
+    private FileEncryptionUtil fileEncryptionUtil;
 
     @Value("${document.storage.path}")
     private String documentStoragePath;
@@ -319,6 +322,191 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 //        return resp;
 //    }
 
+// WITHOUT ENCRYPTION
+//    @Transactional
+//    @Override
+//    public Map<String, Object> uploadFiles(List<MultipartFile> files,
+//                                           String branch, String department, String category,
+//                                           String year, String version,
+//                                           List<Integer> waitingRoomIds) {
+//
+//        // Sanitize path segments
+//        branch = sanitizeSegment(branch);
+//        department = sanitizeSegment(department);
+//        category = sanitizeSegment(category);
+//        year = sanitizeSegment(year);
+//        version = sanitizeSegment(version);
+//
+//        // Build relative directory (without full path)
+//        String relativeDir = String.format("%s/%s/%s/%s/%s", branch, department, year, category, version);
+//
+//        final long MAX_FILE_BYTES = filesizeUploads;
+//        List<String> activeExt = filesTypeMasterRepository.findActiveFileExtensions();
+//        Set<String> allowed = activeExt.stream().map(String::toLowerCase).collect(Collectors.toSet());
+//
+//        List<Map<String, Object>> uploaded = new CopyOnWriteArrayList<>();
+//        List<Map<String, String>> errors = new CopyOnWriteArrayList<>();
+//
+//        int threads = Math.max(2, Math.min(Runtime.getRuntime().availableProcessors(), 8));
+//        ExecutorService pool = Executors.newFixedThreadPool(threads);
+//        List<Future<?>> futures = new ArrayList<>();
+//
+//        DocHelper docHelper = new DocHelper();
+//
+//        // ✅ FIRST: Move waiting room files before processing new uploads
+//        if (waitingRoomIds != null && !waitingRoomIds.isEmpty()) {
+//            List<Integer> successfullyMovedIds = new ArrayList<>();
+//
+//            for (Integer waitingRoomId : waitingRoomIds) {
+//                try {
+//                    WaitingRoom waitingRoomFile = waitingRoomRepository.findById(waitingRoomId)
+//                            .orElseThrow(() -> new RuntimeException("Waiting room file not found: " + waitingRoomId));
+//
+//                    // Get the file name from the waiting room file path
+//                    String waitingRoomFilePath = waitingRoomFile.getFilepath();
+//                    String fileName = Paths.get(waitingRoomFilePath).getFileName().toString();
+//
+//                    // Source path in waiting room storage
+//                    Path sourcePath = Paths.get(waitingRoomStoragePath, fileName);
+//
+//                    // Check if source file exists
+//                    if (!Files.exists(sourcePath)) {
+//                        throw new RuntimeException("Source file not found in waiting room: " + sourcePath);
+//                    }
+//
+//                    // Target directory in document storage
+//                    Path targetDir = Paths.get(documentStoragePath, relativeDir);
+//                    Files.createDirectories(targetDir);
+//
+//                    // Target path in document storage
+//                    Path targetPath = targetDir.resolve(fileName);
+//
+//                    // Move the file
+//                    Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+//
+//                    // Get file info after move
+//                    long fileSize = Files.size(targetPath);
+//                    String fileExtension = getFileExtension(fileName).toLowerCase();
+//
+//                    // Add to uploaded list
+//                    Map<String, Object> fileMeta = new LinkedHashMap<>();
+//                    fileMeta.put("originalName", waitingRoomFile.getDocumentName());
+//                    fileMeta.put("storedName", fileName);
+//                    fileMeta.put("path", relativeDir + "/" + fileName); // Relative path only
+//                    fileMeta.put("contentType", Files.probeContentType(targetPath));
+//                    fileMeta.put("fileSizeBytes", fileSize);
+//                    fileMeta.put("fileSizeHuman", docHelper.humanReadableSize(fileSize));
+//                    fileMeta.put("fileType", fileExtension);
+//                    fileMeta.put("pageCount", docHelper.getPageCount(targetPath, fileExtension));
+//                    fileMeta.put("waitingRoomId", waitingRoomId);
+//                    fileMeta.put("isWaitingRoomFile", true);
+//
+//                    uploaded.add(fileMeta);
+//                    successfullyMovedIds.add(waitingRoomId);
+//
+//                    log.info("Successfully moved waiting room file {} from {} to {}",
+//                            waitingRoomId, sourcePath, targetPath);
+//
+//                } catch (Exception ex) {
+//                    log.error("Failed to move waiting room file: {}", waitingRoomId, ex);
+//                    errors.add(Map.of("waitingRoomId", waitingRoomId.toString(), "error", ex.getMessage()));
+//                    // Mark as FAILED immediately if move fails
+//                    waitingRoomScheduler.updateStatusToFailed(List.of(waitingRoomId));
+//                }
+//            }
+//
+//            // ✅ Update status to MOVED for successfully moved files
+//            if (!successfullyMovedIds.isEmpty()) {
+//                waitingRoomScheduler.updateStatusToMoved(successfullyMovedIds);
+//                log.info("Updated {} waiting room files to MOVED status", successfullyMovedIds.size());
+//            }
+//        }
+//
+//        // ✅ SECOND: Process new file uploads (regular files)
+//        for (MultipartFile f : files) {
+//            if (f == null || f.isEmpty()) continue;
+//
+//            futures.add(pool.submit(() -> {
+//                String original = f.getOriginalFilename() != null ? f.getOriginalFilename() : "unknown";
+//                try {
+//                    // Size check
+//                    if (f.getSize() > MAX_FILE_BYTES) {
+//                        errors.add(Map.of("file", original, "error", "File too large"));
+//                        return;
+//                    }
+//
+//                    // Extension check
+//                    String ext = extOf(original).toLowerCase();
+//                    if (!allowed.contains(ext)) {
+//                        errors.add(Map.of("file", original, "error", "Unsupported file type"));
+//                        return;
+//                    }
+//
+//                    // MIME type
+//                    String contentType = f.getContentType() != null ? f.getContentType() : "application/octet-stream";
+//
+//                    // Sanitize file name
+//                    String safeName = original.replaceAll("[^a-zA-Z0-9._-]", "_");
+//
+//                    // Directory path
+//                    Path targetDir = Paths.get(documentStoragePath, relativeDir);
+//                    Files.createDirectories(targetDir);
+//
+//                    // File path
+//                    Path targetFile = targetDir.resolve(safeName);
+//
+//                    // Save locally
+//                    try (InputStream in = f.getInputStream()) {
+//                        Files.copy(in, targetFile, StandardCopyOption.REPLACE_EXISTING);
+//                    }
+//
+//                    // Extract page/sheet/slide count
+//                    int pageCount = docHelper.getPageCount(targetFile, ext);
+//
+//                    // File size formatting
+//                    long sizeBytes = f.getSize();
+//                    String humanSize = docHelper.humanReadableSize(sizeBytes);
+//
+//                    // Response entry - use relative path only
+//                    String relPath = relativeDir + "/" + safeName;
+//                    Map<String, Object> fileMeta = new LinkedHashMap<>();
+//                    fileMeta.put("originalName", original);
+//                    fileMeta.put("storedName", safeName);
+//                    fileMeta.put("path", relPath);
+//                    fileMeta.put("contentType", contentType);
+//                    fileMeta.put("fileSizeBytes", sizeBytes);
+//                    fileMeta.put("fileSizeHuman", humanSize);
+//                    fileMeta.put("fileType", ext);
+//                    fileMeta.put("pageCount", pageCount);
+//
+//                    uploaded.add(fileMeta);
+//
+//                } catch (Exception ex) {
+//                    errors.add(Map.of("file", original, "error", ex.getMessage()));
+//                }
+//            }));
+//        }
+//
+//        // Wait for all upload tasks to complete
+//        for (Future<?> fu : futures) {
+//            try {
+//                fu.get();
+//            } catch (InterruptedException ie) {
+//                Thread.currentThread().interrupt();
+//                errors.add(Map.of("file", "unknown", "error", "Interrupted"));
+//            } catch (ExecutionException ee) {
+//                errors.add(Map.of("file", "unknown", "error",
+//                        ee.getCause() != null ? ee.getCause().getMessage() : ee.getMessage()));
+//            }
+//        }
+//        pool.shutdown();
+//
+//        Map<String, Object> resp = new HashMap<>();
+//        resp.put("uploadedFiles", uploaded);
+//        resp.put("errors", errors);
+//        return resp;
+//    }
+
 
     @Transactional
     @Override
@@ -327,15 +515,14 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                                            String year, String version,
                                            List<Integer> waitingRoomIds) {
 
-        // Sanitize path segments
         branch = sanitizeSegment(branch);
         department = sanitizeSegment(department);
         category = sanitizeSegment(category);
         year = sanitizeSegment(year);
         version = sanitizeSegment(version);
 
-        // Build relative directory (without full path)
-        String relativeDir = String.format("%s/%s/%s/%s/%s", branch, department, year, category, version);
+        String relativeDir = String.format("%s/%s/%s/%s/%s",
+                branch, department, year, category, version);
 
         final long MAX_FILE_BYTES = filesizeUploads;
         List<String> activeExt = filesTypeMasterRepository.findActiveFileExtensions();
@@ -350,133 +537,140 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
         DocHelper docHelper = new DocHelper();
 
-        // ✅ FIRST: Move waiting room files before processing new uploads
+    /* ==========================================================
+       1️⃣ WAITING ROOM FILES → MOVE + ENCRYPT (SAME NAME)
+       ========================================================== */
         if (waitingRoomIds != null && !waitingRoomIds.isEmpty()) {
-            List<Integer> successfullyMovedIds = new ArrayList<>();
+
+            List<Integer> movedIds = new ArrayList<>();
 
             for (Integer waitingRoomId : waitingRoomIds) {
                 try {
-                    WaitingRoom waitingRoomFile = waitingRoomRepository.findById(waitingRoomId)
-                            .orElseThrow(() -> new RuntimeException("Waiting room file not found: " + waitingRoomId));
+                    WaitingRoom wr = waitingRoomRepository.findById(waitingRoomId)
+                            .orElseThrow(() -> new RuntimeException("Waiting room file not found"));
 
-                    // Get the file name from the waiting room file path
-                    String waitingRoomFilePath = waitingRoomFile.getFilepath();
-                    String fileName = Paths.get(waitingRoomFilePath).getFileName().toString();
+                    String originalFileName =
+                            Paths.get(wr.getFilepath()).getFileName().toString();
 
-                    // Source path in waiting room storage
-                    Path sourcePath = Paths.get(waitingRoomStoragePath, fileName);
+                    Path sourcePath = Paths.get(waitingRoomStoragePath, originalFileName);
 
-                    // Check if source file exists
                     if (!Files.exists(sourcePath)) {
-                        throw new RuntimeException("Source file not found in waiting room: " + sourcePath);
+                        throw new RuntimeException("Waiting room file missing: " + sourcePath);
                     }
 
-                    // Target directory in document storage
+                    String ext = getFileExtension(originalFileName).toLowerCase();
+
+                    // ✅ Page count BEFORE encryption
+                    int pageCount = docHelper.getPageCount(sourcePath, ext);
+
                     Path targetDir = Paths.get(documentStoragePath, relativeDir);
                     Files.createDirectories(targetDir);
 
-                    // Target path in document storage
-                    Path targetPath = targetDir.resolve(fileName);
+                    // 🔐 Save encrypted file with SAME filename
+                    Path encryptedTarget = targetDir.resolve(originalFileName);
 
-                    // Move the file
-                    Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+                    try (
+                            InputStream in = Files.newInputStream(sourcePath);
+                            OutputStream out = Files.newOutputStream(
+                                    encryptedTarget,
+                                    StandardOpenOption.CREATE,
+                                    StandardOpenOption.TRUNCATE_EXISTING)
+                    ) {
+                        fileEncryptionUtil.encrypt(in, out);
+                    }
 
-                    // Get file info after move
-                    long fileSize = Files.size(targetPath);
-                    String fileExtension = getFileExtension(fileName).toLowerCase();
+                    Files.delete(sourcePath);
 
-                    // Add to uploaded list
-                    Map<String, Object> fileMeta = new LinkedHashMap<>();
-                    fileMeta.put("originalName", waitingRoomFile.getDocumentName());
-                    fileMeta.put("storedName", fileName);
-                    fileMeta.put("path", relativeDir + "/" + fileName); // Relative path only
-                    fileMeta.put("contentType", Files.probeContentType(targetPath));
-                    fileMeta.put("fileSizeBytes", fileSize);
-                    fileMeta.put("fileSizeHuman", docHelper.humanReadableSize(fileSize));
-                    fileMeta.put("fileType", fileExtension);
-                    fileMeta.put("pageCount", docHelper.getPageCount(targetPath, fileExtension));
-                    fileMeta.put("waitingRoomId", waitingRoomId);
-                    fileMeta.put("isWaitingRoomFile", true);
+                    long size = Files.size(encryptedTarget);
 
-                    uploaded.add(fileMeta);
-                    successfullyMovedIds.add(waitingRoomId);
+                    Map<String, Object> meta = new LinkedHashMap<>();
+                    meta.put("originalName", wr.getDocumentName());
+                    meta.put("storedName", originalFileName);
+                    meta.put("path", relativeDir + "/" + originalFileName);
+                    meta.put("fileSizeBytes", size);
+                    meta.put("fileSizeHuman", docHelper.humanReadableSize(size));
+                    meta.put("fileType", ext);
+                    meta.put("pageCount", pageCount);
+                    meta.put("waitingRoomId", waitingRoomId);
+                    meta.put("isWaitingRoomFile", true);
 
-                    log.info("Successfully moved waiting room file {} from {} to {}",
-                            waitingRoomId, sourcePath, targetPath);
+                    uploaded.add(meta);
+                    movedIds.add(waitingRoomId);
 
                 } catch (Exception ex) {
-                    log.error("Failed to move waiting room file: {}", waitingRoomId, ex);
-                    errors.add(Map.of("waitingRoomId", waitingRoomId.toString(), "error", ex.getMessage()));
-                    // Mark as FAILED immediately if move fails
+                    errors.add(Map.of(
+                            "waitingRoomId", waitingRoomId.toString(),
+                            "error", ex.getMessage()
+                    ));
                     waitingRoomScheduler.updateStatusToFailed(List.of(waitingRoomId));
                 }
             }
 
-            // ✅ Update status to MOVED for successfully moved files
-            if (!successfullyMovedIds.isEmpty()) {
-                waitingRoomScheduler.updateStatusToMoved(successfullyMovedIds);
-                log.info("Updated {} waiting room files to MOVED status", successfullyMovedIds.size());
+            if (!movedIds.isEmpty()) {
+                waitingRoomScheduler.updateStatusToMoved(movedIds);
             }
         }
 
-        // ✅ SECOND: Process new file uploads (regular files)
+    /* ==========================================================
+       2️⃣ NEW FILE UPLOADS → SAVE + ENCRYPT (SAME NAME)
+       ========================================================== */
         for (MultipartFile f : files) {
             if (f == null || f.isEmpty()) continue;
 
             futures.add(pool.submit(() -> {
-                String original = f.getOriginalFilename() != null ? f.getOriginalFilename() : "unknown";
+
+                String original = Optional.ofNullable(f.getOriginalFilename()).orElse("unknown");
+
                 try {
-                    // Size check
                     if (f.getSize() > MAX_FILE_BYTES) {
                         errors.add(Map.of("file", original, "error", "File too large"));
                         return;
                     }
 
-                    // Extension check
                     String ext = extOf(original).toLowerCase();
                     if (!allowed.contains(ext)) {
                         errors.add(Map.of("file", original, "error", "Unsupported file type"));
                         return;
                     }
 
-                    // MIME type
-                    String contentType = f.getContentType() != null ? f.getContentType() : "application/octet-stream";
-
-                    // Sanitize file name
                     String safeName = original.replaceAll("[^a-zA-Z0-9._-]", "_");
-
-                    // Directory path
                     Path targetDir = Paths.get(documentStoragePath, relativeDir);
                     Files.createDirectories(targetDir);
 
-                    // File path
-                    Path targetFile = targetDir.resolve(safeName);
-
-                    // Save locally
+                    // temp file only for page count
+                    Path tempFile = Files.createTempFile("upload-", "." + ext);
                     try (InputStream in = f.getInputStream()) {
-                        Files.copy(in, targetFile, StandardCopyOption.REPLACE_EXISTING);
+                        Files.copy(in, tempFile, StandardCopyOption.REPLACE_EXISTING);
                     }
 
-                    // Extract page/sheet/slide count
-                    int pageCount = docHelper.getPageCount(targetFile, ext);
+                    int pageCount = docHelper.getPageCount(tempFile, ext);
 
-                    // File size formatting
-                    long sizeBytes = f.getSize();
-                    String humanSize = docHelper.humanReadableSize(sizeBytes);
+                    // 🔐 Save encrypted file with SAME filename
+                    Path encryptedFile = targetDir.resolve(safeName);
+                    try (
+                            InputStream in = Files.newInputStream(tempFile);
+                            OutputStream out = Files.newOutputStream(
+                                    encryptedFile,
+                                    StandardOpenOption.CREATE,
+                                    StandardOpenOption.TRUNCATE_EXISTING)
+                    ) {
+                        fileEncryptionUtil.encrypt(in, out);
+                    }
 
-                    // Response entry - use relative path only
-                    String relPath = relativeDir + "/" + safeName;
-                    Map<String, Object> fileMeta = new LinkedHashMap<>();
-                    fileMeta.put("originalName", original);
-                    fileMeta.put("storedName", safeName);
-                    fileMeta.put("path", relPath);
-                    fileMeta.put("contentType", contentType);
-                    fileMeta.put("fileSizeBytes", sizeBytes);
-                    fileMeta.put("fileSizeHuman", humanSize);
-                    fileMeta.put("fileType", ext);
-                    fileMeta.put("pageCount", pageCount);
+                    Files.deleteIfExists(tempFile);
 
-                    uploaded.add(fileMeta);
+                    long size = Files.size(encryptedFile);
+
+                    Map<String, Object> meta = new LinkedHashMap<>();
+                    meta.put("originalName", original);
+                    meta.put("storedName", safeName);
+                    meta.put("path", relativeDir + "/" + safeName);
+                    meta.put("fileSizeBytes", size);
+                    meta.put("fileSizeHuman", docHelper.humanReadableSize(size));
+                    meta.put("fileType", ext);
+                    meta.put("pageCount", pageCount);
+
+                    uploaded.add(meta);
 
                 } catch (Exception ex) {
                     errors.add(Map.of("file", original, "error", ex.getMessage()));
@@ -484,18 +678,14 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             }));
         }
 
-        // Wait for all upload tasks to complete
-        for (Future<?> fu : futures) {
+        for (Future<?> f : futures) {
             try {
-                fu.get();
-            } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
-                errors.add(Map.of("file", "unknown", "error", "Interrupted"));
-            } catch (ExecutionException ee) {
-                errors.add(Map.of("file", "unknown", "error",
-                        ee.getCause() != null ? ee.getCause().getMessage() : ee.getMessage()));
+                f.get();
+            } catch (Exception e) {
+                errors.add(Map.of("file", "unknown", "error", e.getMessage()));
             }
         }
+
         pool.shutdown();
 
         Map<String, Object> resp = new HashMap<>();
@@ -503,6 +693,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         resp.put("errors", errors);
         return resp;
     }
+
+
+
 
     // Helper method to get file extension
     private String getFileExtension(String fileName) {

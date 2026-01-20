@@ -4,21 +4,21 @@ import com.dmsBackend.ArchiveCodes.ArchiveServicesImpl;
 import com.dmsBackend.P5Archive.P5RestoreApiService;
 import com.dmsBackend.entity.*;
 
-import java.io.File;
+import java.io.*;
 
 import com.dmsBackend.repository.*;
 import com.dmsBackend.service.*;
+import com.dmsBackend.utils.FileEncryptionUtil;
 import com.dmsBackend.utils.ResponseUtils;
 import com.dmsBackend.utils.SftpUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import java.io.FileNotFoundException;
-import java.io.IOException;
-import java.io.OutputStream;
+
 import java.net.MalformedURLException;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.sql.Timestamp;
@@ -32,6 +32,7 @@ import com.dmsBackend.response.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import com.dmsBackend.exception.ResourceConflictException;
@@ -69,6 +70,8 @@ import java.nio.file.Paths;
 @RequestMapping("/api/documents")
 public class DocumentController {
 
+    @Autowired
+    private FileEncryptionUtil fileEncryptionUtil;
     @Autowired
     private DocumentHeaderService documentHeaderService;
 
@@ -599,32 +602,68 @@ public class DocumentController {
 
 
     //helper for download
+//Without Decryption
+//    private ResponseEntity<Resource> serveFromLocal(String branch, String department,
+//                                                    String year, String category,
+//                                                    String version, String fileName) throws IOException {
+//        String currentFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
+//                documentStoragePath, branch, department, year, category, version, fileName);
+//
+//        Path filePath = Paths.get(currentFilePath);
+//
+//        if (!Files.exists(filePath)) {
+//            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+//        }
+//
+//        Resource resource = new UrlResource(filePath.toUri());
+//        if (!resource.exists() || !resource.isReadable()) {
+//            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+//        }
+//
+//        String mimeType = Files.probeContentType(filePath);
+//        if (mimeType == null) mimeType = "application/octet-stream";
+//
+//        return ResponseEntity.ok()
+//                .contentType(MediaType.parseMediaType(mimeType))
+//                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
+//                .body(resource);
+//    }
 
+    //Send Decrypted file
     private ResponseEntity<Resource> serveFromLocal(String branch, String department,
                                                     String year, String category,
                                                     String version, String fileName) throws IOException {
-        String currentFilePath = String.format("%s/%s/%s/%s/%s/%s/%s",
-                documentStoragePath, branch, department, year, category, version, fileName);
 
-        Path filePath = Paths.get(currentFilePath);
+        Path filePath = Paths.get(
+                documentStoragePath, branch, department, year, category, version, fileName
+        );
 
         if (!Files.exists(filePath)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
         }
 
-        Resource resource = new UrlResource(filePath.toUri());
-        if (!resource.exists() || !resource.isReadable()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
+        InputStream encryptedStream = Files.newInputStream(filePath);
+        InputStream decryptedStream;
+        try {
+            decryptedStream = fileEncryptionUtil.decrypt(encryptedStream);
+        } catch (Exception e) {
+            throw new IOException("Decryption failed", e);
         }
+
+        Resource resource = new InputStreamResource(decryptedStream);
 
         String mimeType = Files.probeContentType(filePath);
         if (mimeType == null) mimeType = "application/octet-stream";
 
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(mimeType))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + fileName + "\""
+                )
                 .body(resource);
     }
+
 
 
     @GetMapping("/pendingByBranch/{branchId}/{departmentId}")
