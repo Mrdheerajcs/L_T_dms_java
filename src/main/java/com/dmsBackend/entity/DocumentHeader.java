@@ -61,6 +61,9 @@ public class DocumentHeader {
     @Column(name = "if_pending")
     private Boolean ifPending = true;
 
+    @Column(name = "if_external")
+    private Boolean externalApiFlag = false;
+
     // ───── Relations ─────
     @ManyToOne
 //    @JsonIgnore
