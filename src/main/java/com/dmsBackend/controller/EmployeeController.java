@@ -3,18 +3,14 @@ package com.dmsBackend.controller;
 import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.ApiResponse;
-import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.response.*;
 import com.dmsBackend.security.EmailService;
 import com.dmsBackend.service.*;
 import com.dmsBackend.utils.AuditLogUtil;
-import com.dmsBackend.utils.ResponseUtils;
-import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -23,7 +19,6 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.parameters.P;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -35,9 +30,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.sql.Timestamp;
-import java.text.SimpleDateFormat;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -733,5 +725,12 @@ public class EmployeeController {
             return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
+
+
+    @GetMapping("/current/branch-department")
+    public com.dmsBackend.response.ApiResponse<List<EmployeeDTO>> getEmployeesOfCurrentUsersBranchAndDepartment() {
+        return employeeService.getEmployeesOfCurrentUserBranchAndDepartment();
+    }
+
 
 }

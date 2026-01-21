@@ -34,7 +34,7 @@ public class Notification {
     private String message;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "type", length = 100)
+    @Column(name = "type", columnDefinition = "VARCHAR(50)")  // ✅ Change from length to columnDefinition
     private NotificationType type;
 
     @Column(columnDefinition = "TEXT")

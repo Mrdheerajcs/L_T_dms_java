@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -207,4 +208,18 @@ public interface EmployeeRepository extends JpaRepository<Employee, Integer> {
         """, nativeQuery = true)
     List<Employee> findEmployeesOrdered();
 
+    // In EmployeeRepository.java
+    @Query("SELECT e FROM Employee e WHERE e.department.id = :departmentId")
+    List<Employee> findByDepartmentId(@Param("departmentId") Integer departmentId);
+
+    @Query("""
+        SELECT e 
+        FROM Employee e
+        WHERE e.branch.id = :branchId
+          AND e.department.id = :departmentId
+    """)
+    List<Employee> findByBranchAndDepartment(
+            @Param("branchId") Integer branchId,
+            @Param("departmentId") Integer departmentId
+    );
 }

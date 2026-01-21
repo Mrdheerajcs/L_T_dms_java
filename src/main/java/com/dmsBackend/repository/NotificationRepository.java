@@ -26,4 +26,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     long countByEmployee_IdAndTypeInAndIsReadFalse(Integer employeeId, List<NotificationType> list);
 
     long countByEmployee_IdAndTypeAndIsReadFalse(Integer employeeId, NotificationType notificationType);
+
+    long countByEmployee_IdAndIsReadFalse(Integer employeeId);
 }

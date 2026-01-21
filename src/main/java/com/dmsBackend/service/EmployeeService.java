@@ -90,4 +90,8 @@ public interface EmployeeService {
      Employee updateEmployeeStatus(Integer id, boolean isActive, HttpServletRequest request);
 
     void updateLanguageOnly(Integer id, Long languageId);
+
+
+
+    public ApiResponse<List<EmployeeDTO>> getEmployeesOfCurrentUserBranchAndDepartment();
 }

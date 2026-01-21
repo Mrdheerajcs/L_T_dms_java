@@ -23,4 +23,7 @@ public interface NotificationService {
     public void createNewEmployeeNotification(Employee newEmployee);
     public void createNewDocumentSavedNotification(DocumentHeader document);
 
+    void createDocumentShareNotification(DocumentShare share);
+
+    void createDocumentShareRevokeNotification(DocumentShare share, String reason);
 }

@@ -1022,5 +1022,37 @@ public class EmployeeServiceImpl implements EmployeeService {
         employeeRepository.save(employee);
     }
 
+
+    @Override
+    public ApiResponse<List<EmployeeDTO>> getEmployeesOfCurrentUserBranchAndDepartment() {
+
+        // ✅ Get logged-in employee
+        Employee loggedInEmployee = currentUser.getCurrentEmployeeOrThrow();
+
+        // ✅ Get branch & department from logged-in employee
+        BranchMaster branch = loggedInEmployee.getBranch();
+        DepartmentMaster department = loggedInEmployee.getDepartment();
+
+        if (branch == null || department == null) {
+            throw new IllegalStateException("Logged-in user has no branch or department assigned");
+        }
+
+        // ✅ Fetch employees
+        List<Employee> employees =
+                employeeRepository.findByBranchAndDepartment(
+                        branch.getId(),
+                        department.getId()
+                );
+
+        // ✅ Map to DTO
+        List<EmployeeDTO> response = employees.stream()
+                .map(this::mapToDTO)
+                .toList();
+
+        return ResponseUtils.createSuccessResponse(response, new TypeReference<>() {});
+    }
+
+
+
 }
 
