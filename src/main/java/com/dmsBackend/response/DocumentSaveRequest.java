@@ -4,10 +4,32 @@ import com.dmsBackend.entity.DocumentHeader;
 import lombok.Data;
 
 import java.util.List;
+import java.util.Map;
 
 public class DocumentSaveRequest {
     private DocumentHeader documentHeader;
     private List<FilePathVersion> filePaths;
+
+    public List<MetadataRequest> getMetadata() {
+        return metadata;
+    }
+
+    public void setMetadata(List<MetadataRequest> metadata) {
+        this.metadata = metadata;
+    }
+
+    private List<MetadataRequest> metadata;
+
+    public List<Long> getDeletedMetaDataIds() {
+        return deletedMetaDataIds;
+    }
+
+    public void setDeletedMetaDataIds(List<Long> deletedMetaDataIds) {
+        this.deletedMetaDataIds = deletedMetaDataIds;
+    }
+
+    private List<Long> deletedMetaDataIds;
+
 
     // Getters and setters
     public DocumentHeader getDocumentHeader() {
@@ -110,4 +132,12 @@ public class DocumentSaveRequest {
             this.version = version;
         }
     }
+
+    @Data
+    public static class MetadataRequest {
+        private long id;
+        private String key;
+        private String value;
+    }
+
 }

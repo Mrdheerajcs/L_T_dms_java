@@ -26,10 +26,16 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     List<DocumentDetails> findByDocumentHeader(DocumentHeader documentHeader);
     List<DocumentDetails> findByDocumentHeaderId(Integer documentHeaderId);
 
-    @Query("SELECT d FROM DocumentDetails d WHERE d.documentHeader.id = :headerId AND d.status = :status")
+    @Query("""
+    SELECT d FROM DocumentDetails d
+    WHERE d.documentHeader.id = :headerId
+      AND (:status IS NULL OR d.status = :status)
+""")
     List<DocumentDetails> findByHeaderIdAndStatus(
             @Param("headerId") Integer headerId,
-            @Param("status") DocApprovalStatus status);
+            @Param("status") DocApprovalStatus status
+    );
+
 
 
     List<DocumentDetails> findByArchiveJobId(Long archiveJobId);

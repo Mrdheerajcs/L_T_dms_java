@@ -8,6 +8,7 @@ import com.dmsBackend.response.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.transaction.Transactional;
+import org.springframework.data.domain.Page;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -41,11 +42,15 @@ public interface DocumentHeaderService {
 
     //update documents
 
+
     @Transactional
     ApiResponse<MessageResponse> updateDocumentWithFiles(
             DocumentHeader documentHeader,
+            List<DocumentSaveRequest.MetadataRequest> metadata,
+            List<Long> deletedMetaDataIds,
             List<DocumentSaveRequest.FilePathVersion> filePaths,
-            String version,HttpServletRequest request);
+            String version,
+            HttpServletRequest request);
 
     DocumentHeader updateActiveStatus(Integer id, boolean isActive);
 
@@ -114,9 +119,8 @@ public interface DocumentHeaderService {
     Long countApprovedByBranchId(Integer branch);
     Long countRejectedByBranchId(Integer branch);
 
-    public List<DocumentHeader> searchDocuments(String fileNo, String title, String subject, String version,
-                                                Integer categoryId, Integer branchId, Integer departmentId
-                                                );
+    List<DocumentHeader> searchDocuments(SearchCriteria criteria);
+
 
     List<DocumentHeader> getPendingDocumentsByDepartment(Integer departmentId);
 

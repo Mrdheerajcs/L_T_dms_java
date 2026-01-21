@@ -363,24 +363,40 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
      * @param department     The department ID to search for.
      * @return A list of DocumentHeader entities matching the criteria.
      */
-    @Query("SELECT d FROM DocumentHeader d JOIN d.documentDetails dd " +
-            "WHERE (:fileNo IS NULL OR LOWER(d.fileNo) LIKE LOWER(CONCAT('%', :fileNo, '%'))) " +
-            "AND (:title IS NULL OR LOWER(d.title) LIKE LOWER(CONCAT('%', :title, '%'))) " +
-            "AND (:subject IS NULL OR LOWER(d.subject) LIKE LOWER(CONCAT('%', :subject, '%'))) " +
-            "AND (:version IS NULL OR LOWER(dd.version) LIKE LOWER(CONCAT('%', :version, '%'))) " +
-            "AND (:categoryMaster IS NULL OR d.categoryMaster.id = :categoryMaster) " +
-            "AND (:branch IS NULL OR d.employee.branch.id = :branch) " +
-            "AND (:department IS NULL OR d.employee.department.id = :department) ")
+    @Query("""
+SELECT DISTINCT d
+FROM DocumentHeader d
+JOIN d.documentDetails dd
+WHERE (:fileNo IS NULL OR LOWER(d.fileNo) LIKE LOWER(CONCAT('%', :fileNo, '%')))
+AND (:title IS NULL OR LOWER(d.title) LIKE LOWER(CONCAT('%', :title, '%')))
+AND (:subject IS NULL OR LOWER(d.subject) LIKE LOWER(CONCAT('%', :subject, '%')))
+AND (:version IS NULL OR LOWER(dd.version) LIKE LOWER(CONCAT('%', :version, '%')))
+
+AND (:categoryId IS NULL OR d.categoryMaster.id = :categoryId)
+AND (:branchId IS NULL OR d.branchMaster.id = :branchId)
+AND (:departmentId IS NULL OR d.departmentMaster.id = :departmentId)
+
+AND (
+    :metadataKey IS NULL OR EXISTS (
+        SELECT 1 FROM DocumentMetadata m
+        WHERE m.documentHeader = d
+        AND LOWER(m.metaKey) = LOWER(:metadataKey)
+        AND LOWER(m.metaValue) LIKE LOWER(CONCAT('%', :metadataValue, '%'))
+    )
+)
+""")
     List<DocumentHeader> searchDocuments(
             @Param("fileNo") String fileNo,
             @Param("title") String title,
             @Param("subject") String subject,
             @Param("version") String version,
-            @Param("categoryMaster") Integer categoryMaster,
-            @Param("branch") Integer branch,
-            @Param("department") Integer department
-
+            @Param("categoryId") Integer categoryId,
+            @Param("branchId") Integer branchId,
+            @Param("departmentId") Integer departmentId,
+            @Param("metadataKey") String metadataKey,
+            @Param("metadataValue") String metadataValue
     );
+
 
 
     // Pending documents by Department - ordered with most recently updated first

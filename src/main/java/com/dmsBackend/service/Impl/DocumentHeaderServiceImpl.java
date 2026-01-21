@@ -1,7 +1,6 @@
 package com.dmsBackend.service.Impl;
 
 import com.dmsBackend.entity.*;
-import com.dmsBackend.exception.ResourceConflictException;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
@@ -14,20 +13,12 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.PDPage;
-import org.apache.pdfbox.pdmodel.PDPageContentStream;
-import org.apache.pdfbox.pdmodel.common.PDRectangle;
-import org.apache.pdfbox.pdmodel.font.PDType1Font;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.awt.*;
-import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -80,6 +71,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     @Autowired
     WaitingRoomRepository waitingRoomRepository;
 
+    @Autowired
+    DocumentMetadataRepository documentMetadataRepository;
+
     @Value("${document.storage.path}")
     private String documentStoragePath;
 
@@ -111,7 +105,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                                      EmployeeRepository employeeRepository,
                                      DocumentDetailsRepository documentDetailsRepository,
                                      DocumentsAuditLogService documentsAuditLogService,
-                                     DocHeaderStatusService docHeaderStatusService) {
+                                     DocHeaderStatusService docHeaderStatusService,
+                                     DocumentMetadataRepository documentMetadataRepository) {
 
         this.documentHeaderRepository = documentHeaderRepository;
         this.departmentMasterRepository = departmentMasterRepository;
@@ -123,6 +118,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         this.documentDetailsRepository = documentDetailsRepository;
         this.docHeaderStatusService=docHeaderStatusService;
         this.documentsAuditLogService=documentsAuditLogService;
+        this.documentMetadataRepository=documentMetadataRepository;
     }
 
     private static final Logger logger = LoggerFactory.getLogger(DocumentHeaderServiceImpl.class);
@@ -243,6 +239,27 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             // 7️⃣ Recalculate header status
             docHeaderStatusService.recalcAndUpdateHeaderStatus(savedHeader, emp.getEmail());
             documentHeaderRepository.save(savedHeader);
+
+
+            // 5️⃣.1️⃣ Save metadata (SEARCHABLE)
+            if (req.getMetadata() != null && !req.getMetadata().isEmpty()) {
+                List<DocumentMetadata> metaList = new ArrayList<>();
+
+                for (DocumentSaveRequest.MetadataRequest m : req.getMetadata()) {
+                    if (m.getKey() == null || m.getKey().isBlank()) continue;
+
+                    DocumentMetadata meta = new DocumentMetadata();
+                    meta.setDocumentHeader(savedHeader);
+                    meta.setMetaKey(m.getKey().trim());
+                    meta.setMetaValue(m.getValue());
+                    meta.setCreatedOn(now);
+
+                    metaList.add(meta);
+                }
+
+                savedHeader.getMetadataList().addAll(metaList);
+            }
+
 
             // 8️⃣ Update waiting room status to MOVED
             if (!waitingRoomIdsInRequest.isEmpty()) {
@@ -558,6 +575,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     @Override
     public ApiResponse<MessageResponse> updateDocumentWithFiles(
             DocumentHeader documentHeader,
+            List<DocumentSaveRequest.MetadataRequest> metadata,
+            List<Long> deletedMetaDataIds,
             List<DocumentSaveRequest.FilePathVersion> filePaths,
             String version,
             HttpServletRequest request) {
@@ -679,6 +698,46 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             // 8️⃣ Save
             DocumentHeader header = documentHeaderRepository.save(existingDocument);
             msg.setMsg("Document updated successfully");
+
+            // 🔹 METADATA UPDATE LOGIC
+            if (metadata != null) {
+
+                Map<Long, DocumentMetadata> existingMap =
+                        existingDocument.getMetadataList()
+                                .stream()
+                                .filter(m -> m.getId() != null)
+                                .collect(Collectors.toMap(DocumentMetadata::getId, m -> m));
+
+                List<DocumentMetadata> finalList = new ArrayList<>();
+
+                for (DocumentSaveRequest.MetadataRequest m : metadata) {
+
+                    if (m.getKey() == null || m.getKey().isBlank()) continue;
+
+                    if (m.getId() > 0 && existingMap.containsKey(m.getId())) {
+                        // ✅ UPDATE existing metadata
+                        DocumentMetadata meta = existingMap.get(m.getId());
+                        meta.setMetaKey(m.getKey().trim());
+                        meta.setMetaValue(m.getValue());
+                        finalList.add(meta);
+                    } else {
+                        // ✅ INSERT new metadata
+                        DocumentMetadata meta = new DocumentMetadata();
+                        meta.setDocumentHeader(existingDocument);
+                        meta.setMetaKey(m.getKey().trim());
+                        meta.setMetaValue(m.getValue());
+                        meta.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+                        finalList.add(meta);
+                    }
+                }
+
+                existingDocument.getMetadataList().clear();
+                existingDocument.getMetadataList().addAll(finalList);
+            }
+
+            if (deletedMetaDataIds != null && !deletedMetaDataIds.isEmpty()) {
+                documentMetadataRepository.deleteAllById(deletedMetaDataIds);
+            }
 
             docHeaderStatusService.recalcAndUpdateHeaderStatus(header, empObj.getEmail());
 
@@ -1261,13 +1320,56 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     }
 
     @Override
-    public List<DocumentHeader> searchDocuments(String fileNo, String title, String subject, String version,
-                                                Integer categoryId, Integer branchId, Integer departmentId) {
-        return documentHeaderRepository.searchDocuments(fileNo, title, subject, version, categoryId, branchId, departmentId);
+    public List<DocumentHeader> searchDocuments(SearchCriteria criteria) {
+
+        // 🔹 No metadata → normal search
+        if (criteria.getMetadata() == null || criteria.getMetadata().isEmpty()) {
+            return documentHeaderRepository.searchDocuments(
+                    criteria.getFileNo(),
+                    criteria.getTitle(),
+                    criteria.getSubject(),
+                    criteria.getVersion(),
+                    criteria.getCategoryId(),
+                    criteria.getBranchId(),
+                    criteria.getDepartmentId(),
+                    null,
+                    null
+            );
+        }
+
+        // 🔹 Metadata present → AND logic
+        List<DocumentHeader> result = null;
+
+        for (DocumentSaveRequest.MetadataRequest meta : criteria.getMetadata()) {
+
+            List<DocumentHeader> temp = documentHeaderRepository.searchDocuments(
+                    criteria.getFileNo(),
+                    criteria.getTitle(),
+                    criteria.getSubject(),
+                    criteria.getVersion(),
+                    criteria.getCategoryId(),
+                    criteria.getBranchId(),
+                    criteria.getDepartmentId(),
+                    meta.getKey(),
+                    meta.getValue()
+            );
+
+            // First metadata filter
+            if (result == null) {
+                result = temp;
+            } else {
+                Set<Integer> ids = temp.stream()
+                        .map(DocumentHeader::getId)
+                        .collect(Collectors.toSet());
+
+                result = result.stream()
+                        .filter(d -> ids.contains(d.getId()))
+                        .toList();
+            }
+        }
+
+        return result != null ? result : List.of();
     }
-
-
-
     @Override
     public List<DocumentHeader> getPendingDocumentsByDepartment(Integer departmentId) {
 

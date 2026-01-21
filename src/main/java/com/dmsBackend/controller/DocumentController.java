@@ -139,16 +139,23 @@ public class DocumentController {
 
     @PutMapping("/update")
     public ResponseEntity<ApiResponse<MessageResponse>> updateDocumentWithFiles(
-            @RequestBody DocumentSaveRequest documentSaveRequest,
-            @RequestParam(required = false) String version,HttpServletRequest request) {
+            @RequestBody DocumentSaveRequest requestBody,
+            @RequestParam(required = false) String version,
+            HttpServletRequest request) {
 
-        DocumentHeader documentHeader = documentSaveRequest.getDocumentHeader();
-        List<DocumentSaveRequest.FilePathVersion> filePaths = documentSaveRequest.getFilePaths();
+        ApiResponse<MessageResponse> response =
+                documentHeaderService.updateDocumentWithFiles(
+                        requestBody.getDocumentHeader(),
+                        requestBody.getMetadata(),
+                        requestBody.getDeletedMetaDataIds(),
+                        requestBody.getFilePaths(),
+                        version,
+                        request
+                );
 
-        ApiResponse<MessageResponse> response = documentHeaderService.updateDocumentWithFiles(documentHeader, filePaths, version,request);
-
-        return new ResponseEntity<>(response, HttpStatus.OK);
+        return ResponseEntity.ok(response);
     }
+
 
 
 
@@ -315,13 +322,20 @@ public class DocumentController {
     @GetMapping("/byDocumentHeader/{id}/{status}")
     public ResponseEntity<List<DocumentDetailsResponse>> getDocumentsByHeader(
             @PathVariable Integer id,
-            @PathVariable DocApprovalStatus status) {
+            @PathVariable String status) {
+
+        DocApprovalStatus docStatus = null;
+
+        if (!"ALL".equalsIgnoreCase(status)) {
+            docStatus = DocApprovalStatus.valueOf(status.toUpperCase());
+        }
 
         List<DocumentDetailsResponse> documents =
-                documentDetailsService.findDocumentsByHeaderId(id, status);
+                documentDetailsService.findDocumentsByHeaderId(id, docStatus);
 
         return ResponseEntity.ok(documents);
     }
+
 
 
     //for graph
@@ -730,17 +744,12 @@ public class DocumentController {
 
 
     @PostMapping("/search")
-    public List<DocumentHeader> searchDocuments(@RequestBody SearchCriteria searchCriteria) {
-        return documentHeaderService.searchDocuments(
-                searchCriteria.getFileNo(),
-                searchCriteria.getTitle(),
-                searchCriteria.getSubject(),
-                searchCriteria.getVersion(),
-                searchCriteria.getCategoryId(),
-                searchCriteria.getBranchId(),
-                searchCriteria.getDepartmentId()
-        );
+    public List<DocumentHeader> searchDocuments(
+            @RequestBody SearchCriteria searchCriteria) {
+
+        return documentHeaderService.searchDocuments(searchCriteria);
     }
+
 
     //for user
     @GetMapping("/document/summary/by/{employeeId}")

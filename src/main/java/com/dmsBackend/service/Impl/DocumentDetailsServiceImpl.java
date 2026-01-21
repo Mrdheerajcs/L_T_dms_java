@@ -1193,8 +1193,12 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
 
     @Override
-    public List<DocumentDetailsResponse> findDocumentsByHeaderId(Integer headerId, DocApprovalStatus status) {
-        List<DocumentDetails> documentDetails = documentDetailsRepository.findByHeaderIdAndStatus(headerId, status);
+    public List<DocumentDetailsResponse> findDocumentsByHeaderId(
+            Integer headerId, DocApprovalStatus status) {
+
+        List<DocumentDetails> documentDetails =
+                documentDetailsRepository.findByHeaderIdAndStatus(headerId, status);
+
         return documentDetails.stream()
                 .map(details -> {
                     DocumentDetailsResponse response = new DocumentDetailsResponse();
@@ -1214,6 +1218,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 })
                 .collect(Collectors.toList());
     }
+
 
     @Override
     public List<DocumentDetailsResponse> findDocumentsByHeaderId(Integer headerId) {

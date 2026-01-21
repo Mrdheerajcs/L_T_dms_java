@@ -8,6 +8,7 @@ import lombok.Setter;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
@@ -84,6 +85,16 @@ public class DocumentHeader {
     @OneToMany(mappedBy = "documentHeader", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     @JsonManagedReference
     private List<DocumentDetails> documentDetails;
+
+    @OneToMany(
+            mappedBy = "documentHeader",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true
+    )
+    @JsonManagedReference
+    private List<DocumentMetadata> metadataList = new ArrayList<>();
+
+
 
     // ───── Approval Info ─────
     @Enumerated(EnumType.STRING)
