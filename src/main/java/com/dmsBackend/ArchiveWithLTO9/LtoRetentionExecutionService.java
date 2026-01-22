@@ -20,7 +20,8 @@ public class LtoRetentionExecutionService {
 
     private final LtoCleanupService cleanupService;
 
-    @Scheduled(cron = "*/30 * * * * *")
+//    @Scheduled(cron = "*/30 * * * * *")
+@Scheduled(cron = "0 0 0 * * *")
     public void executeRetentionJobs() {
 
         log.info("🔄 Retention scheduler triggered");

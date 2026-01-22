@@ -15,7 +15,7 @@ public class DmsApplication extends SpringBootServletInitializer {
 
 	public static void main(String[] args) {
 		SpringApplication.run(DmsApplication.class, args);
-		System.out.println(System.getProperty("java.library.path"));
+//		System.out.println(System.getProperty("java.library.path"));
 
 
 	}
