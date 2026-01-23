@@ -8,9 +8,7 @@ import java.io.*;
 
 import com.dmsBackend.repository.*;
 import com.dmsBackend.service.*;
-import com.dmsBackend.utils.FileEncryptionUtil;
-import com.dmsBackend.utils.ResponseUtils;
-import com.dmsBackend.utils.SftpUtil;
+import com.dmsBackend.utils.*;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
@@ -104,6 +102,12 @@ public class DocumentController {
 
     @Autowired
     private BranchMasterService branchMasterService;
+
+    @Autowired
+    private AuditLogUtil auditLogUtil;
+
+    @Autowired
+    private CurrentUser currentUser;
 
     @Autowired
     private DocumentHeaderRepository documentHeaderRepository;
@@ -557,63 +561,90 @@ public class DocumentController {
             @PathVariable String year,
             @PathVariable String category,
             @PathVariable String version,
-            @PathVariable String fileName) {
+            @PathVariable String fileName,
+            @RequestParam(defaultValue = "download") String action,
+            HttpServletRequest request) {
 
         try {
             category = URLDecoder.decode(category, StandardCharsets.UTF_8.name());
             fileName = URLDecoder.decode(fileName, StandardCharsets.UTF_8.name());
-
-            // 🔍 Lookup document in DB
+            System.out.println("file"+fileName);
             DocumentDetails doc = documentDetailsRepository.findByDocName(fileName);
 
-            // ⚡ Serve from local disk if exists
-            ResponseEntity<Resource> localResponse = serveFromLocal(branch, department, year, category, version, fileName);
+            // Try local file first
+            ResponseEntity<Resource> localResponse =
+                    serveFromLocal(branch, department, year, category, version, fileName);
+
             if (localResponse.getStatusCode().is2xxSuccessful()) {
-                if (doc == null) {
-                    log.warn("⚠️ File '{}' exists locally but not in DB — serving directly.", fileName);
-                }
+                logAuditIfNeeded(doc, action, request); // Pass the action parameter
                 return localResponse;
             }
 
-            // ⚡ Handle DB entry if present
             if (doc != null) {
-
                 boolean isArchived = Boolean.TRUE.equals(doc.getArchive());
                 boolean isRestored = Boolean.TRUE.equals(doc.getRestored());
 
-                // Case 1: Archived but NOT restored → trigger restore API
                 if (isArchived && !isRestored) {
-                    log.info("📦 File '{}' is archived and not restored. Triggering restore API...", fileName);
-
-                    // Call your restore API internally
                     restoreApiService.restoreFile(doc.getId(), documentStoragePath);
 
-                    // Return 202 Accepted
                     return ResponseEntity.status(HttpStatus.ACCEPTED)
                             .body("Restore request is accepted, please wait, it may take some time.");
                 }
 
-                // Case 2: Archived AND restored → serve file normally
-                if (isArchived && isRestored) {
-                    log.info("✅ File '{}' is archived but restored. Serving file...", fileName);
-                    return serveFromLocal(branch, department, year, category, version, fileName);
+                ResponseEntity<Resource> response =
+                        serveFromLocal(branch, department, year, category, version, fileName);
+
+                if (response.getStatusCode().is2xxSuccessful()) {
+                    logAuditIfNeeded(doc, action, request); // Pass the action parameter
                 }
 
-                // Case 3: Not archived → serve normally
-                return serveFromLocal(branch, department, year, category, version, fileName);
+                return response;
             }
 
-            // ❌ File not found in DB nor on disk
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("File not found");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("File not found");
 
         } catch (Exception e) {
-            log.error("❌ Download failed for file '{}': {}", fileName, e.getMessage(), e);
+            log.error("Download failed for '{}'", fileName, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Internal server error");
         }
     }
 
+
+
+    private void logAuditIfNeeded(DocumentDetails doc,
+                                  String action,
+                                  HttpServletRequest request) {
+
+        if (doc == null) return;
+
+        Employee employee = currentUser.getCurrentEmployeeOrThrow();
+
+        DocumentDetailsResponse file = new DocumentDetailsResponse();
+        file.setId(doc.getId());
+        file.setDocName(doc.getDocName());
+
+        // Use the actual action parameter passed from frontend
+        String activity = action.equalsIgnoreCase("view")
+                ? "View"
+                : "Download"; // Default to "Download" if not "view"
+
+        auditLogUtil.logDocumentAction(
+                employee,
+                "Document",
+                activity, // Now this will be "View" or "Download" based on frontend action
+                "Success",
+                doc.getDocumentHeader().getId(),
+                List.of(file),
+                Map.of(
+                        "action", activity,
+                        "fileSize", doc.getFileSizeBytes(),
+                        "version", doc.getVersion(),
+                        "fileSizeHuman", doc.getFileSizeHuman()
+                ),
+                request
+        );
+    }
 
     //helper for download
 //Without Decryption

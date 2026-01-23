@@ -1070,29 +1070,37 @@ public class DocumentShareServiceImpl implements DocumentShareService {
      * Log audit trail asynchronously
      */
     @Async
-    protected void logAuditAsync(Employee currentEmployee, DocumentHeader documentHeader,
-                                 DocumentDetails document, Employee recipient, DocumentShare share,
-                                 LocalDateTime endTime, HttpServletRequest httpRequest) {
+    protected void logAuditAsync(Employee currentEmployee,
+                                 DocumentHeader documentHeader,
+                                 DocumentDetails document,
+                                 Employee recipient,
+                                 DocumentShare share,
+                                 LocalDateTime endTime,
+                                 HttpServletRequest httpRequest) {
         try {
+
+            DocumentDetailsResponse fileDetail = new DocumentDetailsResponse();
+            fileDetail.setId(document.getId());
+            fileDetail.setDocName(document.getDocName());
+
             auditLogUtil.logDocumentAction(
                     currentEmployee,
                     "DocumentShare",
                     "Share",
                     "Success",
                     documentHeader.getId(),
-                    null,
+                    List.of(fileDetail),
                     Map.of(
                             "shareId", share.getId(),
-                            "documentId", document.getId(),
-                            "documentName", document.getDocName(),
                             "recipientId", recipient.getId(),
                             "recipientName", recipient.getName(),
                             "endTime", endTime != null ? endTime.toString() : "Permanent"
                     ),
                     httpRequest
             );
+
         } catch (Exception e) {
-            log.warn("Failed to log audit trail for share {}: {}", share.getId(), e.getMessage());
+            log.warn("Failed to log share audit {}: {}", share.getId(), e.getMessage());
         }
     }
 
@@ -1100,26 +1108,35 @@ public class DocumentShareServiceImpl implements DocumentShareService {
      * Log revoke audit trail asynchronously
      */
     @Async
-    protected void logRevokeAuditAsync(Employee currentEmployee, DocumentShare share, String reason, HttpServletRequest httpRequest) {
+    protected void logRevokeAuditAsync(Employee currentEmployee,
+                                       DocumentShare share,
+                                       String reason,
+                                       HttpServletRequest httpRequest) {
         try {
+
+            DocumentDetailsResponse fileDetail = new DocumentDetailsResponse();
+            fileDetail.setId(share.getDocumentDetails().getId());
+            fileDetail.setDocName(share.getDocumentDetails().getDocName());
+
             auditLogUtil.logDocumentAction(
                     currentEmployee,
                     "DocumentShare",
                     "Revoke",
                     "Success",
                     share.getDocumentHeader().getId(),
-                    null,
+                    List.of(fileDetail),
                     Map.of(
                             "shareId", share.getId(),
-                            "documentId", share.getDocumentDetails().getId(),
                             "recipientId", share.getSharedTo().getId(),
+                            "recipientName", share.getSharedTo().getName(),
                             "reason", reason != null ? reason : "No reason provided"
                     ),
                     httpRequest
             );
-            log.info("Audit log created for share revoke ID: {}", share.getId());
+
         } catch (Exception e) {
-            log.warn("Failed to log audit trail for revoke {}: {}", share.getId(), e.getMessage());
+            log.warn("Failed to log revoke audit {}: {}", share.getId(), e.getMessage());
         }
     }
+
 }
