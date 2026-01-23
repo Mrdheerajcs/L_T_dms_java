@@ -92,7 +92,8 @@ public class DocumentHeader {
     @OneToMany(
             mappedBy = "documentHeader",
             cascade = CascadeType.ALL,
-            orphanRemoval = true
+            orphanRemoval = true,
+            fetch = FetchType.EAGER
     )
     @JsonManagedReference
     private List<DocumentMetadata> metadataList = new ArrayList<>();
