@@ -4,6 +4,7 @@ import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.LanguageMaster;
 import com.dmsBackend.repository.LanguageMasterRepository;
 import com.dmsBackend.response.DocumentsAuditLogRequest;
+import com.dmsBackend.response.SimpleLoginRequest;
 import com.dmsBackend.security.JwtUtil;
 import com.dmsBackend.security.OtpService;
 import com.dmsBackend.service.DocumentsAuditLogService;
@@ -223,6 +224,57 @@ public class AuthController {
         }
     }
 
+    @PostMapping("/dms-login-outside")
+    public ResponseEntity<?> simpleLogin(@RequestBody @Valid SimpleLoginRequest loginRequest) {
+        String identifier = loginRequest.getIdentifier(); // email or mobile
+        String password = loginRequest.getPassword();
+
+        logger.info("Simple login attempt for identifier: {}", identifier);
+
+        if (identifier == null || identifier.trim().isEmpty()) {
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email or mobile cannot be empty");
+        }
+        if (password == null || password.trim().isEmpty()) {
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password cannot be empty");
+        }
+
+        try {
+            Employee employee = employeeService.findByEmailOrMobile(identifier).get();
+            if (employee == null) {
+                logger.warn("User not found for identifier: {}", identifier);
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+            }
+
+            if (!employee.isActive()) {
+                return buildErrorResponse(HttpStatus.FORBIDDEN, "Your account is inactive. Contact the administrator.");
+            }
+
+            String role = employee.getRole() != null ? employee.getRole().getRole() : null;
+            if (role == null || role.isEmpty() || "Unknown".equalsIgnoreCase(role)) {
+                return buildErrorResponse(HttpStatus.FORBIDDEN, "Role not valid. Contact the administrator.");
+            }
+
+            if (!passwordEncoder.matches(password, employee.getPassword())) {
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+            }
+
+            String token = jwtUtil.generateToken(employee.getEmail(), role, employee.getName(), employee.getId());
+
+            return ResponseEntity.ok(new AuthResponse(
+                    token,
+                    "Login successful",
+                    role,
+                    employee.getRole().getId(),
+                    employee.getName(),
+                    employee.getId(),
+                    employee.getLanguage() != null ? employee.getLanguage().getCode() : "en"
+            ));
+
+        } catch (Exception e) {
+            logger.error("Error during simple login: {}", e.getMessage(), e);
+            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred. Please try again.");
+        }
+    }
 
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@RequestBody @Valid ForgotPasswordRequest request) {

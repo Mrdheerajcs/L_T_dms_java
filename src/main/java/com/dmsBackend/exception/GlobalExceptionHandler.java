@@ -20,22 +20,17 @@ public class GlobalExceptionHandler {
 
     // Handle DataIntegrityViolationException specifically for duplicate entries
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, String>> handleDataIntegrityViolationException(DataIntegrityViolationException ex) {
-        logger.error("Data Integrity Violation", ex);
+    public ResponseEntity<Map<String, String>> handleDataIntegrityViolationException(
+            DataIntegrityViolationException ex) {
 
-        String message = ex.getMostSpecificCause().getMessage();
-        logger.error("Root cause message: {}", message);
+        String root = ex.getMostSpecificCause().getMessage();
+        logger.error("DB CONSTRAINT ERROR >>> {}", root);
 
         Map<String, String> response = new HashMap<>();
-        if (message.contains("UK_fopic1oh5oln2khj8eat6ino0") ||
-                (message.contains("Duplicate entry") && message.contains("email"))) {
-            response.put("message", "This email address is already registered. Please use a different email.");
-        } else {
-            response.put("message", "Duplicate entry detected. Please check your input.");
-        }
-
+        response.put("message", root); // TEMP: expose real error
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
+
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, String>> handleAccessDeniedException(AccessDeniedException ex) {

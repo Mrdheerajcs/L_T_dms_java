@@ -21,6 +21,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -485,5 +487,167 @@ public class P5RestoreApiService {
             }
         }
     }
+
+
+
+
+//    for external api requirement restore by doc details ids
+
+    @Async
+    @Transactional
+    public void restoreByDocumentDetailsIds(
+            List<Integer> documentDetailsIds,
+            String relocateBasePath
+    ) {
+
+        List<DocumentDetails> documents =
+                documentRepo.findAllById(documentDetailsIds);
+
+        if (documents.isEmpty()) {
+            throw new RuntimeException("No documents found for restore");
+        }
+
+        // Group documents by retention policy
+        Map<RetentionPolicy, List<DocumentDetails>> policyGroupedDocs =
+                groupDocumentsByRetentionPolicy(documents);
+
+        for (Map.Entry<RetentionPolicy, List<DocumentDetails>> entry
+                : policyGroupedDocs.entrySet()) {
+
+            RetentionPolicy policy = entry.getKey();
+            List<DocumentDetails> policyDocs = entry.getValue();
+
+            restoreForSinglePolicy(policy, policyDocs, relocateBasePath);
+        }
+    }
+
+
+
+    private Map<RetentionPolicy, List<DocumentDetails>> groupDocumentsByRetentionPolicy(
+            List<DocumentDetails> documents
+    ) {
+
+        Map<RetentionPolicy, List<DocumentDetails>> grouped = new HashMap<>();
+
+        for (DocumentDetails doc : documents) {
+
+            if (doc.getApprovedOn() == null) {
+                log.warn("Skipping unapproved document id={}", doc.getId());
+                continue;
+            }
+
+            RetentionPolicy policy =
+                    retentionRepo.findByFromDateLessThanEqualAndToDateGreaterThanEqual(
+                            doc.getApprovedOn().toLocalDateTime(),
+                            doc.getApprovedOn().toLocalDateTime()
+                    ).orElseThrow(() ->
+                            new RuntimeException(
+                                    "RetentionPolicy not found for document id=" + doc.getId()
+                            )
+                    );
+
+            grouped
+                    .computeIfAbsent(policy, k -> new ArrayList<>())
+                    .add(doc);
+        }
+
+        return grouped;
+    }
+
+
+
+    @Transactional
+    public void restoreForSinglePolicy(
+            RetentionPolicy policy,
+            List<DocumentDetails> documents,
+            String relocateBasePath
+    ) {
+
+        P5ApiTransactions addFilesTx =
+                txRepo.findTopByRetentionPolicyAndApiTypeOrderByCreatedAtDesc(
+                        policy, "ADDFILES"
+                ).orElseThrow(() ->
+                        new RuntimeException("ADDFILES transaction not found for policy " + policy.getId())
+                );
+
+        List<Map<String, Object>> entries = new ArrayList<>();
+
+        for (DocumentDetails doc : documents) {
+
+            String handle =
+                    extractHandle(addFilesTx.getResponseBody(), doc.getPath());
+
+            if (handle == null) {
+                log.warn("Handle not found for document id={}", doc.getId());
+                continue;
+            }
+
+            entries.add(
+                    Map.of(
+                            "ID", handle,
+                            "targetPath", doc.getPath()
+                    )
+            );
+        }
+
+        if (entries.isEmpty()) {
+            failBulk(documents);
+            return;
+        }
+
+        Map<String, Object> restoreRequest = Map.of(
+                "entries", entries,
+                "description", "Restore by documentDetailsId list"
+        );
+
+        P5ApiTransactions restoreTx =
+                txLogger.create(
+                        "POST",
+                        serverHost + restoreUrl,
+                        policy,
+                        "RESTORE_BULK_AUTO"
+                );
+
+        try {
+            JsonNode response =
+                    executePost(restoreTx, restoreRequest, relocateBasePath);
+
+            if (restoreTx.getHttpStatus() == 202) {
+
+                String jobId = response.path("ID").asText(null);
+
+                if (jobId == null) {
+                    throw new RuntimeException("Restore job ID not returned");
+                }
+
+                for (DocumentDetails doc : documents) {
+                    doc.setRestored(true);
+                    doc.setRestoredStatus(
+                            LtoRetentionJob.JobStatus.IN_PROGRESS.name()
+                    );
+                    doc.setRestoreJobId(jobId);
+                    doc.setRestoredCount(
+                            doc.getRestoredCount() == null
+                                    ? 1
+                                    : doc.getRestoredCount() + 1
+                    );
+                }
+
+                documentRepo.saveAll(documents);
+
+            } else {
+                failBulk(documents);
+            }
+
+        } catch (Exception ex) {
+            failBulk(documents);
+            throw ex;
+        }
+    }
+
+
+
+
+
 
 }

@@ -44,7 +44,7 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(AUTH_WHITELIST).permitAll()
-                        .requestMatchers("/", "/auth/login", "/auth/verifyOtp", "/register/newRegister", "/register/save",
+                        .requestMatchers("/", "/auth/login", "/auth/verifyOtp", "/register/newRegister","/auth/dms-login-outside" , "/register/save",
                                 "/auth/forgot-password", "/auth/reset-password", "/auth/verify-forgot-password-otp").permitAll()
                         .requestMatchers("/api/change-password", "/api/send-otp").permitAll()
                         .requestMatchers("/api/upload/**").permitAll()

@@ -3,6 +3,7 @@ package com.dmsBackend.repository;
 import com.dmsBackend.entity.*;
 import com.dmsBackend.response.DocumentResponse;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.data.repository.query.Param;
@@ -16,7 +17,7 @@ import java.util.Optional;
 
 @Repository
 @EnableJpaRepositories
-public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, Integer> {
+public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, Integer>, JpaSpecificationExecutor<DocumentHeader> {
 
     // Find document by file number
     Optional<DocumentHeader> findByFileNo(String fileNo);
@@ -358,9 +359,6 @@ public interface DocumentHeaderRepository extends JpaRepository<DocumentHeader, 
      * @param title          The title to search for.
      * @param subject        The subject to search for.
      * @param version        The version to search for.
-     * @param categoryMaster The category ID to search for.
-     * @param branch         The branch ID to search for.
-     * @param department     The department ID to search for.
      * @return A list of DocumentHeader entities matching the criteria.
      */
     @Query("""
@@ -799,5 +797,44 @@ AND (
           and d.ltoArchived = false
     """)
     List<DocumentHeader> findEligibleForLto();
-    }
+
+    List<DocumentHeader> findByApprovalStatusAndEmployeeAndBranchMasterAndDepartmentMaster(DocApprovalStatus approved, Employee employee, BranchMaster branch, DepartmentMaster department);
+
+    boolean existsByFileNo(String fileNo);
+
+
+
+
+    @Query("""
+        SELECT d FROM DocumentHeader d 
+        WHERE d.id IN :documentIds
+          AND d.branchMaster = :branch
+          AND d.departmentMaster = :department
+    """)
+    List<DocumentHeader> findAllByIdAndBranchAndDepartment(
+            @Param("documentIds") List<Integer> documentIds,
+            @Param("branch") BranchMaster branch,
+            @Param("department") DepartmentMaster department
+    );
+
+
+    @Query("""
+    SELECT DISTINCT h
+    FROM DocumentHeader h
+    JOIN FETCH h.documentDetails d
+    WHERE FUNCTION('DATE', d.approvedOn) BETWEEN :from AND :to
+      AND h.branchMaster = :branch
+      AND h.departmentMaster = :department
+      AND h.externalApiFlag = true
+""")
+    List<DocumentHeader> findHeadersByDetailApprovedDateBetweenAndBranchAndDepartment(
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            @Param("branch") BranchMaster branch,
+            @Param("department") DepartmentMaster department
+    );
+
+
+
+}
 
