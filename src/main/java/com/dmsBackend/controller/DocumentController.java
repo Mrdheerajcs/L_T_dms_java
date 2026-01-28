@@ -137,6 +137,7 @@ public class DocumentController {
 
     @PostMapping("/save")
     public ResponseEntity<ApiResponse<Map<String, Object>>> saveDocumentWithFiles(@RequestBody DocumentSaveRequest documentSaveRequest, HttpServletRequest request) {
+        log.info("API CALL → Save Document With Files");
         ApiResponse<Map<String, Object>> response = documentHeaderService.saveDocumentWithFiles(documentSaveRequest,request);
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
@@ -146,6 +147,8 @@ public class DocumentController {
             @RequestBody DocumentSaveRequest requestBody,
             @RequestParam(required = false) String version,
             HttpServletRequest request) {
+
+        log.info("API CALL → Update Document With Files | version={}", version);
 
         ApiResponse<MessageResponse> response =
                 documentHeaderService.updateDocumentWithFiles(
@@ -166,43 +169,61 @@ public class DocumentController {
     //get all enum
     @GetMapping("/docApprovalStatuses")
     public List<Map<String, String>> getAllDocApprovalStatuses() {
-        return Arrays.stream(DocApprovalStatus.values())
+        log.info("API CALL → Get All Document Approval Statuses");
+
+        List<Map<String, String>> statuses = Arrays.stream(DocApprovalStatus.values())
                 .map(status -> Map.of(status.name(), ""))
                 .collect(Collectors.toList());
+
+        log.info("SUCCESS → Retrieved {} approval statuses", statuses.size());
+
+        return statuses;
     }
 
     // Find a document by ID
     @GetMapping("findBy/{id}")
     public ResponseEntity<DocumentHeader> getDocumentHeaderById(@PathVariable Integer id) {
+        log.info("API CALL → Get Document By ID | id={}", id);
+
         try {
             DocumentHeader documentHeader = documentHeaderService.findDocumentHeaderById(id);
+            log.info("SUCCESS → Document Retrieved | id={}", id);
             return ResponseEntity.ok(documentHeader); // Return 200 OK with document data
         } catch (ResourceNotFoundException e) {
+            log.error("FAILED → Get Document By ID | id={} reason=Not Found", id);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null); // Return 404 if not found
         }
     }
 
     @GetMapping("findByBranchId/{id}")
     public ResponseEntity<?> getDocumentHeaderByBranchId(@PathVariable Integer id) {
+        log.info("API CALL → Get Documents By Branch ID | branchId={}", id);
+
         List<DocumentHeader> documentHeaders = documentHeaderService.findDocumentHeaderByBranchId(id);
 
         if (documentHeaders == null || documentHeaders.isEmpty()) {
+            log.warn("No documents found for branch ID: {}", id);
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body("No documents found for branch ID: " + id);
         }
 
+        log.info("SUCCESS → Retrieved {} documents for branch ID: {}", documentHeaders.size(), id);
         return ResponseEntity.ok(documentHeaders);
     }
 
     @GetMapping("findByDepartmrntId/{id}")
     public ResponseEntity<?> getDocumentHeaderByDepartmentId(@PathVariable Integer id) {
+        log.info("API CALL → Get Documents By Department ID | departmentId={}", id);
+
         List<DocumentHeader> documentHeaders = documentHeaderService.findDocumentHeaderByDepartmentId(id);
 
         if (documentHeaders == null || documentHeaders.isEmpty()) {
+            log.warn("No documents found for department ID: {}", id);
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body("No documents found for Department ID: " + id);
         }
 
+        log.info("SUCCESS → Retrieved {} documents for department ID: {}", documentHeaders.size(), id);
         return ResponseEntity.ok(documentHeaders);
     }
 
@@ -211,14 +232,24 @@ public class DocumentController {
     // Find all documents
     @GetMapping("/getAll")
     public ResponseEntity<List<DocumentHeader>> getAllDocumentHeaders() {
+        log.info("API CALL → Get All Documents");
+
         List<DocumentHeader> documentHeaders = documentHeaderService.findAllDocumentHeaders();
+
+        log.info("SUCCESS → Retrieved {} documents", documentHeaders.size());
+
         return new ResponseEntity<>(documentHeaders, HttpStatus.OK);
     }
 
     // Delete a document by ID
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteDocumentHeader(@PathVariable Integer id) {
+        log.info("API CALL → Delete Document | id={}", id);
+
         documentHeaderService.deleteByIdDocumentHeader(id);
+
+        log.info("SUCCESS → Document Deleted | id={}", id);
+
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
 
@@ -229,7 +260,11 @@ public class DocumentController {
             @RequestParam("status") DocApprovalStatus status,
             @RequestParam(value = "rejectionReason", required = false) String rejectionReason,HttpServletRequest request) {
 
+        log.info("API CALL → Update Document Approval Status | id={} status={}", id, status);
+
         documentDetailsService.updateDetailStatus(id, status, rejectionReason,request);
+
+        log.info("SUCCESS → Document Approval Status Updated | id={} status={}", id, status);
 
         return new ResponseEntity<>(HttpStatus.OK);
     }
@@ -239,38 +274,54 @@ public class DocumentController {
     @PatchMapping("/{id}/active-status")
     public ResponseEntity<DocumentHeader> updateActiveStatus(
             @PathVariable Integer id, @RequestParam("isActive") boolean isActive) {
+
+        log.info("API CALL → Update Document Active Status | id={} isActive={}", id, isActive);
+
         DocumentHeader updatedDocument = documentHeaderService.updateActiveStatus(id, isActive);
+
+        log.info("SUCCESS → Document Active Status Updated | id={} isActive={}", id, isActive);
+
         return new ResponseEntity<>(updatedDocument, HttpStatus.OK);
     }
 
     // Get all approved documents
     @GetMapping("/approved")
     public ResponseEntity<List<DocumentHeader>> getAllApproved() {
+        log.info("API CALL → Get All Approved Documents");
+
         List<DocumentHeader> approvedDocuments = documentHeaderService.getAllApproved();
+
+        log.info("SUCCESS → Retrieved {} approved documents", approvedDocuments.size());
+
         return new ResponseEntity<>(approvedDocuments, HttpStatus.OK);
     }
 
     // Get all rejected documents
     @GetMapping("/rejected")
     public ResponseEntity<List<DocumentHeader>> getAllRejected() {
+        log.info("API CALL → Get All Rejected Documents");
+
         List<DocumentHeader> rejectedDocuments = documentHeaderService.getAllRejected();
+
+        log.info("SUCCESS → Retrieved {} rejected documents", rejectedDocuments.size());
+
         return new ResponseEntity<>(rejectedDocuments, HttpStatus.OK);
     }
 
     // Get all pending documents
     @GetMapping("/pending")
     public ResponseEntity<?> getAllPending() {
+        log.info("API CALL → Get All Pending Documents");
+
         try {
             List<DocumentHeader> pendingDocuments = documentHeaderService.getAllPendingDocuments();
+            log.info("SUCCESS → Retrieved {} pending documents", pendingDocuments.size());
             return new ResponseEntity<>(pendingDocuments, HttpStatus.OK);
         } catch (RuntimeException e) {
-            // Log the error
-            System.err.println("Error fetching pending documents: " + e.getMessage());
-            // Return meaningful error response
+            log.error("FAILED → Get All Pending Documents | reason={}", e.getMessage());
             return new ResponseEntity<>("Failed to fetch pending documents. Please try again later.", HttpStatus.INTERNAL_SERVER_ERROR);
         } catch (Exception e) {
-            // Catch unexpected errors
-            System.err.println("Unexpected error: " + e.getMessage());
+            log.error("ERROR → Get All Pending Documents | reason={}", e.getMessage());
             return new ResponseEntity<>("An unexpected error occurred. Please contact support.", HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
@@ -279,35 +330,60 @@ public class DocumentController {
     // Get all approved documents for a specific employee
     @GetMapping("/approved/employee/{employeeId}")
     public ResponseEntity<List<DocumentHeader>> getAllApprovedByEmployeeId(@PathVariable Integer employeeId) {
+        log.info("API CALL → Get Approved Documents By Employee | employeeId={}", employeeId);
+
         List<DocumentHeader> approvedDocuments = documentHeaderService.getAllApprovedByEmployeeId(employeeId);
+
+        log.info("SUCCESS → Retrieved {} approved documents for employee ID: {}", approvedDocuments.size(), employeeId);
+
         return new ResponseEntity<>(approvedDocuments, HttpStatus.OK);
     }
 
     // Get all rejected documents for a specific employee
     @GetMapping("/rejected/employee/{employeeId}")
     public ResponseEntity<List<DocumentHeader>> getAllRejectedByEmployeeId(@PathVariable Integer employeeId) {
+        log.info("API CALL → Get Rejected Documents By Employee | employeeId={}", employeeId);
+
         List<DocumentHeader> rejectedDocuments = documentHeaderService.getAllRejectedByEmployeeId(employeeId);
+
+        log.info("SUCCESS → Retrieved {} rejected documents for employee ID: {}", rejectedDocuments.size(), employeeId);
+
         return new ResponseEntity<>(rejectedDocuments, HttpStatus.OK);
     }
 
     // Get all pending documents for a specific employee
     @GetMapping("/pending/employee/{employeeId}")
     public ResponseEntity<List<DocumentHeader>> getAllPendingByEmployeeId(@PathVariable Integer employeeId) {
+        log.info("API CALL → Get Pending Documents By Employee | employeeId={}", employeeId);
+
         List<DocumentHeader> pendingDocuments = documentHeaderService.getAllPendingByEmployeeId(employeeId);
+
+        log.info("SUCCESS → Retrieved {} pending documents for employee ID: {}", pendingDocuments.size(), employeeId);
+
         return new ResponseEntity<>(pendingDocuments, HttpStatus.OK);
     }
 
     // Get all documents for a specific employee
     @GetMapping("/employee/{employeeId}")
     public ResponseEntity<List<DocumentHeader>> getAllDocumentHeadersByEmployeeId(@PathVariable Integer employeeId) {
+        log.info("API CALL → Get All Documents By Employee | employeeId={}", employeeId);
+
         List<DocumentHeader> employeeDocuments = documentHeaderService.findAllDocumentHeadersByEmployeeId(employeeId);
+
+        log.info("SUCCESS → Retrieved {} documents for employee ID: {}", employeeDocuments.size(), employeeId);
+
         return new ResponseEntity<>(employeeDocuments, HttpStatus.OK);
     }
 
     // Get all rejected documents updated by an employee
     @GetMapping("/rejectedByEmp")
     public ResponseEntity<List<DocumentHeader>> getRejectedByEmployee(@RequestHeader("employeeId") Integer employeeId) {
+        log.info("API CALL → Get Rejected Documents By Action Employee | employeeId={}", employeeId);
+
         List<DocumentHeader> rejectedDocuments = documentHeaderService.findAllRejectedByActionEmployeeId(employeeId);
+
+        log.info("SUCCESS → Retrieved {} rejected documents by action employee ID: {}", rejectedDocuments.size(), employeeId);
+
         return new ResponseEntity<>(rejectedDocuments, HttpStatus.OK);
     }
 
@@ -316,8 +392,12 @@ public class DocumentController {
     public ResponseEntity<List<DocumentHeader>> getApprovedByEmployee(
             @RequestHeader("employeeId") Integer employeeId) {
 
+        log.info("API CALL → Get Approved Documents By Action Employee | employeeId={}", employeeId);
+
         List<DocumentHeader> approvedDocuments =
                 documentHeaderService.findAllApprovedByActionEmployeeId(employeeId);
+
+        log.info("SUCCESS → Retrieved {} approved documents by action employee ID: {}", approvedDocuments.size(), employeeId);
 
         return ResponseEntity.ok(approvedDocuments);
     }
@@ -328,6 +408,8 @@ public class DocumentController {
             @PathVariable Integer id,
             @PathVariable String status) {
 
+        log.info("API CALL → Get Documents By Header | headerId={} status={}", id, status);
+
         DocApprovalStatus docStatus = null;
 
         if (!"ALL".equalsIgnoreCase(status)) {
@@ -336,6 +418,8 @@ public class DocumentController {
 
         List<DocumentDetailsResponse> documents =
                 documentDetailsService.findDocumentsByHeaderId(id, docStatus);
+
+        log.info("SUCCESS → Retrieved {} documents for header ID: {} with status: {}", documents.size(), id, status);
 
         return ResponseEntity.ok(documents);
     }
@@ -348,7 +432,14 @@ public class DocumentController {
             @PathVariable Integer employeeId,
             @RequestParam("startDate") Timestamp startDate,
             @RequestParam("endDate") Timestamp endDate) {
+
+        log.info("API CALL → Get Documents Summary By Employee | employeeId={} startDate={} endDate={}",
+                employeeId, startDate, endDate);
+
         Map<String, Object> result = documentHeaderService.countAllDocumentsByIdWithMonth(employeeId, startDate, endDate);
+
+        log.info("SUCCESS → Retrieved documents summary for employee ID: {}", employeeId);
+
         return ResponseEntity.ok(result);
     }
 
@@ -364,6 +455,10 @@ public class DocumentController {
             @RequestParam("department") String department,
             @RequestParam("version") String version,
             @RequestParam(value = "waitingRoomIds", required = false) List<Integer> waitingRoomIds) { // ✅ Add this
+
+        log.info("API CALL → Upload Files | branch={} department={} category={} year={} version={} fileCount={}",
+                branch, department, category, year, version, files.size());
+
         try {
             Map<String, Object> result = documentDetailsService.uploadFiles(
                     files, branch, department, category, year, version, waitingRoomIds); // ✅ Pass it
@@ -376,12 +471,14 @@ public class DocumentController {
             response.put("errors", errors);
 
             if (errors.isEmpty()) {
+                log.info("SUCCESS → All {} files uploaded successfully", files.size());
                 return ResponseEntity.ok(response);
             } else {
+                log.warn("PARTIAL SUCCESS → {} files uploaded, {} errors", uploadedFiles.size(), errors.size());
                 return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT).body(response);
             }
         } catch (RuntimeException e) {
-            logger.error("Error occurred during file upload: {}", e.getMessage());
+            log.error("FAILED → Upload Files | reason={}", e.getMessage());
             Map<String, Object> errorResponse = new HashMap<>();
             errorResponse.put("uploadedFiles", Collections.emptyList());
             errorResponse.put("errors", List.of(Map.of("file", "unknown", "error", e.getMessage())));
@@ -565,6 +662,9 @@ public class DocumentController {
             @RequestParam(defaultValue = "download") String action,
             HttpServletRequest request) {
 
+        log.info("API CALL → Download/View File | fileName={} action={} branch={} department={}",
+                fileName, action, branch, department);
+
         try {
             category = URLDecoder.decode(category, StandardCharsets.UTF_8.name());
             fileName = URLDecoder.decode(fileName, StandardCharsets.UTF_8.name());
@@ -576,6 +676,7 @@ public class DocumentController {
                     serveFromLocal(branch, department, year, category, version, fileName);
 
             if (localResponse.getStatusCode().is2xxSuccessful()) {
+                log.info("SUCCESS → File served from local storage | fileName={}", fileName);
                 logAuditIfNeeded(doc, action, request); // Pass the action parameter
                 return localResponse;
             }
@@ -585,6 +686,7 @@ public class DocumentController {
                 boolean isRestored = Boolean.TRUE.equals(doc.getRestored());
 
                 if (isArchived && !isRestored) {
+                    log.info("File is archived, initiating restore | fileName={}", fileName);
                     restoreApiService.restoreFile(doc.getId(), documentStoragePath);
 
                     return ResponseEntity.status(HttpStatus.ACCEPTED)
@@ -595,16 +697,18 @@ public class DocumentController {
                         serveFromLocal(branch, department, year, category, version, fileName);
 
                 if (response.getStatusCode().is2xxSuccessful()) {
+                    log.info("SUCCESS → File served after restore check | fileName={}", fileName);
                     logAuditIfNeeded(doc, action, request); // Pass the action parameter
                 }
 
                 return response;
             }
 
+            log.warn("File not found | fileName={}", fileName);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("File not found");
 
         } catch (Exception e) {
-            log.error("Download failed for '{}'", fileName, e);
+            log.error("FAILED → Download/View File | fileName={} reason={}", fileName, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Internal server error");
         }
@@ -679,11 +783,14 @@ public class DocumentController {
                                                     String year, String category,
                                                     String version, String fileName) throws IOException {
 
+        log.debug("Serving file from local storage | fileName={}", fileName);
+
         Path filePath = Paths.get(
                 documentStoragePath, branch, department, year, category, version, fileName
         );
 
         if (!Files.exists(filePath)) {
+            log.debug("File not found in local storage | path={}", filePath);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(null);
         }
 
@@ -692,6 +799,7 @@ public class DocumentController {
         try {
             decryptedStream = fileEncryptionUtil.decrypt(encryptedStream);
         } catch (Exception e) {
+            log.error("Decryption failed | fileName={} reason={}", fileName, e.getMessage());
             throw new IOException("Decryption failed", e);
         }
 
@@ -699,6 +807,8 @@ public class DocumentController {
 
         String mimeType = Files.probeContentType(filePath);
         if (mimeType == null) mimeType = "application/octet-stream";
+
+        log.debug("File served successfully | fileName={} mimeType={}", fileName, mimeType);
 
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(mimeType))
@@ -717,25 +827,32 @@ public class DocumentController {
             @PathVariable(required = false) Integer departmentId,
             @AuthenticationPrincipal UserDetails userDetails) {
 
+        log.info("API CALL → Get Pending Documents By Scope | branchId={} departmentId={}", branchId, departmentId);
+
         if (hasRole(userDetails, "ADMIN")) {
+            log.debug("Admin access - returning all pending documents");
             return ResponseEntity.ok(
                     documentHeaderService.getAllPendingDocuments()
             );
 
         } else if (hasRole(userDetails, "BRANCH ADMIN")) {
+            log.debug("Branch Admin access - returning pending documents for branch: {}", branchId);
             return ResponseEntity.ok(
                     documentHeaderService.getPendingDocumentsByBranch(branchId)
             );
 
         } else if (hasRole(userDetails, "DEPARTMENT ADMIN")) {
             if (departmentId == null) {
+                log.warn("Department Admin access but departmentId is null");
                 return ResponseEntity.badRequest().body(Collections.emptyList());
             }
+            log.debug("Department Admin access - returning pending documents for department: {}", departmentId);
             return ResponseEntity.ok(
                     documentHeaderService.getPendingDocumentsByDepartment(departmentId)
             );
         }
 
+        log.warn("Access denied - user doesn't have required role");
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Collections.emptyList());
     }
 
@@ -752,16 +869,22 @@ public class DocumentController {
             @PathVariable Integer branchId,
             @AuthenticationPrincipal UserDetails userDetails) {
 
+        log.info("API CALL → Get Pending Documents By Branch Only | branchId={}", branchId);
+
         List<DocumentHeader> pendingDocuments = new ArrayList<>();
 
         if (userDetails.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("ADMIN"))) {
+            log.debug("Admin access - returning all pending documents");
             pendingDocuments = documentHeaderService.getAllPendingDocuments();
         } else if (userDetails.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("BRANCH ADMIN"))) {
+            log.debug("Branch Admin access - returning pending documents for branch: {}", branchId);
             pendingDocuments = documentHeaderService.getPendingDocumentsByBranch(branchId);
         } else {
+            log.warn("Access denied - user doesn't have required role");
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Collections.emptyList());
         }
 
+        log.info("SUCCESS → Retrieved {} pending documents", pendingDocuments.size());
         return ResponseEntity.ok(pendingDocuments);
     }
 
@@ -769,7 +892,12 @@ public class DocumentController {
 
     @GetMapping("/approvedByBranch/{employeeId}")
     public ResponseEntity<List<DocumentHeader>> getApprovedDocumentsByBranchAdmin(@PathVariable Integer employeeId) {
+        log.info("API CALL → Get Approved Documents By Branch Admin | employeeId={}", employeeId);
+
         List<DocumentHeader> approvedDocuments = documentHeaderService.findApprovedDocumentsByBranchAdmin(employeeId);
+
+        log.info("SUCCESS → Retrieved {} approved documents for branch admin", approvedDocuments.size());
+
         return ResponseEntity.ok(approvedDocuments);
     }
 
@@ -778,7 +906,13 @@ public class DocumentController {
     public List<DocumentHeader> searchDocuments(
             @RequestBody SearchCriteria searchCriteria) {
 
-        return documentHeaderService.searchDocuments(searchCriteria);
+        log.info("API CALL → Search Documents | criteria={}", searchCriteria);
+
+        List<DocumentHeader> results = documentHeaderService.searchDocuments(searchCriteria);
+
+        log.info("SUCCESS → Found {} documents matching search criteria", results.size());
+
+        return results;
     }
 
 
@@ -788,7 +922,14 @@ public class DocumentController {
             @PathVariable Integer employeeId,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startDate,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endDate) {
+
+        log.info("API CALL → Get Document Summary By Employee | employeeId={} startDate={} endDate={}",
+                employeeId, startDate, endDate);
+
         Map<String, Object> summary = documentHeaderService.getApprovalSummaryByEmployeeId(employeeId, startDate, endDate);
+
+        log.info("SUCCESS → Retrieved document summary for employee ID: {}", employeeId);
+
         return ResponseEntity.ok(summary);
     }
 
@@ -799,7 +940,13 @@ public class DocumentController {
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startDate,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endDate) {
 
+        log.info("API CALL → Get Monthly Summary By Branch | branchId={} startDate={} endDate={}",
+                branchId, startDate, endDate);
+
         Map<String, Object> response = documentHeaderService.getMonthlyApprovalSummary("branch", branchId, startDate, endDate);
+
+        log.info("SUCCESS → Retrieved monthly summary for branch ID: {}", branchId);
+
         return ResponseEntity.ok(response);
     }
 
@@ -809,7 +956,14 @@ public class DocumentController {
             @PathVariable Integer departmentId,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startDate,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endDate) {
+
+        log.info("API CALL → Get Monthly Summary By Department | departmentId={} startDate={} endDate={}",
+                departmentId, startDate, endDate);
+
         Map<String, Object> response = documentHeaderService.getMonthlyApprovalSummary("department", departmentId, startDate, endDate);
+
+        log.info("SUCCESS → Retrieved monthly summary for department ID: {}", departmentId);
+
         return ResponseEntity.ok(response);
     }
 
@@ -820,7 +974,12 @@ public class DocumentController {
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startDate,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endDate) {
 
+        log.info("API CALL → Get Monthly Total Summary | startDate={} endDate={}", startDate, endDate);
+
         Map<String, Object> response = documentHeaderService.getTotalMonthlySummary(startDate, endDate);
+
+        log.info("SUCCESS → Retrieved monthly total summary");
+
         return ResponseEntity.ok(response);
     }
 
@@ -830,7 +989,12 @@ public class DocumentController {
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime startDate,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endDate) {
 
+        log.info("API CALL → Get Top Branches Summary | startDate={} endDate={}", startDate, endDate);
+
         Map<String, Object> response = documentHeaderService.getTotalSummaryByTopBranches(startDate, endDate);
+
+        log.info("SUCCESS → Retrieved top branches summary");
+
         return ResponseEntity.ok(response);
     }
 
@@ -839,6 +1003,9 @@ public class DocumentController {
 
     @PostMapping("/export")
     public ResponseEntity<Void> exportDocuments(@RequestBody DocFilterRequest filterRequest, HttpServletResponse response) throws Exception {
+        log.info("API CALL → Export Documents | docType={} branchId={} departmentId={} categoryId={}",
+                filterRequest.getDocType(), filterRequest.getBranchId(), filterRequest.getDepartmentId(), filterRequest.getCategoryId());
+
         String contentType = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "application/pdf" : "application/vnd.ms-excel";
         String fileExtension = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "pdf" : "xlsx";
 
@@ -871,7 +1038,12 @@ public class DocumentController {
         response.setContentType(contentType);
         response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
         response.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
+
+        log.debug("Exporting documents with fileName: {}", fileName);
         documentHeaderService.exportDocuments(response.getOutputStream(), filterRequest);
+
+        log.info("SUCCESS → Documents exported | fileName={}", fileName);
+
         return ResponseEntity.ok()
                 .header("Exported-File-Name", fileName)
                 .build();
@@ -879,6 +1051,9 @@ public class DocumentController {
 
     @PostMapping("/export/ById")
     public ResponseEntity<Void> exportDocumentsById(@RequestBody DocFilterRequest filterRequest, HttpServletResponse response) throws Exception {
+        log.info("API CALL → Export Documents By ID | docType={} branchId={} departmentId={} categoryId={}",
+                filterRequest.getDocType(), filterRequest.getBranchId(), filterRequest.getDepartmentId(), filterRequest.getCategoryId());
+
         // Determine content type and file extension based on request
         String contentType = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "application/pdf" : "application/vnd.ms-excel";
         String fileExtension = "PDF".equalsIgnoreCase(filterRequest.getDocType()) ? "pdf" : "xlsx";
@@ -913,7 +1088,10 @@ public class DocumentController {
         response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
         response.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
 
+        log.debug("Exporting documents by ID with fileName: {}", fileName);
         documentHeaderService.exportDocumentsById(response.getOutputStream(), filterRequest);
+
+        log.info("SUCCESS → Documents exported by ID | fileName={}", fileName);
 
         return ResponseEntity.ok()
                 .header("Exported-File-Name", fileName)
@@ -927,21 +1105,31 @@ public class DocumentController {
     @GetMapping("/documents/download/qr/{documentId}")
     public ResponseEntity<byte[]> downloadQRCode(@PathVariable Integer documentId) throws IOException {
 
+        log.info("API CALL → Download QR Code | documentId={}", documentId);
+
         DocumentHeader documentHeader = documentHeaderRepository.findById(documentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentId));
+                .orElseThrow(() -> {
+                    log.error("FAILED → Download QR Code | documentId={} reason=Document Not Found", documentId);
+                    return new ResourceNotFoundException("Document not found with id " + documentId);
+                });
 
         String qrPath = documentHeader.getQrPath();
         if (qrPath == null || qrPath.isEmpty()) {
+            log.error("FAILED → Download QR Code | documentId={} reason=QR Path Not Found", documentId);
             throw new ResourceNotFoundException("QR Code not found for document with id " + documentId);
         }
 
         Path qrCodeFilePath = Paths.get(documentStoragePath, qrPath);
 
         if (!Files.exists(qrCodeFilePath)) {
+            log.error("FAILED → Download QR Code | documentId={} reason=QR File Not Found | path={}",
+                    documentId, qrCodeFilePath.toString());
             throw new ResourceNotFoundException("QR Code file not found at path: " + qrCodeFilePath.toString());
         }
 
         byte[] qrCodeBytes = Files.readAllBytes(qrCodeFilePath);
+
+        log.info("SUCCESS → QR Code downloaded | documentId={}", documentId);
 
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_PNG)
@@ -953,10 +1141,14 @@ public class DocumentController {
     //read
     @PostMapping("/read")
     public ResponseEntity<Map<String, String>> readQRCode(@RequestParam("file") MultipartFile file) {
+        log.info("API CALL → Read QR Code | fileName={} fileSize={}",
+                file.getOriginalFilename(), file.getSize());
+
         Path tempFile = null;
 
         try {
             if (file.isEmpty()) {
+                log.error("FAILED → Read QR Code | reason=Empty File");
                 throw new IllegalArgumentException("Uploaded file is empty.");
             }
 
@@ -968,17 +1160,21 @@ public class DocumentController {
             Map<String, String> response = new HashMap<>();
             response.put("qrContent", qrContent);
 
+            log.info("SUCCESS → QR Code read successfully | contentLength={}", qrContent.length());
+
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException e) {
+            log.error("FAILED → Read QR Code | reason={}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
+            log.error("ERROR → Read QR Code | reason={}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
         } finally {
             if (tempFile != null) {
                 try {
                     Files.deleteIfExists(tempFile);
                 } catch (IOException e) {
-                    e.printStackTrace();
+                    log.warn("Failed to delete temp file | reason={}", e.getMessage());
                 }
             }
         }
@@ -987,46 +1183,92 @@ public class DocumentController {
 
     @GetMapping("/findByDocName/{docName}")
     public ResponseEntity<ApiResponse<DocumentHeader>> findProjectByDocName(@PathVariable String docName) {
+        log.info("API CALL → Find Project By Document Name | docName={}", docName);
+
         ApiResponse<DocumentHeader> response = documentHeaderService.findProjectByDocName(docName);
+
         HttpStatus status = response.getStatus() == HttpStatus.OK.value() ? HttpStatus.OK : HttpStatus.NOT_FOUND;
+
+        if (status == HttpStatus.OK) {
+            log.info("SUCCESS → Project found by document name | docName={}", docName);
+        } else {
+            log.warn("Project not found by document name | docName={}", docName);
+        }
+
         return new ResponseEntity<>(response, status);
     }
 
 
     @GetMapping("/top-file-types")
     public List<FileTypeCountDTO> getTopFileTypesYearWise() {
-        return documentDetailsService.getTop10FileTypesByYear();
+        log.info("API CALL → Get Top File Types Year Wise");
+
+        List<FileTypeCountDTO> result = documentDetailsService.getTop10FileTypesByYear();
+
+        log.info("SUCCESS → Retrieved top file types for {} years", result.size());
+
+        return result;
     }
 
     @GetMapping("/getFile/{fileNo}")
     public ResponseEntity<DocumentResponse2> getDocuments(@PathVariable String fileNo) {
-        return ResponseEntity.ok(documentHeaderService.getDocumentsByFileNo(fileNo));
+        log.info("API CALL → Get Documents By File No | fileNo={}", fileNo);
+
+        DocumentResponse2 response = documentHeaderService.getDocumentsByFileNo(fileNo);
+
+        log.info("SUCCESS → Retrieved documents for fileNo: {}", fileNo);
+
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/getAllDocument")
     public ResponseEntity<List<DocumentHeader>> getAllDocumentHeaders(@AuthenticationPrincipal Employee currentEmployee) {
+        log.info("API CALL → Get All Filtered Documents | currentEmployeeId={}",
+                currentEmployee != null ? currentEmployee.getId() : "null");
+
         List<DocumentHeader> documentHeaders = documentHeaderService.findAllFilterDocumentHeaders();
+
+        log.info("SUCCESS → Retrieved {} filtered documents", documentHeaders.size());
+
         return new ResponseEntity<>(documentHeaders, HttpStatus.OK);
     }
 
 
     @PostMapping("/compare")
     public ResponseEntity<ApiResponse<FileCompareResponse>> compareFiles(@RequestBody FileCompareRequest request) {
+        log.info("API CALL → Compare Files | firstFileId={} secondFileId={}",
+                request.getFirstFileId(), request.getSecondFileId());
+
         logger.info("Comparing files with IDs: {} vs {}", request.getFirstFileId(), request.getSecondFileId());
+
         ApiResponse<FileCompareResponse> response = documentDetailsService.compareFiles(request);
+
+        log.info("SUCCESS → Files comparison completed | firstFileId={} secondFileId={}",
+                request.getFirstFileId(), request.getSecondFileId());
+
         return ResponseEntity.status(response.getStatus()).body(response);
     }
 
 
     @GetMapping("/getAllDocumentsAuditLog")
     public ResponseEntity<List<DocumentsAuditLog>> getAllDocumentsAuditLog() {
+        log.info("API CALL → Get All Documents Audit Log");
+
         List<DocumentsAuditLog> documentsAuditLog = documentsAuditLogService.findAllDocumentsAuditLog();
+
+        log.info("SUCCESS → Retrieved {} documents audit logs", documentsAuditLog.size());
+
         return new ResponseEntity<>(documentsAuditLog, HttpStatus.OK);
     }
 
     @PostMapping("/createDocumentsAuditLog")
     public ResponseEntity<ApiResponse<DocumentsAuditLog>> compareFiles(@RequestBody DocumentsAuditLogRequest  request) {
+        log.info("API CALL → Create Documents Audit Log");
+
         ApiResponse<DocumentsAuditLog> response = documentsAuditLogService.createLog(request);
+
+        log.info("SUCCESS → Documents audit log created | status={}", response.getStatus());
+
         return ResponseEntity.status(response.getStatus()).body(response);
     }
 
@@ -1035,9 +1277,16 @@ public class DocumentController {
             @PathVariable("start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
             @PathVariable("end") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
 
+        log.info("API CALL → Get Logs Between Dates | start={} end={}", start, end);
+
         LocalDateTime startDateTime = start.atStartOfDay();
         LocalDateTime endDateTime = end.plusDays(1).atStartOfDay().minusNanos(1);
+
         ApiResponse<List<DocumentsAuditLog>> response = documentsAuditLogService.getLogsBetweenDates(startDateTime, endDateTime);
+
+        log.info("SUCCESS → Retrieved {} audit logs between dates",
+                response.getResponse() != null ? response.getResponse().size() : 0);
+
         return ResponseEntity.ok(response);
     }
 
@@ -1048,17 +1297,26 @@ public class DocumentController {
             @RequestParam Boolean isDeleted,
             HttpServletRequest request) {
 
-        return ResponseEntity.ok(
-                documentDetailsService.updateDeleteStatus(id, isDeleted, request)
-        );
+        log.info("API CALL → Update Delete Status | id={} isDeleted={}", id, isDeleted);
+
+        DocumentDetails result = documentDetailsService.updateDeleteStatus(id, isDeleted, request);
+
+        log.info("SUCCESS → Delete status updated | id={} isDeleted={}", id, isDeleted);
+
+        return ResponseEntity.ok(result);
     }
 
     @GetMapping("/approvedTrashByEmp")
     public ResponseEntity<List<DocumentHeader>> getApprovedTrashByEmployee(
             @RequestHeader("employeeId") Integer employeeId) {
 
+        log.info("API CALL → Get Approved Trash By Employee | employeeId={}", employeeId);
+
         List<DocumentHeader> trashDocuments =
                 documentHeaderService.findAllTrashApprovedByEmployeeId(employeeId);
+
+        log.info("SUCCESS → Retrieved {} approved trash documents for employee ID: {}",
+                trashDocuments.size(), employeeId);
 
         return ResponseEntity.ok(trashDocuments);
     }
@@ -1067,41 +1325,50 @@ public class DocumentController {
 
 
 
-        // GET: Get all duplicate documents
-        @GetMapping("/duplicates")
-        public ResponseEntity<ApiResponse<List<DuplicateDocumentResponse>>> getDuplicateDocuments() {
-            List<DuplicateDocumentResponse> duplicates = documentHeaderService.getDuplicateDocuments();
+    // GET: Get all duplicate documents
+    @GetMapping("/duplicates")
+    public ResponseEntity<ApiResponse<List<DuplicateDocumentResponse>>> getDuplicateDocuments() {
+        log.info("API CALL → Get Duplicate Documents");
 
-            ApiResponse<List<DuplicateDocumentResponse>> response = new ApiResponse<>();
-            response.setStatus(HttpStatus.OK.value());
-            response.setMessage("Duplicate documents retrieved successfully");
-            response.setResponse(duplicates);
+        List<DuplicateDocumentResponse> duplicates = documentHeaderService.getDuplicateDocuments();
 
-            return ResponseEntity.ok(response);
-        }
+        ApiResponse<List<DuplicateDocumentResponse>> response = new ApiResponse<>();
+        response.setStatus(HttpStatus.OK.value());
+        response.setMessage("Duplicate documents retrieved successfully");
+        response.setResponse(duplicates);
 
-        // DELETE: Delete a single duplicate file
-        @DeleteMapping("/duplicates/{duplicateId}")
-        public ResponseEntity<ApiResponse<MessageResponse>> deleteDuplicateFile(
-                @PathVariable Integer duplicateId,
-                HttpServletRequest request) {
+        log.info("SUCCESS → Retrieved {} duplicate documents", duplicates.size());
 
-            ApiResponse<MessageResponse> response = documentHeaderService.deleteDuplicateFile(duplicateId, request);
-            return ResponseEntity.status(response.getStatus()).body(response);
-        }
+        return ResponseEntity.ok(response);
+    }
 
-        // DELETE: Delete all duplicates for an original document
-        @DeleteMapping("/duplicates/original/{originalId}")
-        public ResponseEntity<ApiResponse<MessageResponse>> deleteAllDuplicatesForOriginal(
-                @PathVariable Integer originalId,
-                HttpServletRequest request) {
+    // DELETE: Delete a single duplicate file
+    @DeleteMapping("/duplicates/{duplicateId}")
+    public ResponseEntity<ApiResponse<MessageResponse>> deleteDuplicateFile(
+            @PathVariable Integer duplicateId,
+            HttpServletRequest request) {
 
-            ApiResponse<MessageResponse> response = documentHeaderService.deleteAllDuplicatesForOriginal(originalId, request);
-            return ResponseEntity.status(response.getStatus()).body(response);
-        }
+        log.info("API CALL → Delete Duplicate File | duplicateId={}", duplicateId);
 
+        ApiResponse<MessageResponse> response = documentHeaderService.deleteDuplicateFile(duplicateId, request);
 
+        log.info("SUCCESS → Duplicate file deleted | duplicateId={}", duplicateId);
 
+        return ResponseEntity.status(response.getStatus()).body(response);
+    }
 
+    // DELETE: Delete all duplicates for an original document
+    @DeleteMapping("/duplicates/original/{originalId}")
+    public ResponseEntity<ApiResponse<MessageResponse>> deleteAllDuplicatesForOriginal(
+            @PathVariable Integer originalId,
+            HttpServletRequest request) {
 
+        log.info("API CALL → Delete All Duplicates For Original | originalId={}", originalId);
+
+        ApiResponse<MessageResponse> response = documentHeaderService.deleteAllDuplicatesForOriginal(originalId, request);
+
+        log.info("SUCCESS → All duplicates deleted for original document | originalId={}", originalId);
+
+        return ResponseEntity.status(response.getStatus()).body(response);
+    }
 }

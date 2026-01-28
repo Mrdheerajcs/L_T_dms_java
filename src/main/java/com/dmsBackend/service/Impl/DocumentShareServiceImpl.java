@@ -49,15 +49,16 @@ public class DocumentShareServiceImpl implements DocumentShareService {
     @Autowired
     private AuditLogUtil auditLogUtil;
 
-    /**
-     * Share specific document details (files) with employees in the same department
-     */
+    // ======================= SHARE DOCUMENT =======================
     @Override
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.REQUIRES_NEW, timeout = 30)
     public ApiResponse<DocumentShareResponse> shareDocument(DocumentShareRequest request,
                                                             HttpServletRequest httpRequest) {
-        log.info("Starting document share process for documentHeaderId: {}, documentDetailIds: {}, recipients: {}",
-                request.getDocumentHeaderId(), request.getDocumentDetailIds(), request.getRecipientIds());
+
+        log.info("API CALL → Share Document | headerId={} files={} recipients={}",
+                request.getDocumentHeaderId(),
+                request.getDocumentDetailIds() != null ? request.getDocumentDetailIds().size() : 0,
+                request.getRecipientIds() != null ? request.getRecipientIds().size() : 0);
 
         ApiResponse<DocumentShareResponse> response = new ApiResponse<>();
         DocumentShareResponse shareResponse = new DocumentShareResponse();
@@ -66,18 +67,21 @@ public class DocumentShareServiceImpl implements DocumentShareService {
         try {
             // === VALIDATION PHASE ===
             if (request == null || request.getDocumentHeaderId() == null) {
+                log.info("FAILED → Share Document | reason=Header ID is required");
                 response.setStatus(HttpStatus.BAD_REQUEST.value());
                 response.setMessage("Document Header ID is required");
                 return response;
             }
 
             if (request.getDocumentDetailIds() == null || request.getDocumentDetailIds().isEmpty()) {
+                log.info("FAILED → Share Document | headerId={} reason=No files specified", request.getDocumentHeaderId());
                 response.setStatus(HttpStatus.BAD_REQUEST.value());
                 response.setMessage("No document files specified to share");
                 return response;
             }
 
             if (request.getRecipientIds() == null || request.getRecipientIds().isEmpty()) {
+                log.info("FAILED → Share Document | headerId={} reason=No recipients specified", request.getDocumentHeaderId());
                 response.setStatus(HttpStatus.BAD_REQUEST.value());
                 response.setMessage("No recipients specified");
                 return response;
@@ -87,7 +91,9 @@ public class DocumentShareServiceImpl implements DocumentShareService {
             Employee currentEmployee;
             try {
                 currentEmployee = currentUser.getCurrentEmployeeOrThrow();
+                log.debug("Current user: {} (ID: {})", currentEmployee.getName(), currentEmployee.getId());
             } catch (Exception e) {
+                log.info("FAILED → Share Document | reason=User not authenticated");
                 response.setStatus(HttpStatus.UNAUTHORIZED.value());
                 response.setMessage("User not authenticated");
                 return response;
@@ -101,7 +107,9 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                 documentHeader = documentHeaderRepository.findById(request.getDocumentHeaderId())
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "Document header not found with id: " + request.getDocumentHeaderId()));
+                log.debug("Found document header: {} (ID: {})", documentHeader.getTitle(), documentHeader.getId());
             } catch (ResourceNotFoundException e) {
+                log.info("FAILED → Share Document | headerId={} reason=Header not found", request.getDocumentHeaderId());
                 response.setStatus(HttpStatus.NOT_FOUND.value());
                 response.setMessage(e.getMessage());
                 return response;
@@ -134,12 +142,14 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                     }
 
                     documentsToShare.add(document);
+                    log.debug("Added document for sharing: {} (ID: {})", document.getDocName(), document.getId());
                 } catch (ResourceNotFoundException e) {
                     log.warn("Document detail {} not found: {}", detailId, e.getMessage());
                 }
             }
 
             if (documentsToShare.isEmpty()) {
+                log.info("FAILED → Share Document | headerId={} reason=No valid approved files found", request.getDocumentHeaderId());
                 response.setStatus(HttpStatus.BAD_REQUEST.value());
                 response.setMessage("No valid approved files found to share");
                 return response;
@@ -168,6 +178,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                         result.setSuccess(false);
                         result.setMessage(validationError);
                         results.add(result);
+                        log.debug("Recipient validation failed for {}: {}", recipient.getName(), validationError);
                         continue;
                     }
 
@@ -200,7 +211,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                         log.debug("Created share record ID: {} for file: {}, recipient: {}",
                                 savedShare.getId(), document.getDocName(), recipient.getName());
 
-                        // ✅ FIXED: Send notification immediately (synchronous)
+                        // Send notification immediately (synchronous)
                         sendNotification(savedShare);
 
                         // Log audit trail asynchronously (non-blocking)
@@ -216,9 +227,12 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                                 filesAlreadySharedForThisRecipient
                         ));
                         result.setDocumentShareId((long) totalSharesCreated);
+                        log.debug("Successfully shared {} files with recipient {}",
+                                filesSharedForThisRecipient, recipient.getName());
                     } else if (filesAlreadySharedForThisRecipient > 0) {
                         result.setSuccess(false);
                         result.setMessage("All specified files were already shared with this employee");
+                        log.debug("All files already shared with recipient {}", recipient.getName());
                     } else {
                         result.setSuccess(false);
                         result.setMessage("No files could be shared");
@@ -272,7 +286,10 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                         totalSharesCreated,
                         successCount
                 ));
+                log.info("SUCCESS → Document Shared | headerId={} files={} recipients={} sharesCreated={}",
+                        request.getDocumentHeaderId(), documentsToShare.size(), successCount, totalSharesCreated);
             } else {
+                log.info("FAILED → Document Share | headerId={} reason=No files shared", request.getDocumentHeaderId());
                 response.setStatus(HttpStatus.BAD_REQUEST.value());
                 response.setMessage("Failed to share any files with any recipient");
             }
@@ -282,7 +299,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                     totalSharesCreated, successCount, failureCount);
 
         } catch (Exception e) {
-            log.error("Unexpected error in shareDocument: {}", e.getMessage(), e);
+            log.error("FAILED → Share Document | error={}", e.getMessage(), e);
             response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
             response.setMessage("Failed to share document: " + e.getMessage());
             response.setResponse(shareResponse);
@@ -291,15 +308,15 @@ public class DocumentShareServiceImpl implements DocumentShareService {
         return response;
     }
 
-    /**
-     * Bulk share multiple documents - shares ALL approved files in each document header
-     */
+    // ======================= BULK SHARE =======================
     @Override
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.REQUIRES_NEW, timeout = 60)
     public ApiResponse<DocumentShareResponse> bulkShareDocuments(BulkShareRequest request,
                                                                  HttpServletRequest httpRequest) {
-        log.info("Starting bulk share process for {} documents, recipients: {}",
-                request.getDocumentHeaderIds().size(), request.getRecipientIds());
+
+        log.info("API CALL → Bulk Share Documents | documents={} recipients={}",
+                request.getDocumentHeaderIds() != null ? request.getDocumentHeaderIds().size() : 0,
+                request.getRecipientIds() != null ? request.getRecipientIds().size() : 0);
 
         ApiResponse<DocumentShareResponse> response = new ApiResponse<>();
         DocumentShareResponse shareResponse = new DocumentShareResponse();
@@ -308,12 +325,14 @@ public class DocumentShareServiceImpl implements DocumentShareService {
         try {
             // === VALIDATION PHASE ===
             if (request == null || request.getDocumentHeaderIds() == null || request.getDocumentHeaderIds().isEmpty()) {
+                log.info("FAILED → Bulk Share | reason=Header IDs required");
                 response.setStatus(HttpStatus.BAD_REQUEST.value());
                 response.setMessage("Document Header IDs are required");
                 return response;
             }
 
             if (request.getRecipientIds() == null || request.getRecipientIds().isEmpty()) {
+                log.info("FAILED → Bulk Share | reason=No recipients specified");
                 response.setStatus(HttpStatus.BAD_REQUEST.value());
                 response.setMessage("No recipients specified");
                 return response;
@@ -323,7 +342,9 @@ public class DocumentShareServiceImpl implements DocumentShareService {
             Employee currentEmployee;
             try {
                 currentEmployee = currentUser.getCurrentEmployeeOrThrow();
+                log.debug("Current user for bulk share: {} (ID: {})", currentEmployee.getName(), currentEmployee.getId());
             } catch (Exception e) {
+                log.info("FAILED → Bulk Share | reason=User not authenticated");
                 response.setStatus(HttpStatus.UNAUTHORIZED.value());
                 response.setMessage("User not authenticated");
                 return response;
@@ -354,7 +375,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                     if (approvedFiles.isEmpty()) {
                         log.warn("Document header {} has no approved files", headerId);
                     } else {
-                        log.info("Document header {} has {} approved files", headerId, approvedFiles.size());
+                        log.debug("Document header {} has {} approved files", headerId, approvedFiles.size());
                     }
 
                 } catch (ResourceNotFoundException e) {
@@ -363,6 +384,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
             }
 
             if (documentHeaders.isEmpty()) {
+                log.info("FAILED → Bulk Share | reason=No valid document headers found");
                 response.setStatus(HttpStatus.NOT_FOUND.value());
                 response.setMessage("No valid document headers found");
                 return response;
@@ -389,6 +411,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                         result.setSuccess(false);
                         result.setMessage(validationError);
                         results.add(result);
+                        log.debug("Bulk share recipient validation failed for {}: {}", recipient.getName(), validationError);
                         continue;
                     }
 
@@ -440,7 +463,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                             filesSharedPerDocumentForRecipient.put(headerId,
                                     filesSharedPerDocumentForRecipient.getOrDefault(headerId, 0) + 1);
 
-                            // ✅ FIXED: Send notification immediately (synchronous)
+                            // Send notification immediately (synchronous)
                             sendNotification(savedShare);
 
                             // Log audit trail asynchronously
@@ -462,9 +485,12 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                                 filesSharedPerDocumentForRecipient.size(),
                                 totalFilesSkippedForRecipient
                         ));
+                        log.debug("Bulk share successful for recipient {}: {} files",
+                                recipient.getName(), totalFilesSharedForRecipient);
                     } else if (totalFilesSkippedForRecipient > 0) {
                         result.setSuccess(false);
                         result.setMessage("All files were already shared with this employee");
+                        log.debug("All files already shared with recipient {}", recipient.getName());
                     } else {
                         result.setSuccess(false);
                         result.setMessage("No files could be shared");
@@ -534,7 +560,10 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                         documentHeaders.size(),
                         successCount
                 ));
+                log.info("SUCCESS → Bulk Share Completed | documents={} recipients={} sharesCreated={}",
+                        documentHeaders.size(), successCount, totalSharesCreated);
             } else {
+                log.info("FAILED → Bulk Share | reason=No files shared with any recipient");
                 response.setStatus(HttpStatus.BAD_REQUEST.value());
                 response.setMessage("Failed to share any files with any recipient");
             }
@@ -544,7 +573,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                     totalSharesCreated, documentHeaders.size(), successCount, failureCount);
 
         } catch (Exception e) {
-            log.error("Unexpected error in bulkShareDocuments: {}", e.getMessage(), e);
+            log.error("FAILED → Bulk Share | error={}", e.getMessage(), e);
             response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
             response.setMessage("Failed to share documents: " + e.getMessage());
             response.setResponse(shareResponse);
@@ -553,12 +582,13 @@ public class DocumentShareServiceImpl implements DocumentShareService {
         return response;
     }
 
-    /**
-     * Get all shared documents for current user - MISSING METHOD IMPLEMENTATION
-     */
+    // ======================= GET SHARED DOCUMENTS FOR CURRENT USER =======================
     @Override
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public List<DocumentDetails> getSharedDocumentsForCurrentUser() {
+
+        log.info("API CALL → Get Shared Documents For Current User");
+
         try {
             Employee currentEmployee = currentUser.getCurrentEmployeeOrThrow();
             LocalDateTime now = LocalDateTime.now();
@@ -570,25 +600,31 @@ public class DocumentShareServiceImpl implements DocumentShareService {
             );
 
             // Extract unique document details that are approved and not deleted
-            return activeShares.stream()
+            List<DocumentDetails> sharedDocs = activeShares.stream()
                     .map(DocumentShare::getDocumentDetails)
                     .filter(Objects::nonNull)
                     .filter(doc -> doc.getStatus() == DocApprovalStatus.APPROVED)
                     .filter(doc -> !Boolean.TRUE.equals(doc.getIsDeleted()))
                     .distinct()
                     .collect(Collectors.toList());
+
+            log.info("SUCCESS → Retrieved {} shared documents for user {}",
+                    sharedDocs.size(), currentEmployee.getName());
+
+            return sharedDocs;
         } catch (Exception e) {
-            log.error("Error fetching shared documents for current user: {}", e.getMessage(), e);
+            log.error("FAILED → Get Shared Documents | error={}", e.getMessage(), e);
             return new ArrayList<>();
         }
     }
 
-    /**
-     * Get all documents shared by current user
-     */
+    // ======================= GET DOCUMENTS SHARED BY CURRENT USER =======================
     @Override
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public List<DocumentShareResponse.ShareInfoResponse> getDocumentsSharedByCurrentUser() {
+
+        log.info("API CALL → Get Documents Shared By Current User");
+
         try {
             Employee currentEmployee = currentUser.getCurrentEmployeeOrThrow();
             LocalDateTime now = LocalDateTime.now();
@@ -632,19 +668,23 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                 }
             }
 
+            log.info("SUCCESS → Retrieved {} shared document entries for user {}",
+                    responses.size(), currentEmployee.getName());
+
             return responses;
         } catch (Exception e) {
-            log.error("Error fetching documents shared by current user: {}", e.getMessage(), e);
+            log.error("FAILED → Get Documents Shared By User | error={}", e.getMessage(), e);
             return new ArrayList<>();
         }
     }
 
-    /**
-     * Get shares for a specific document
-     */
+    // ======================= GET SHARES FOR DOCUMENT =======================
     @Override
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public List<DocumentShareResponse.ShareInfoResponse> getSharesForDocument(Integer documentHeaderId) {
+
+        log.info("API CALL → Get Shares For Document | documentId={}", documentHeaderId);
+
         try {
             List<DocumentShare> shares = documentShareRepository.findByDocumentHeaderIdAndIsActiveTrue(documentHeaderId);
 
@@ -680,24 +720,29 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                 }
             }
 
+            log.info("SUCCESS → Retrieved {} share entries for document {}",
+                    responses.size(), documentHeaderId);
+
             return responses;
         } catch (Exception e) {
-            log.error("Error fetching shares for document {}: {}", documentHeaderId, e.getMessage());
+            log.error("FAILED → Get Shares For Document | documentId={} error={}", documentHeaderId, e.getMessage());
             return new ArrayList<>();
         }
     }
 
-    /**
-     * Revoke a document share
-     */
+    // ======================= REVOKE SHARE =======================
     @Override
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.REQUIRES_NEW)
     public ApiResponse<MessageResponse> revokeShare(ShareRevokeRequest request, HttpServletRequest httpRequest) {
+
+        log.info("API CALL → Revoke Share | shareId={}", request.getShareId());
+
         ApiResponse<MessageResponse> response = new ApiResponse<>();
         MessageResponse message = new MessageResponse();
 
         try {
             if (request == null || request.getShareId() == null) {
+                log.info("FAILED → Revoke Share | reason=Share ID is required");
                 response.setStatus(HttpStatus.BAD_REQUEST.value());
                 message.setMsg("Share ID is required");
                 response.setResponse(message);
@@ -711,6 +756,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
 
             // Check if current user is the one who shared it
             if (!share.getSharedBy().getId().equals(currentEmployee.getId())) {
+                log.info("FAILED → Revoke Share | shareId={} reason=Not authorized to revoke", request.getShareId());
                 response.setStatus(HttpStatus.FORBIDDEN.value());
                 message.setMsg("You can only revoke shares you created");
                 response.setResponse(message);
@@ -720,9 +766,11 @@ public class DocumentShareServiceImpl implements DocumentShareService {
             // Soft delete by setting isActive to false
             share.setIsActive(false);
             documentShareRepository.save(share);
-            log.info("Revoked share with ID: {}", share.getId());
 
-            // ✅ FIXED: Send revoke notification immediately (synchronous)
+            log.info("SUCCESS → Share Revoked | shareId={} document={} recipient={}",
+                    share.getId(), share.getDocumentDetails().getDocName(), share.getSharedTo().getName());
+
+            // Send revoke notification immediately (synchronous)
             sendRevokeNotification(share, request.getReason());
 
             // Log audit trail asynchronously
@@ -733,12 +781,12 @@ public class DocumentShareServiceImpl implements DocumentShareService {
             response.setResponse(message);
 
         } catch (ResourceNotFoundException e) {
-            log.error("Resource not found: {}", e.getMessage());
+            log.error("FAILED → Revoke Share | shareId={} reason=Share not found", request.getShareId());
             response.setStatus(HttpStatus.NOT_FOUND.value());
             message.setMsg(e.getMessage());
             response.setResponse(message);
         } catch (Exception e) {
-            log.error("Error revoking document share: {}", e.getMessage(), e);
+            log.error("FAILED → Revoke Share | shareId={} error={}", request.getShareId(), e.getMessage(), e);
             response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
             message.setMsg("Failed to revoke share: " + e.getMessage());
             response.setResponse(message);
@@ -747,12 +795,13 @@ public class DocumentShareServiceImpl implements DocumentShareService {
         return response;
     }
 
-    /**
-     * Check if a document is shared with current user
-     */
+    // ======================= IS DOCUMENT SHARED WITH USER =======================
     @Override
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public boolean isDocumentSharedWithUser(Integer documentId) {
+
+        log.debug("API CALL → Check Document Shared With User | documentId={}", documentId);
+
         try {
             Employee currentEmployee = currentUser.getCurrentEmployeeOrThrow();
             LocalDateTime now = LocalDateTime.now();
@@ -763,39 +812,49 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                     now
             );
 
-            return existingShare.isPresent();
+            boolean isShared = existingShare.isPresent();
+            log.debug("Document {} shared with user {}: {}", documentId, currentEmployee.getName(), isShared);
+
+            return isShared;
         } catch (Exception e) {
-            log.error("Error checking document share: {}", e.getMessage());
+            log.error("FAILED → Check Document Shared | documentId={} error={}", documentId, e.getMessage());
             return false;
         }
     }
 
-    /**
-     * Get employees in same department (excluding current user)
-     */
+    // ======================= GET SAME DEPARTMENT EMPLOYEES =======================
     @Override
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public List<Employee> getSameDepartmentEmployees() {
+
+        log.info("API CALL → Get Same Department Employees");
+
         try {
             Employee currentEmployee = currentUser.getCurrentEmployeeOrThrow();
             Integer departmentId = currentEmployee.getDepartment().getId();
 
-            return employeeRepository.findByDepartmentId(departmentId).stream()
+            List<Employee> departmentEmployees = employeeRepository.findByDepartmentId(departmentId).stream()
                     .filter(emp -> !emp.getId().equals(currentEmployee.getId()))
                     .filter(Employee::isActive)
                     .collect(Collectors.toList());
+
+            log.info("SUCCESS → Retrieved {} employees from department {}",
+                    departmentEmployees.size(), currentEmployee.getDepartment().getName());
+
+            return departmentEmployees;
         } catch (Exception e) {
-            log.error("Error fetching department employees: {}", e.getMessage());
+            log.error("FAILED → Get Department Employees | error={}", e.getMessage());
             return new ArrayList<>();
         }
     }
 
-    /**
-     * Clean up expired shares (can be called from scheduler)
-     */
+    // ======================= CLEANUP EXPIRED SHARES =======================
     @Override
     @Transactional(rollbackFor = Exception.class, propagation = Propagation.REQUIRES_NEW)
     public void cleanupExpiredShares() {
+
+        log.info("API CALL → Cleanup Expired Shares");
+
         try {
             LocalDateTime now = LocalDateTime.now();
             List<DocumentShare> expiredShares = documentShareRepository.findAll().stream()
@@ -806,24 +865,27 @@ public class DocumentShareServiceImpl implements DocumentShareService {
 
             for (DocumentShare share : expiredShares) {
                 share.setIsActive(false);
-                log.info("Auto-deactivated expired share ID: {}", share.getId());
+                log.debug("Auto-deactivated expired share ID: {}", share.getId());
             }
 
             if (!expiredShares.isEmpty()) {
                 documentShareRepository.saveAll(expiredShares);
-                log.info("Cleaned up {} expired shares", expiredShares.size());
+                log.info("SUCCESS → Cleaned up {} expired shares", expiredShares.size());
+            } else {
+                log.info("No expired shares found to cleanup");
             }
         } catch (Exception e) {
-            log.error("Error cleaning up expired shares: {}", e.getMessage(), e);
+            log.error("FAILED → Cleanup Expired Shares | error={}", e.getMessage(), e);
         }
     }
 
-    /**
-     * Get all documents shared WITH current user (as recipient)
-     */
+    // ======================= GET DOCUMENTS SHARED WITH CURRENT USER =======================
     @Override
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public List<DocumentShareResponse.ShareInfoResponse> getDocumentsSharedWithCurrentUser() {
+
+        log.info("API CALL → Get Documents Shared With Current User");
+
         try {
             Employee currentEmployee = currentUser.getCurrentEmployeeOrThrow();
             LocalDateTime now = LocalDateTime.now();
@@ -872,19 +934,22 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                 }
             }
 
+            log.info("SUCCESS → Retrieved {} document shares for current user", responses.size());
+
             return responses;
         } catch (Exception e) {
-            log.error("Error fetching documents shared with current user: {}", e.getMessage(), e);
+            log.error("FAILED → Get Documents Shared With User | error={}", e.getMessage(), e);
             return new ArrayList<>();
         }
     }
 
-    /**
-     * Get shared document headers for current user
-     */
+    // ======================= GET SHARED DOCUMENT HEADERS FOR CURRENT USER =======================
     @Override
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public List<DocumentHeader> getSharedDocumentHeadersForCurrentUser() {
+
+        log.info("API CALL → Get Shared Document Headers For Current User");
+
         try {
             Employee currentEmployee = currentUser.getCurrentEmployeeOrThrow();
             LocalDateTime now = LocalDateTime.now();
@@ -937,41 +1002,56 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                 header.setDocumentDetails(details != null ? details : new ArrayList<>());
             }
 
+            log.info("SUCCESS → Retrieved {} shared document headers for user {}",
+                    headers.size(), currentEmployee.getName());
+
             return headers;
         } catch (Exception e) {
-            log.error("Error fetching shared document headers: {}", e.getMessage());
+            log.error("FAILED → Get Shared Document Headers | error={}", e.getMessage());
             return new ArrayList<>();
         }
     }
 
-    /**
-     * Check if a document has any shares (for showing share icon in UI)
-     */
+    // ======================= HAS DOCUMENT SHARES =======================
     @Override
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public boolean hasDocumentShares(Integer documentHeaderId) {
+
+        log.debug("API CALL → Check Document Has Shares | documentId={}", documentHeaderId);
+
         try {
             long shareCount = documentShareRepository.countByDocumentHeaderIdAndIsActiveTrue(documentHeaderId);
-            return shareCount > 0;
+            boolean hasShares = shareCount > 0;
+
+            log.debug("Document {} has shares: {} (count: {})", documentHeaderId, hasShares, shareCount);
+
+            return hasShares;
         } catch (Exception e) {
-            log.error("Error checking document shares: {}", e.getMessage());
+            log.error("FAILED → Check Document Shares | documentId={} error={}", documentHeaderId, e.getMessage());
             return false;
         }
     }
 
-    /**
-     * Get share count for a document
-     */
+    // ======================= GET SHARE COUNT FOR DOCUMENT =======================
     @Override
     @Transactional(readOnly = true, propagation = Propagation.SUPPORTS)
     public int getShareCountForDocument(Integer documentHeaderId) {
+
+        log.debug("API CALL → Get Share Count For Document | documentId={}", documentHeaderId);
+
         try {
-            return documentShareRepository.countByDocumentHeaderIdAndIsActiveTrue(documentHeaderId);
+            int shareCount = documentShareRepository.countByDocumentHeaderIdAndIsActiveTrue(documentHeaderId);
+
+            log.debug("Document {} share count: {}", documentHeaderId, shareCount);
+
+            return shareCount;
         } catch (Exception e) {
-            log.error("Error getting share count: {}", e.getMessage());
+            log.error("FAILED → Get Share Count | documentId={} error={}", documentHeaderId, e.getMessage());
             return 0;
         }
     }
+
+    // ======================= HELPER METHODS =======================
 
     /**
      * Helper method to validate recipient
@@ -1039,28 +1119,28 @@ public class DocumentShareServiceImpl implements DocumentShareService {
     }
 
     /**
-     * ✅ FIXED: Send notification synchronously to ensure it's created
+     * Send notification synchronously to ensure it's created
      */
     private void sendNotification(DocumentShare share) {
         try {
-            log.info("Sending notification for share ID: {}, recipient: {}",
+            log.debug("Sending notification for share ID: {}, recipient: {}",
                     share.getId(), share.getSharedTo().getName());
             notificationService.createDocumentShareNotification(share);
-            log.info("Notification sent successfully for share ID: {}", share.getId());
+            log.debug("Notification sent successfully for share ID: {}", share.getId());
         } catch (Exception e) {
             log.error("Failed to send notification for share {}: {}", share.getId(), e.getMessage(), e);
         }
     }
 
     /**
-     * ✅ FIXED: Send revoke notification synchronously to ensure it's created
+     * Send revoke notification synchronously to ensure it's created
      */
     private void sendRevokeNotification(DocumentShare share, String reason) {
         try {
-            log.info("Sending revoke notification for share ID: {}, recipient: {}",
+            log.debug("Sending revoke notification for share ID: {}, recipient: {}",
                     share.getId(), share.getSharedTo().getName());
             notificationService.createDocumentShareRevokeNotification(share, reason);
-            log.info("Revoke notification sent successfully for share ID: {}", share.getId());
+            log.debug("Revoke notification sent successfully for share ID: {}", share.getId());
         } catch (Exception e) {
             log.error("Failed to send revoke notification for share {}: {}", share.getId(), e.getMessage(), e);
         }
@@ -1078,6 +1158,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                                  LocalDateTime endTime,
                                  HttpServletRequest httpRequest) {
         try {
+            log.debug("Logging audit trail for share ID: {}", share.getId());
 
             DocumentDetailsResponse fileDetail = new DocumentDetailsResponse();
             fileDetail.setId(document.getId());
@@ -1099,6 +1180,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                     httpRequest
             );
 
+            log.debug("Audit logged successfully for share ID: {}", share.getId());
         } catch (Exception e) {
             log.warn("Failed to log share audit {}: {}", share.getId(), e.getMessage());
         }
@@ -1113,6 +1195,7 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                                        String reason,
                                        HttpServletRequest httpRequest) {
         try {
+            log.debug("Logging revoke audit trail for share ID: {}", share.getId());
 
             DocumentDetailsResponse fileDetail = new DocumentDetailsResponse();
             fileDetail.setId(share.getDocumentDetails().getId());
@@ -1134,9 +1217,9 @@ public class DocumentShareServiceImpl implements DocumentShareService {
                     httpRequest
             );
 
+            log.debug("Revoke audit logged successfully for share ID: {}", share.getId());
         } catch (Exception e) {
             log.warn("Failed to log revoke audit {}: {}", share.getId(), e.getMessage());
         }
     }
-
 }

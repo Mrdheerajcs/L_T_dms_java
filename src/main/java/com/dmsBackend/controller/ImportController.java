@@ -23,14 +23,17 @@ public class ImportController {
     private final ImportService importService;
 
     @PostMapping("/validate")
-    public ResponseEntity<ImportResponse> validateImportFile(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<ImportResponse> validateImportFile(
+            @RequestParam("file") MultipartFile file) {
+
         log.info("Validating import file: {}", file.getOriginalFilename());
 
         try {
             ImportResponse response = importService.validateImportFile(file);
+            log.info("File validation successful: {}", file.getOriginalFilename());
             return ResponseEntity.ok(response);
         } catch (Exception e) {
-            log.error("File validation failed: {}", e.getMessage());
+            log.error("File validation failed: {}", e.getMessage(), e);
             ImportResponse errorResponse = new ImportResponse();
             errorResponse.setSuccess(false);
             errorResponse.setMessage("Validation error: " + e.getMessage());
@@ -45,32 +48,31 @@ public class ImportController {
             @RequestParam(value = "importFiles", defaultValue = "true") boolean importFiles,
             @RequestParam(value = "overwriteExisting", defaultValue = "false") boolean overwriteExisting,
             @RequestParam(value = "selectedTables", required = false) String selectedTables,
-            @RequestParam(value = "selectedFiles", required = false) String selectedFiles) { // NEW: Added selectedFiles parameter
+            @RequestParam(value = "selectedFiles", required = false) String selectedFiles) {
 
         String importId = UUID.randomUUID().toString();
-        log.info("Starting DMS import [ID: {}] - Database: {}, Files: {}, Overwrite: {}, Tables: {}, Files: {}",
-                importId, importDatabase, importFiles, overwriteExisting, selectedTables, selectedFiles);
+
+        log.info(
+                "Starting DMS import [ID: {}] | DB: {} | Files: {} | Overwrite: {} | Tables: {} | Files: {}",
+                importId, importDatabase, importFiles, overwriteExisting, selectedTables, selectedFiles
+        );
 
         try {
-            // Parse selected tables
             Set<String> tablesSet = new HashSet<>();
             if (selectedTables != null && !selectedTables.trim().isEmpty()) {
-                String[] tables = selectedTables.split(",");
-                tablesSet.addAll(Arrays.asList(tables));
+                tablesSet.addAll(Arrays.asList(selectedTables.split(",")));
                 log.info("Parsed selected tables: {}", tablesSet);
             }
 
-            // NEW: Parse selected files
             Set<String> filesSet = new HashSet<>();
             if (selectedFiles != null && !selectedFiles.trim().isEmpty()) {
-                String[] files = selectedFiles.split(",");
-                filesSet.addAll(Arrays.asList(files));
+                filesSet.addAll(Arrays.asList(selectedFiles.split(",")));
                 log.info("Parsed selected files: {}", filesSet);
             }
 
-            // Perform import
             ImportResponse response = importService.importDMSExport(
-                    file, importDatabase, importFiles, overwriteExisting, tablesSet, filesSet); // UPDATED: Added filesSet
+                    file, importDatabase, importFiles, overwriteExisting, tablesSet, filesSet
+            );
 
             if (response.isSuccess()) {
                 log.info("DMS import completed successfully [ID: {}]", importId);
@@ -81,7 +83,7 @@ public class ImportController {
             }
 
         } catch (Exception e) {
-            log.error("DMS import failed [ID: {}]: {}", importId, e.getMessage(), e);
+            log.error("DMS import exception [ID: {}]: {}", importId, e.getMessage(), e);
             ImportResponse errorResponse = new ImportResponse();
             errorResponse.setImportId(importId);
             errorResponse.setSuccess(false);
@@ -99,32 +101,39 @@ public class ImportController {
 
         Set<String> tablesSet = new HashSet<>();
         if (selectedTables != null && !selectedTables.trim().isEmpty()) {
-            String[] tables = selectedTables.split(",");
-            tablesSet.addAll(Arrays.asList(tables));
+            tablesSet.addAll(Arrays.asList(selectedTables.split(",")));
         }
 
-        return ResponseEntity.ok(importService.importDMSExport(
-                file, true, false, overwriteExisting, tablesSet, new HashSet<>())); // UPDATED: Added empty filesSet
+        log.info("Database-only import started | Tables: {} | Overwrite: {}", tablesSet, overwriteExisting);
+
+        return ResponseEntity.ok(
+                importService.importDMSExport(file, true, false, overwriteExisting, tablesSet, new HashSet<>())
+        );
     }
 
     @PostMapping("/files-only")
     public ResponseEntity<ImportResponse> importFilesOnly(
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "overwriteExisting", defaultValue = "false") boolean overwriteExisting,
-            @RequestParam(value = "selectedFiles", required = false) String selectedFiles) { // NEW: Added selectedFiles parameter
+            @RequestParam(value = "selectedFiles", required = false) String selectedFiles) {
 
         Set<String> filesSet = new HashSet<>();
         if (selectedFiles != null && !selectedFiles.trim().isEmpty()) {
-            String[] files = selectedFiles.split(",");
-            filesSet.addAll(Arrays.asList(files));
+            filesSet.addAll(Arrays.asList(selectedFiles.split(",")));
         }
 
-        return ResponseEntity.ok(importService.importDMSExport(
-                file, false, true, overwriteExisting, new HashSet<>(), filesSet)); // UPDATED: Added filesSet
+        log.info("Files-only import started | Files: {} | Overwrite: {}", filesSet, overwriteExisting);
+
+        return ResponseEntity.ok(
+                importService.importDMSExport(file, false, true, overwriteExisting, new HashSet<>(), filesSet)
+        );
     }
 
     @GetMapping("/status/{importId}")
     public ResponseEntity<ImportResponse> getImportStatus(@PathVariable String importId) {
+
+        log.info("Checking import status for ID: {}", importId);
+
         ImportResponse response = new ImportResponse();
         response.setImportId(importId);
         response.setSuccess(true);
@@ -134,6 +143,7 @@ public class ImportController {
 
     @GetMapping("/health")
     public ResponseEntity<String> healthCheck() {
+        log.info("Health check invoked for Import Service");
         return ResponseEntity.ok("DMS Import Service is running - 100GB file limit supported");
     }
 }

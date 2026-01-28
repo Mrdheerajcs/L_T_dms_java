@@ -11,9 +11,9 @@ import com.dmsBackend.response.AllEmployeeRoleResponse;
 import com.dmsBackend.response.EmployeeRoleResponse;
 import com.dmsBackend.service.EmployeeRoleService;
 import com.dmsBackend.service.EmployeeService;
-import com.dmsBackend.service.RoleMasterService;
 import com.dmsBackend.utils.AuditLogUtil;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
@@ -25,12 +25,11 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 public class EmployeeRoleServiceImpl implements EmployeeRoleService {
-    @Autowired
-    private EmployeeService employeeService;
 
     @Autowired
-    private RoleMasterService roleMasterService;
+    private EmployeeService employeeService;
 
     @Autowired
     private RoleMasterRepository roleMasterRepository;
@@ -44,32 +43,22 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
     @Autowired
     private AuditLogUtil auditLogUtil;
 
-
+    // ======================= UPDATE EMPLOYEE ROLE =======================
     @Override
     public EmployeeRole updateEmployeeRole(Employee employee, RoleMaster role, Employee currentUser) {
-        // Validate the role name
-//        if (roleName == null || roleName.isEmpty()) {
-//            throw new IllegalArgumentException("Role name must not be null or empty.");
-//        }
 
-        // Find the role by name
-//        RoleMaster role = roleMasterRepository.findByRole(roleName).get();
-        EmployeeRole employeeRole = new EmployeeRole();
-//        Employee employee;
-//        Integer employeeId = Integer.parseInt(identifier);
-//        employee = employeeService.findById(employeeId);
+        log.info("API CALL → Update Employee Role | employeeId={} role={}",
+                employee.getId(), role != null ? role.getRole() : "null");
 
-//        if (employee == null) {
-//            throw new ResourceNotFoundException("Employee not found for identifier: " + identifier);
-//        }
         if (role != null) {
             if (employee.getRole() == null) {
                 employee.setRole(role);
             }
-            // Create or update the EmployeeRole record
+
+            EmployeeRole employeeRole = new EmployeeRole();
             employeeRole.setEmpId(employee);
             employeeRole.setRoleId(role);
-            employeeRole.setActive(true); // Assume active by default
+            employeeRole.setActive(true);
             employeeRole.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
             employeeRole.setUpdatedBy(currentUser);
 
@@ -77,30 +66,51 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                 employeeRole.setCreatedOn(new Timestamp(System.currentTimeMillis()));
                 employeeRole.setCreatedBy(currentUser);
             }
+
+            EmployeeRole savedRole = employeeRoleRepository.save(employeeRole);
+
+            log.info("SUCCESS → Employee Role Updated | employeeId={} employeeName={} role={}",
+                    employee.getId(), employee.getName(), role.getRole());
+
+            return savedRole;
         } else {
+            log.info("FAILED → Update Employee Role | employeeId={} reason=Role not found", employee.getId());
             throw new ResourceNotFoundException("Role not found for Role: " + role.getRole());
         }
-        return employeeRoleRepository.save(employeeRole);
-
     }
 
-
+    // ======================= CREATE OR UPDATE EMPLOYEE ROLE =======================
     @Override
     @Transactional
     public EmployeeRole createOrUpdateEmployeeRole(Integer empId, Integer roleId, HttpServletRequest request) {
+
+        log.info("API CALL → Create/Update Employee Role | employeeId={} roleId={}", empId, roleId);
+
         try {
-            // ✅ Get the current authenticated user
             User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
             Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
 
             if (currentEmployee == null) {
+                log.info("FAILED → Create/Update Employee Role | employeeId={} reason=Current user not found", empId);
+
+                auditLogUtil.logAction(
+                        currentEmployee,
+                        "ManageEmployeeRoles",
+                        "Update Role",
+                        "Failure",
+                        empId,
+                        null,
+                        empId,
+                        Map.of("error", "Current user not found", "roleId", roleId),
+                        request
+                );
                 throw new RuntimeException("Current user not found");
             }
 
-            // ✅ Fetch existing employee (before update) to capture old data
             Employee emp = employeeRepository.findById(empId)
                     .orElseThrow(() -> {
-                        // 🔴 Audit failure log - Employee not found
+                        log.info("FAILED → Create/Update Employee Role | employeeId={} reason=Employee not found", empId);
+
                         auditLogUtil.logAction(
                                 currentEmployee,
                                 "ManageEmployeeRoles",
@@ -117,7 +127,9 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
             RoleMaster role = roleMasterRepository.findById(roleId)
                     .orElseThrow(() -> {
-                        // 🔴 Audit failure log - Role not found
+                        log.info("FAILED → Create/Update Employee Role | employeeId={} roleId={} reason=Role not found",
+                                empId, roleId);
+
                         auditLogUtil.logAction(
                                 currentEmployee,
                                 "ManageEmployeeRoles",
@@ -132,17 +144,14 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                         return new RuntimeException("Role not found with id " + roleId);
                     });
 
-            // ✅ Capture all existing roles for this employee (before update)
             List<EmployeeRole> allExistingRoles = employeeRoleRepository.findByEmpId_Id(empId);
             List<String> existingRoleNames = allExistingRoles.stream()
                     .filter(EmployeeRole::isActive)
                     .map(er -> er.getRoleId().getRole())
                     .toList();
 
-            // Check if this specific role already exists for this employee
             Optional<EmployeeRole> existingEmployeeRole = employeeRoleRepository.findByEmpId_IdAndRoleId_Id(empId, roleId);
 
-            // ✅ Capture previous data (with multiple roles context)
             Map<String, Object> previousData = Map.of(
                     "name", emp.getName(),
                     "email", emp.getEmail(),
@@ -153,14 +162,17 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
             EmployeeRole result = existingEmployeeRole
                     .map(existing -> {
-                        // Updating existing role
+                        log.debug("Updating existing role for employee {}: {} -> {}",
+                                emp.getName(), existing.getRoleId().getRole(), role.getRole());
+
                         existing.setActive(true);
                         existing.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
                         existing.setUpdatedBy(currentEmployee);
                         return employeeRoleRepository.save(existing);
                     })
                     .orElseGet(() -> {
-                        // Creating new role
+                        log.debug("Creating new role for employee {}: {}", emp.getName(), role.getRole());
+
                         EmployeeRole newRole = new EmployeeRole();
                         newRole.setEmpId(emp);
                         newRole.setRoleId(role);
@@ -170,17 +182,15 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                         return employeeRoleRepository.save(newRole);
                     });
 
-            // ✅ Capture updated roles list (after update)
             List<EmployeeRole> updatedRoles = employeeRoleRepository.findByEmpId_Id(empId);
             List<String> updatedRoleNames = updatedRoles.stream()
                     .filter(EmployeeRole::isActive)
                     .map(er -> er.getRoleId().getRole())
                     .collect(Collectors.toList());
 
-            // ✅ Create final audit data with both before and after roles
             Map<String, Object> finalAuditData = new HashMap<>(previousData);
             finalAuditData.put("newRoles", updatedRoleNames);
-            // ✅ Audit success log
+
             auditLogUtil.logAction(
                     currentEmployee,
                     "ManageEmployeeRoles",
@@ -193,14 +203,17 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                     request
             );
 
+            log.info("SUCCESS → Employee Role Created/Updated | employeeId={} employeeName={} role={}",
+                    empId, emp.getName(), role.getRole());
+
             return result;
 
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("FAILED → Create/Update Employee Role | employeeId={} roleId={} error={}",
+                    empId, roleId, e.getMessage(), e);
 
-            // 🔴 Audit error log (for unexpected exceptions)
             auditLogUtil.logAction(
-                    null, // currentEmployee might not be available in catch block
+                    null,
                     "ManageEmployeeRoles",
                     "Update Role",
                     "Error",
@@ -211,27 +224,40 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                     request
             );
 
-            throw e; // Re-throw the exception to maintain original behavior
+            throw e;
         }
     }
 
+    // ======================= FIND ALL =======================
     @Override
     public List<EmployeeRole> findAll() {
-        return employeeRoleRepository.findAll();
+
+        log.info("API CALL → Get All Employee Roles");
+
+        List<EmployeeRole> allRoles = employeeRoleRepository.findAll();
+
+        log.info("SUCCESS → Retrieved {} Employee Roles", allRoles.size());
+
+        return allRoles;
     }
 
-
+    // ======================= CHANGE ROLE STATUS =======================
     @Transactional
-    public String changeRoleStatus(Integer empId, Integer roleId, boolean isActive, Employee updatedByEmployee, HttpServletRequest request) {
+    public String changeRoleStatus(Integer empId, Integer roleId, boolean isActive,
+                                   Employee updatedByEmployee, HttpServletRequest request) {
+
+        log.info("API CALL → Change Role Status | employeeId={} roleId={} newStatus={}",
+                empId, roleId, isActive);
+
         try {
-            // ✅ Get the current authenticated user (if updatedByEmployee is null)
             Employee currentEmployee = updatedByEmployee;
             if (currentEmployee == null) {
                 User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
                 currentEmployee = employeeService.findByEmail(currentUser.getUsername());
 
                 if (currentEmployee == null) {
-                    // 🔴 Audit failure log - Current user not found
+                    log.info("FAILED → Change Role Status | employeeId={} reason=Current user not found", empId);
+
                     auditLogUtil.logAction(
                             null,
                             "ManageEmployeeRoles",
@@ -247,10 +273,10 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                 }
             }
 
-            // ✅ Fetch employee details for audit
             Optional<Employee> empOpt = employeeRepository.findById(empId);
             if (empOpt.isEmpty()) {
-                // 🔴 Audit failure log - Employee not found
+                log.info("FAILED → Change Role Status | employeeId={} reason=Employee not found", empId);
+
                 auditLogUtil.logAction(
                         currentEmployee,
                         "ManageEmployeeRoles",
@@ -267,11 +293,12 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
             Employee employee = empOpt.get();
 
-            // ✅ Find the EmployeeRole entity
             Optional<EmployeeRole> employeeRoleOpt = employeeRoleRepository.findByEmpId_IdAndRoleId_Id(empId, roleId);
 
             if (employeeRoleOpt.isEmpty()) {
-                // 🔴 Audit failure log - Role not found for employee
+                log.info("FAILED → Change Role Status | employeeId={} roleId={} reason=Role not found for employee",
+                        empId, roleId);
+
                 auditLogUtil.logAction(
                         currentEmployee,
                         "ManageEmployeeRoles",
@@ -280,23 +307,21 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                         empId,
                         employee.getName(),
                         empId,
-                        Map.of("error", "Role not found for the employee", "employeeName", employee.getName(), "roleId", roleId, "requestedStatus", isActive),
+                        Map.of("error", "Role not found for the employee", "employeeName", employee.getName(),
+                                "roleId", roleId, "requestedStatus", isActive),
                         request
                 );
                 return "Role not found for the employee.";
             }
 
-            // Get the EmployeeRole object
             EmployeeRole employeeRole = employeeRoleOpt.get();
 
-            // ✅ Capture all existing roles for this employee (before status change)
             List<EmployeeRole> allExistingRoles = employeeRoleRepository.findByEmpId_Id(empId);
             List<String> existingActiveRoles = allExistingRoles.stream()
                     .filter(EmployeeRole::isActive)
                     .map(er -> er.getRoleId().getRole())
                     .toList();
 
-            // ✅ Capture previous data (before status change)
             Map<String, Object> previousData = Map.of(
                     "name", employee.getName(),
                     "email", employee.getEmail(),
@@ -305,26 +330,21 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                     "department", employee.getDepartment() != null ? employee.getDepartment().getName() : null
             );
 
-            // Update the status
             employeeRole.setActive(isActive);
             employeeRole.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
             employeeRole.setUpdatedBy(currentEmployee);
 
-            // Save the updated entity
             employeeRoleRepository.save(employeeRole);
 
-            // ✅ Capture updated roles list (after status change)
             List<EmployeeRole> updatedRoles = employeeRoleRepository.findByEmpId_Id(empId);
             List<String> updatedActiveRoles = updatedRoles.stream()
                     .filter(EmployeeRole::isActive)
                     .map(er -> er.getRoleId().getRole())
                     .collect(Collectors.toList());
 
-            // ✅ Create final audit data with both before and after roles
             Map<String, Object> finalAuditData = new HashMap<>(previousData);
             finalAuditData.put("newRoles", updatedActiveRoles);
 
-            // ✅ Audit success log
             auditLogUtil.logAction(
                     currentEmployee,
                     "ManageEmployeeRoles",
@@ -337,14 +357,17 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                     request
             );
 
+            log.info("SUCCESS → Role Status Changed | employeeId={} employeeName={} roleId={} newStatus={}",
+                    empId, employee.getName(), roleId, isActive);
+
             return "Role status updated successfully.";
 
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("FAILED → Change Role Status | employeeId={} roleId={} error={}",
+                    empId, roleId, e.getMessage(), e);
 
-            // 🔴 Audit error log (for unexpected exceptions)
             auditLogUtil.logAction(
-                    updatedByEmployee, // Use the passed employee or null
+                    updatedByEmployee,
                     "ManageEmployeeRoles",
                     "Update Role",
                     "Error",
@@ -359,88 +382,102 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
         }
     }
 
+    // ======================= GET EMPLOYEE WITH ROLES BY ID =======================
     public EmployeeRoleResponse getEmployeeWithRolesById(Integer employeeId) {
-        // Fetch the employee by ID
+
+        log.info("API CALL → Get Employee With Roles | employeeId={}", employeeId);
+
         Employee employee = employeeRepository.findById(employeeId)
-                .orElseThrow(() -> new RuntimeException("Employee with ID " + employeeId + " not found."));
+                .orElseThrow(() -> {
+                    log.info("FAILED → Get Employee With Roles | employeeId={} reason=Employee not found", employeeId);
+                    return new RuntimeException("Employee with ID " + employeeId + " not found.");
+                });
 
-        // Fetch roles for the employee from EmployeeRole repository
         List<EmployeeRole> employeeRoles = employeeRoleRepository.findAllRolesByEmployeeId(employeeId);
-
-        // Extract role names from EmployeeRole
         List<String> roleNamesList = employeeRoles.stream()
                 .map(role -> role.getRoleId() != null ? role.getRoleId().getRole() : "Unknown Role")
                 .collect(Collectors.toList());
 
-        // Construct and return EmployeeRoleResponse
+        log.info("SUCCESS → Retrieved Employee With Roles | employeeId={} name={} roles={}",
+                employeeId, employee.getName(), roleNamesList);
+
         return new EmployeeRoleResponse(
                 employee.getId(),
                 employee.getName(),
                 employee.getBranch() != null ? employee.getBranch().getName() : null,
                 employee.getDepartment() != null ? employee.getDepartment().getName() : null,
-                employee.getRole() != null ? employee.getRole().getRole() : null, // Primary role
-                roleNamesList, // List of role names
+                employee.getRole() != null ? employee.getRole().getRole() : null,
+                roleNamesList,
                 employee.isActive() ? "Active" : "Inactive",
                 employee.getCreatedOn(),
                 employee.getUpdatedOn(),
                 employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
-                employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null, // Added createdByName
+                employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null,
                 employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
-                employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null, // Added updatedByName
+                employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null,
                 employee.getMobile(),
                 employee.getEmail()
         );
     }
 
+    // ======================= GET EMPLOYEE WITH ACTIVE ROLES BY ID =======================
     @Override
     public EmployeeRoleResponse getEmployeeWithActiveRolesById(Integer empId) {
-        Employee employee = employeeRepository.findById(empId)
-                .orElseThrow(() -> new RuntimeException("Employee with ID " + empId + " not found."));
 
-        // Fetch active roles for the employee from EmployeeRole
+        log.info("API CALL → Get Employee With Active Roles | employeeId={}", empId);
+
+        Employee employee = employeeRepository.findById(empId)
+                .orElseThrow(() -> {
+                    log.info("FAILED → Get Employee With Active Roles | employeeId={} reason=Employee not found", empId);
+                    return new RuntimeException("Employee with ID " + empId + " not found.");
+                });
+
         List<EmployeeRole> employeeRoles = employeeRoleRepository.findByEmpIdAndActive(empId);
         List<String> roleNamesList = employeeRoles.stream()
-                .map(role -> role.getRoleId().getRole()) // Getting role names
+                .map(role -> role.getRoleId().getRole())
                 .collect(Collectors.toList());
+
+        log.info("SUCCESS → Retrieved Employee With Active Roles | employeeId={} name={} activeRoles={}",
+                empId, employee.getName(), roleNamesList);
 
         return new EmployeeRoleResponse(
                 employee.getId(),
                 employee.getName(),
                 employee.getBranch() != null ? employee.getBranch().getName() : null,
                 employee.getDepartment() != null ? employee.getDepartment().getName() : null,
-                employee.getRole() != null ? employee.getRole().getRole() : null, // Single role if applicable
-                roleNamesList, // List of role names
+                employee.getRole() != null ? employee.getRole().getRole() : null,
+                roleNamesList,
                 employee.isActive() ? "Active" : "Inactive",
                 employee.getCreatedOn(),
                 employee.getUpdatedOn(),
                 employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
-                employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null, // Added createdByName
+                employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null,
                 employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
-                employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null, // Added updatedByName
+                employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null,
                 employee.getMobile(),
                 employee.getEmail()
         );
     }
 
+    // ======================= GET ALL EMPLOYEES WITH ROLES =======================
     @Override
     public List<AllEmployeeRoleResponse> getAllEmployeesWithRoles() {
-        // Fetch all employees (already roughly ordered from DB)
+
+        log.info("API CALL → Get All Employees With Roles");
+
         List<Employee> employees = employeeRepository.findByRoleIsNotNullOrdered();
 
-        // Transform and sort by updatedOn desc
-        return employees.stream()
+        List<AllEmployeeRoleResponse> responses = employees.stream()
                 .map(employee -> {
-                    // Fetch all EmployeeRole records for this employee
                     List<EmployeeRole> employeeRoles = employeeRoleRepository.findAllRolesByEmployeeId(employee.getId());
 
-                    // Create response object
                     AllEmployeeRoleResponse response = new AllEmployeeRoleResponse(
                             employee.getId(),
                             employee.getName(),
                             employee.getBranch() != null ? employee.getBranch().getName() : null,
                             employee.getDepartment() != null ? employee.getDepartment().getName() : null,
                             employee.getRole() != null ? employee.getRole().getRole() : null,
-                            null, // placeholder for employeeRoles
+                            null,
                             employee.isActive() ? "Active" : "Inactive",
                             employee.getCreatedOn(),
                             employee.getUpdatedOn(),
@@ -452,60 +489,54 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
                             employee.getEmail()
                     );
 
-                    // Set roles
                     response.setEmployeeRoles(employeeRoles);
-
                     return response;
                 })
                 .sorted(Comparator.comparing(AllEmployeeRoleResponse::getUpdatedOn).reversed())
                 .collect(Collectors.toList());
+
+        log.info("SUCCESS → Retrieved {} Employees With Roles", responses.size());
+
+        return responses;
     }
 
+    // ======================= GET EMPLOYEES BY BRANCH ID =======================
     @Override
     public List<AllEmployeeRoleResponse> getEmployeesByBranchId(Integer branchId) {
-        // Fetch employees by branch ID directly from repository
+
+        log.info("API CALL → Get Employees By Branch | branchId={}", branchId);
+
         List<Employee> employees = employeeRepository.findByBranch_IdAndRoleNotNull(branchId);
 
-        return employees.stream()
+        List<AllEmployeeRoleResponse> responses = employees.stream()
                 .map(employee -> {
-                    // Fetch all EmployeeRole records for this employee
                     List<EmployeeRole> employeeRoles = employeeRoleRepository.findAllRolesByEmployeeId(employee.getId());
 
-                    // Create response object
                     AllEmployeeRoleResponse response = new AllEmployeeRoleResponse(
-                            employee.getId().intValue(), // Convert Long to Integer if needed
+                            employee.getId().intValue(),
                             employee.getName(),
                             employee.getBranch() != null ? employee.getBranch().getName() : null,
                             employee.getDepartment() != null ? employee.getDepartment().getName() : null,
                             employee.getRole() != null ? employee.getRole().getRole() : null,
-                            null, // We'll set employee roles after constructing the response object
+                            null,
                             employee.isActive() ? "Active" : "Inactive",
                             employee.getCreatedOn(),
                             employee.getUpdatedOn(),
                             employee.getCreatedBy() != null ? employee.getCreatedBy().getId() : null,
-                            employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null, // Added createdByName
+                            employee.getCreatedBy() != null ? employee.getCreatedBy().getName() : null,
                             employee.getUpdatedBy() != null ? employee.getUpdatedBy().getId() : null,
-                            employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null, // Added updatedByName
+                            employee.getUpdatedBy() != null ? employee.getUpdatedBy().getName() : null,
                             employee.getMobile(),
                             employee.getEmail()
                     );
 
-                    // Set the employee roles after the response object has been created
                     response.setEmployeeRoles(employeeRoles);
-
                     return response;
                 })
                 .collect(Collectors.toList());
+
+        log.info("SUCCESS → Retrieved {} Employees for Branch ID: {}", responses.size(), branchId);
+
+        return responses;
     }
-
-
-
-
 }
-
-
-
-
-
-
-

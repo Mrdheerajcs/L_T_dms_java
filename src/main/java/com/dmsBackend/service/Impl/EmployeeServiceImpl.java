@@ -99,6 +99,8 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Override
     @Transactional
     public Employee create(Employee employee) {
+        log.info("API CALL → Create Employee | email={}", employee.getEmail());
+
         // Set timestamps
         employee.setCreatedOn(Helper.getCurrentTimeStamp());
         employee.setUpdatedOn(Helper.getCurrentTimeStamp());
@@ -118,11 +120,19 @@ public class EmployeeServiceImpl implements EmployeeService {
         employee.setPassword(passwordEncoder.encode(employee.getPassword()));
 
         // Save the employee
-        return employeeRepository.save(employee);
+        Employee savedEmployee = employeeRepository.save(employee);
+
+        log.info("SUCCESS → Employee Created | id={} name={} employeeId={}",
+                savedEmployee.getId(), savedEmployee.getName(), savedEmployee.getEmployeeId());
+
+        return savedEmployee;
     }
+
     @Override
     @Transactional
     public Employee save(Employee employee) {
+        log.info("API CALL → Save/Update Employee | id={} name={}", employee.getId(), employee.getName());
+
         // Fetch the existing employee from the database
         Employee existingEmployee = employeeRepository.findById(employee.getId())
                 .orElseThrow(() -> new RuntimeException("Employee Not Found"));
@@ -161,14 +171,22 @@ public class EmployeeServiceImpl implements EmployeeService {
         employee.setActive(existingEmployee.isActive());
 
         // Save and return the updated employee
-        return employeeRepository.save(employee);
+        Employee savedEmployee = employeeRepository.save(employee);
+
+        log.info("SUCCESS → Employee Saved | id={} name={}", savedEmployee.getId(), savedEmployee.getName());
+
+        return savedEmployee;
     }
+
     @Override
     @Transactional
     public ApiResponse<Employee> updateEmployeeDetails(Integer employeeId, String name, String email, String mobile,
                                                        Integer branchId, Integer departmentId) {
+        log.info("API CALL → Update Employee Details | id={}", employeeId);
+
         Optional<Employee> employeeOptional = employeeRepository.findById(employeeId);
         if (employeeOptional.isEmpty()) {
+            log.error("FAILED → Update Employee Details | id={} reason=Employee Not Found", employeeId);
             return ResponseUtils.createNotFoundResponse("Employee not found", HttpStatus.NOT_FOUND.value());
         }
 
@@ -197,6 +215,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         if (branchId != null && (employee.getBranch() == null || !branchId.equals(employee.getBranch().getId()))) {
             Optional<BranchMaster> branchOptional = branchMasterRepository.findById(branchId);
             if (branchOptional.isEmpty()) {
+                log.error("FAILED → Update Employee Details | id={} reason=Branch Not Found", employeeId);
                 return ResponseUtils.createNotFoundResponse("Branch not found", HttpStatus.NOT_FOUND.value());
             }
             employee.setBranch(branchOptional.get());
@@ -207,6 +226,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         if (departmentId != null && (employee.getDepartment() == null || !departmentId.equals(employee.getDepartment().getId()))) {
             Optional<DepartmentMaster> departmentOptional = departmentMasterRepository.findById(departmentId);
             if (departmentOptional.isEmpty()) {
+                log.error("FAILED → Update Employee Details | id={} reason=Department Not Found", employeeId);
                 return ResponseUtils.createNotFoundResponse("Department not found", HttpStatus.NOT_FOUND.value());
             }
             employee.setDepartment(departmentOptional.get());
@@ -230,30 +250,44 @@ public class EmployeeServiceImpl implements EmployeeService {
             notificationService.createEmployeeUpdateNotification(employee, "PROFILE_UPDATE", changedFields);
         }
 
+        log.info("SUCCESS → Employee Details Updated | id={} name={}", employeeId, employee.getName());
+
         return ResponseUtils.createSuccessResponse(employee, new TypeReference<>() {});
     }
 
 
     @Override
     public Employee findByEmail(String email) {
+        log.info("API CALL → Find Employee By Email | email={}", email);
+
         return employeeRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("Employee not found with email: " + email));
     }
 
     @Override
     public void deleteByIdEmployee(Integer id) {
+        log.info("API CALL → Delete Employee | id={}", id);
+
         employeeRepository.deleteById(id);
+
+        log.info("SUCCESS → Employee Deleted | id={}", id);
     }
 
     @Override
     public List<Employee> findAllEmployee() {
-//        return employeeRepository.findAll();
-        return employeeRepository.findEmployeesOrdered();
+        log.info("API CALL → Get All Employees");
+
+        List<Employee> employees = employeeRepository.findEmployeesOrdered();
+        log.info("SUCCESS → Retrieved {} employees", employees.size());
+
+        return employees;
     }
 
 
     @Override
     public Employee findById(Integer id) {
+        log.info("API CALL → Get Employee By ID | id={}", id);
+
         return employeeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found", "Id", id));
     }
@@ -261,10 +295,14 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public Employee updateEmployeeStatus(Integer id, boolean isActive, HttpServletRequest request) {
+        log.info("API CALL → Employee Status Update | id={} newStatus={}", id, isActive);
+
         // 🔹 Try to find the employee
         Employee employee = employeeRepository.findById(id)
                 .orElseThrow(() -> {
                     // 🔹 Failure log
+                    log.error("FAILED → Status Update | id={} reason=Employee Not Found", id);
+
                     auditLogUtil.logAction(
                             currentUser.getCurrentEmployeeOrThrow(),  // employee performing action
                             "Employees",                             // form/page
@@ -310,26 +348,34 @@ public class EmployeeServiceImpl implements EmployeeService {
                 request
         );
 
+        log.info("SUCCESS → Employee Status Updated | id={} name={} oldStatus={} newStatus={}",
+                id, updatedEmployee.getName(), !isActive, isActive);
+
         return updatedEmployee;
     }
 
     @Override
     @Transactional
     public void updateLanguageOnly(Integer employeeId, Long languageId) {
+        log.info("API CALL → Update Employee Language | employeeId={} languageId={}", employeeId, languageId);
+
         Employee employee = employeeRepository.findById(employeeId).orElse(null);
         if (employee != null) {
             LanguageMaster language = languageMasterRepository.findById(languageId).orElse(null);
             if (language != null) {
                 employee.setLanguage(language);
                 employeeRepository.save(employee);
+                log.info("SUCCESS → Employee Language Updated | employeeId={} language={}",
+                        employeeId, language.getName());
             }
         }
-
     }
 
 
     @Override
     public Employee updateEmployeeRoleByName(Integer id, String roleName, HttpServletRequest request) {
+        log.info("API CALL → Update Employee Role | id={} roleName={}", id, roleName);
+
         try {
             // ✅ Get the current authenticated user
             User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
@@ -455,9 +501,12 @@ public class EmployeeServiceImpl implements EmployeeService {
 
             notificationService.createRoleAssignmentNotification(employee, newRole, currentEmployee);
 
+            log.info("SUCCESS → Employee Role Updated | id={} name={} newRole={}", id, employee.getName(), roleName);
+
             return employee;
 
         } catch (Exception e) {
+            log.error("ERROR → Update Employee Role | id={} reason={}", id, e.getMessage());
             e.printStackTrace();
 
             // 🔴 Audit error log (for unexpected exceptions)
@@ -479,6 +528,8 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public void updateEmployeeRoleByEmail(String email, Integer roleId) {
+        log.info("API CALL → Update Employee Role By Email | email={} roleId={}", email, roleId);
+
         Optional<Employee> optionalEmployee = employeeRepository.findByEmail(email);
 
         if (optionalEmployee.isEmpty()) {
@@ -521,11 +572,18 @@ public class EmployeeServiceImpl implements EmployeeService {
 
         // Save the updated employee with the new role
         employeeRepository.save(employee);
+
+        log.info("SUCCESS → Employee Role Updated By Email | email={} newRole={}", email, newRole.getRole());
     }
 
     @Override
     public List<EmployeeDTO> findEmployeesByBranch(BranchMaster branch) {
+        log.info("API CALL → Get Employees By Branch | branchId={} branchName={}",
+                branch.getId(), branch.getName());
+
         List<Employee> employees = employeeRepository.findByBranchOrdered(branch);
+        log.info("SUCCESS → Retrieved {} employees for branch {}", employees.size(), branch.getName());
+
         return employees.stream()
                 .map(this::mapToDTO)
                 .toList();
@@ -534,55 +592,86 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public List<Employee> getEmployeesByRoleIsNullById(Integer id) {
+        log.info("API CALL → Get Employees By Role Is Null By ID | id={}", id);
         return employeeRepository.findByIdAndRoleIsNull(id);
     }
 
     @Override
     public List<Employee> getEmployeesByRoleIsNull() {
-        return employeeRepository.findByRoleIsNullOrdered();
+        log.info("API CALL → Get Employees With Null Role");
+
+        List<Employee> employees = employeeRepository.findByRoleIsNullOrdered();
+        log.info("SUCCESS → Retrieved {} employees with null role", employees.size());
+        return employees;
     }
 
     @Override
     public List<Employee> getAllWithoutNullRole() {
-        return employeeRepository.findAllByRoleIsNotNull();
+        log.info("API CALL → Get All Employees Without Null Role");
+
+        List<Employee> employees = employeeRepository.findAllByRoleIsNotNull();
+        log.info("SUCCESS → Retrieved {} employees with non-null role", employees.size());
+        return employees;
     }
 
     @Override
     public List<Employee> findAllByRoleIsNotNullAndDepartment(DepartmentMaster department) {
+        log.info("API CALL → Get Employees With Non-Null Role By Department | departmentId={}", department.getId());
         return employeeRepository.findAllByRoleIsNotNullAndDepartment(department);
     }
 
     @Override
     public List<Employee> findAllByRoleIsNotNullAndBranch(BranchMaster branchId) {
+        log.info("API CALL → Get Employees With Non-Null Role By Branch | branchId={}", branchId.getId());
         return employeeRepository.findAllByRoleIsNotNullAndBranch(branchId);
     }
 
     @Override
     public long countEmployeesByRoleNull() {
-        return employeeRepository.countByRoleIsNull();
+        log.info("API CALL → Count Employees With Null Role");
+
+        long count = employeeRepository.countByRoleIsNull();
+        log.info("SUCCESS → Counted {} employees with null role", count);
+        return count;
     }
 
     @Override
     public long countEmployeesByRoleNotNull() {
-        return employeeRepository.countByRoleIsNotNull();
+        log.info("API CALL → Count Employees With Non-Null Role");
+
+        long count = employeeRepository.countByRoleIsNotNull();
+        log.info("SUCCESS → Counted {} employees with non-null role", count);
+        return count;
     }
 
     @Override
     public long countEmployeesByRole(String roleName) {
+        log.info("API CALL → Count Employees By Role | roleName={}", roleName);
+
         RoleMaster role = roleMasterRepository.findByRole(roleName)
                 .orElseThrow(() -> new RuntimeException("Role not found: " + roleName));
-        return employeeRepository.countByRole(role);
+
+        long count = employeeRepository.countByRole(role);
+        log.info("SUCCESS → Counted {} employees with role {}", count, roleName);
+        return count;
     }
 
     @Override
     public List<Employee> findEmployeesByRole(String roleName) {
+        log.info("API CALL → Get Employees By Role | roleName={}", roleName);
+
         RoleMaster role = roleMasterRepository.findByRole(roleName)
                 .orElseThrow(() -> new RuntimeException("Role not found: " + roleName));
-        return employeeRepository.findByRole(role);
+
+        List<Employee> employees = employeeRepository.findByRole(role);
+        log.info("SUCCESS → Retrieved {} employees with role {}", employees.size(), roleName);
+        return employees;
     }
 
     @Override
     public void changePassword(String email, String currentPassword, String newPassword) {
+        log.info("API CALL → Change Password | email={}", email);
+
         Employee employee = findByEmail(email);
         if (employee == null) {
             throw new RuntimeException("Employee not found with email: " + email);
@@ -596,8 +685,13 @@ public class EmployeeServiceImpl implements EmployeeService {
         // Set the new password (make sure to encode it)
         employee.setPassword(passwordEncoder.encode(newPassword));
         employeeRepository.save(employee);
+
+        log.info("SUCCESS → Password Changed | email={}", email);
     }
+
     public EmployeeRole updateEmployeeRole(Employee employee, RoleMaster role, Employee currentUser) {
+        log.debug("Updating Employee Role | employeeId={} role={}", employee.getId(), role.getRole());
+
         // Validate the role name
 //        if (roleName == null || roleName.isEmpty()) {
 //            throw new IllegalArgumentException("Role name must not be null or empty.");
@@ -637,11 +731,14 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public List<Employee> findEmployeesWithNullRoleByBranch(BranchMaster branch) {
+        log.info("API CALL → Get Employees With Null Role By Branch | branchId={}", branch.getId());
         return employeeRepository.findByRoleIsNullAndBranchOrdered(branch);
     }
 
     @Override
     public EmployeeDTO mapToDTO(Employee employee) {
+        log.debug("Mapping Employee to DTO | employeeId={} name={}", employee.getId(), employee.getName());
+
         if (employee == null) return null;
 
         EmployeeDTO dto = new EmployeeDTO();
@@ -679,11 +776,15 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public List<Employee> findEmployeesWithNullRole() {
+        log.info("API CALL → Get Employees With Null Role");
         return employeeRepository.findByRoleIsNullOrdered();
     }
 
     @Override
     public ApiResponse<List<EmployeeDTO>> findEmployeesByDepartment(DepartmentMaster department) {
+        log.info("API CALL → Get Employees By Department | departmentId={} departmentName={}",
+                department.getId(), department.getName());
+
         if (department == null) {
             throw new IllegalArgumentException("Department cannot be null");
         }
@@ -696,6 +797,8 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .map(this::mapToDTO) // Convert each Employee to EmployeeDTO
                 .toList();
 
+        log.info("SUCCESS → Retrieved {} employees for department {}", resp.size(), department.getName());
+
         // Return the success response
         return ResponseUtils.createSuccessResponse(resp, new TypeReference<>() {});
     }
@@ -704,21 +807,32 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public ApiResponse<List<Employee>>findEmployeeByCreatedByEmp(Employee employee){
+        log.info("API CALL → Get Employees By Creator | creatorId={}", employee.getId());
+
         if (employee == null){
             throw new IllegalArgumentException("Employee Id Cannot be null");
         }
         List<Employee>employeeList = employeeRepository.findEmployeesByCreatedBy(employee);
+
+        log.info("SUCCESS → Retrieved {} employees created by employee {}", employeeList.size(), employee.getId());
+
         return ResponseUtils.createSuccessResponse(employeeList, new TypeReference<>() {
         });
     }
 
     @Override
     public List<Employee> findEmployeesWithNullRoleByDepartment(DepartmentMaster department) {
+        log.info("API CALL → Get Employees With Null Role By Department | departmentId={}", department.getId());
         return employeeRepository.findByRoleIsNullAndDepartmentOrdered(department);
     }
 
     @Override
     public ApiResponse<FileResponse> getFilteredEmployeesApiResponse(EmployeeFilterRequest employeeFilterRequest) {
+        log.info("API CALL → Get Filtered Employees Report | docType={} branchId={} departmentId={}",
+                employeeFilterRequest.getDocType(),
+                employeeFilterRequest.getDepartmentMasterBranchId(),
+                employeeFilterRequest.getDepartmentMasterId());
+
         List<EmployeeResponse> employeeResponses = employeeRepository.findByFilters(
                         employeeFilterRequest.getDepartmentMasterBranchId(),
                         employeeFilterRequest.getDepartmentMasterId(),
@@ -729,12 +843,19 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .map(this::mapToEmployeeResponse) // Ensure mapToEmployeeResponse is defined in this class
                 .collect(Collectors.toList());
 
+        log.info("Filtered {} employees for report", employeeResponses.size());
+
         try {
             FileResponse fileResponse = generateDocument(employeeResponses, employeeFilterRequest);
+            log.info("SUCCESS → Generated {} report with {} employees",
+                    employeeFilterRequest.getDocType(), employeeResponses.size());
+
             return ResponseUtils.createSuccessResponse(fileResponse, new TypeReference<FileResponse>() {});
         } catch (IllegalArgumentException e) {
+            log.error("FAILED → Generate Report | reason={}", e.getMessage());
             return ResponseUtils.createFailureResponse(null, new TypeReference<FileResponse>() {}, e.getMessage(), HttpStatus.BAD_REQUEST.value());
         } catch (Exception e) {
+            log.error("FAILED → Generate Report | reason={}", e.getMessage());
             return ResponseUtils.createFailureResponse(null, new TypeReference<FileResponse>() {}, "Error generating document: " + e.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR.value());
         }
     }
@@ -858,17 +979,23 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public Optional<ProfileImage> findByEmployee(Employee employee) {
+        log.debug("Finding Profile Image | employeeId={}", employee.getId());
         return profileImageRepository.findByEmployee(employee);
     }
 
     @Override
     public void saveProfileImage(ProfileImage profileImage) {
+        log.info("API CALL → Save Profile Image | employeeId={}", profileImage.getEmployee().getId());
         profileImageRepository.save(profileImage);
+        log.info("SUCCESS → Profile Image Saved | employeeId={}", profileImage.getEmployee().getId());
     }
 
     @Override
     @Transactional
     public void saveProfileImage(Employee employee, MultipartFile file) {
+        log.info("API CALL → Save Profile Image With File | employeeId={} fileName={}",
+                employee.getId(), file.getOriginalFilename());
+
         try {
             // Ensure the "ProfileStorage" directory exists inside the "documentStoragePath"
             Path profileStoragePath = Paths.get(documentStoragePath, "ProfileStorage");
@@ -896,7 +1023,10 @@ public class EmployeeServiceImpl implements EmployeeService {
             // Save profile image details in the database
             profileImageRepository.save(profileImage);
 
+            log.info("SUCCESS → Profile Image Saved | employeeId={} filePath={}", employee.getId(), fullPath);
+
         } catch (IOException e) {
+            log.error("FAILED → Save Profile Image | employeeId={} reason={}", employee.getId(), e.getMessage());
             throw new RuntimeException("Error saving profile image", e);
         }
     }
@@ -905,6 +1035,8 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Override
     @Transactional
     public Employee updateProfile(Employee employee, Integer loggedInEmployeeId) {
+        log.info("API CALL → Update Profile | employeeId={} updatedBy={}", employee.getId(), loggedInEmployeeId);
+
         Employee existingEmployee = employeeRepository.findById(employee.getId())
                 .orElseThrow(() -> new RuntimeException("Employee Not Found"));
 
@@ -918,10 +1050,18 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .orElseThrow(() -> new RuntimeException("Logged-in Employee Not Found"));
         existingEmployee.setUpdatedBy(updatedBy);
 
-        return employeeRepository.save(existingEmployee);
+        Employee savedEmployee = employeeRepository.save(existingEmployee);
+
+        log.info("SUCCESS → Profile Updated | employeeId={} name={}", savedEmployee.getId(), savedEmployee.getName());
+
+        return savedEmployee;
     }
+
     @Override
     public ApiResponse<Employee> switchEmployeeRole(String employeeIdentifier, String targetRoleName, Employee currentEmployee) {
+        log.info("API CALL → Switch Employee Role | employeeIdentifier={} targetRole={}",
+                employeeIdentifier, targetRoleName);
+
         // Find the employee
         Integer employeeId = Integer.parseInt(employeeIdentifier);
         Employee employee = findById(employeeId);
@@ -954,6 +1094,9 @@ public class EmployeeServiceImpl implements EmployeeService {
 
         // Save the updated employee
         Employee emp = employeeRepository.save(employee);
+
+        log.info("SUCCESS → Employee Role Switched | employeeId={} newRole={}", employeeId, targetRoleName);
+
         return ResponseUtils.createSuccessResponse(emp, new TypeReference<>() {});
     }
 
@@ -961,6 +1104,9 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public List<Employee> findByDepartmentAndRole(Integer departmentId, String roleName) {
+        log.info("API CALL → Find Employees By Department And Role | departmentId={} roleName={}",
+                departmentId, roleName);
+
         System.out.println("\n====== Finding Employees by Department and Role ======");
         System.out.println("Department ID: " + departmentId);
         System.out.println("Role Name: " + roleName);
@@ -981,8 +1127,14 @@ public class EmployeeServiceImpl implements EmployeeService {
                             ", Role: " + emp.getRole().getRole() + ")");
                 }
             }
+
+            log.info("SUCCESS → Found {} employees with role '{}' in department ID {}",
+                    employees.size(), roleName, departmentId);
+
             return employees;
         } catch (Exception e) {
+            log.error("FAILED → Find Employees By Department And Role | departmentId={} roleName={} reason={}",
+                    departmentId, roleName, e.getMessage());
             System.out.println("ERROR in findByDepartmentAndRole: " + e.getMessage());
             e.printStackTrace();
             throw e;
@@ -991,11 +1143,19 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public List<StatusCountByYearDto> getStatusCountsPerYear() {
-        return employeeRepository.getStatusCountGroupedByYear();
+        log.info("API CALL → Get Status Counts Per Year");
+
+        List<StatusCountByYearDto> counts = employeeRepository.getStatusCountGroupedByYear();
+
+        log.info("SUCCESS → Retrieved status counts for {} years", counts.size());
+
+        return counts;
     }
 
     @Override
     public Optional<Employee> findByEmailOrMobile(String identifier) {
+        log.info("API CALL → Find Employee By Email or Mobile | identifier={}", identifier);
+
         Optional<Employee> employeeByEmail = employeeRepository.findByEmail(identifier);
         if (employeeByEmail.isPresent()) {
             return employeeByEmail;
@@ -1006,12 +1166,15 @@ public class EmployeeServiceImpl implements EmployeeService {
             return employeeByMobile;
         }
 
+        log.info("No employee found with identifier: {}", identifier);
         return Optional.empty(); // user doesn't exist
     }
 
 
     @Override
     public void resetPassword(String email, String newPassword) {
+        log.info("API CALL → Reset Password | email={}", email);
+
         Employee employee = findByEmail(email);
         if (employee == null) {
             throw new RuntimeException("Employee not found with email: " + email);
@@ -1020,11 +1183,14 @@ public class EmployeeServiceImpl implements EmployeeService {
         employee.setPassword(passwordEncoder.encode(newPassword));
         employee.setUpdatedOn(Helper.getCurrentTimeStamp());
         employeeRepository.save(employee);
+
+        log.info("SUCCESS → Password Reset | email={}", email);
     }
 
 
     @Override
     public ApiResponse<List<EmployeeDTO>> getEmployeesOfCurrentUserBranchAndDepartment() {
+        log.info("API CALL → Get Employees Of Current User Branch and Department");
 
         // ✅ Get logged-in employee
         Employee loggedInEmployee = currentUser.getCurrentEmployeeOrThrow();
@@ -1044,6 +1210,8 @@ public class EmployeeServiceImpl implements EmployeeService {
                         department.getId()
                 );
 
+        log.info("Found {} employees in current user's branch and department", employees.size());
+
         // ✅ Map to DTO
         List<EmployeeDTO> response = employees.stream()
                 .map(this::mapToDTO)
@@ -1055,4 +1223,3 @@ public class EmployeeServiceImpl implements EmployeeService {
 
 
 }
-

@@ -9,6 +9,7 @@ import com.dmsBackend.service.LanguageMasterService;
 import com.dmsBackend.utils.AuditLogUtil;
 import com.dmsBackend.utils.CurrentUser;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 
 @Service
+@Slf4j
 public class LanguageMasterServiceImpl implements LanguageMasterService {
 
     @Autowired
@@ -28,16 +30,19 @@ public class LanguageMasterServiceImpl implements LanguageMasterService {
     @Autowired
     private AuditLogUtil auditLogUtil;
 
-    // ================= CREATE =================
+    // ======================= CREATE =======================
     @Override
     public LanguageMaster saveLanguageMaster(LanguageMasterRequest request,
                                              HttpServletRequest httpRequest) {
+
+        log.info("API CALL → Save Language | code={} name={}", request.getCode(), request.getName());
 
         // Duplicate check
         Optional<LanguageMaster> existing =
                 languageMasterRepository.findByCodeAndIsActiveTrue(request.getCode());
 
         if (existing.isPresent()) {
+            log.info("FAILED → Save Language | code={} reason=Duplicate code", request.getCode());
             throw new IllegalArgumentException("Language code already exists");
         }
 
@@ -50,6 +55,9 @@ public class LanguageMasterServiceImpl implements LanguageMasterService {
 
         try {
             LanguageMaster saved = languageMasterRepository.save(languageMaster);
+
+            log.info("SUCCESS → Language Saved | id={} code={} name={}",
+                    saved.getId(), saved.getCode(), saved.getName());
 
             auditLogUtil.logAction(
                     currentUser.getCurrentEmployeeOrThrow(),
@@ -70,6 +78,9 @@ public class LanguageMasterServiceImpl implements LanguageMasterService {
 
         } catch (Exception ex) {
 
+            log.info("FAILED → Save Language | code={} name={} reason={}",
+                    request.getCode(), request.getName(), ex.getMessage());
+
             auditLogUtil.logAction(
                     currentUser.getCurrentEmployeeOrThrow(),
                     "LanguageMaster",
@@ -86,24 +97,33 @@ public class LanguageMasterServiceImpl implements LanguageMasterService {
         }
     }
 
-    // ================= UPDATE =================
+    // ======================= UPDATE =======================
     @Override
     public LanguageMaster updateLanguageMaster(LanguageMasterRequest request,
                                                Long id,
                                                HttpServletRequest httpRequest) {
 
+        log.info("API CALL → Update Language | id={}", id);
+
         LanguageMaster existing = languageMasterRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("LanguageMaster", "id", id));
+                .orElseThrow(() -> {
+                    log.info("FAILED → Update Language | id={} reason=Not Found", id);
+                    return new ResourceNotFoundException("LanguageMaster", "id", id);
+                });
 
         // Duplicate check if code changed
         if (!existing.getCode().equals(request.getCode())) {
             Optional<LanguageMaster> duplicate =
                     languageMasterRepository.findByCodeAndIsActiveTrue(request.getCode());
             if (duplicate.isPresent()) {
+                log.info("FAILED → Update Language | id={} reason=Duplicate code: {}",
+                        id, request.getCode());
                 throw new IllegalArgumentException("Language code already exists");
             }
         }
+
+        log.info("Updating Language | id={} oldCode={} newCode={} oldName={} newName={}",
+                id, existing.getCode(), request.getCode(), existing.getName(), request.getName());
 
         Map<String, Object> previousData = Map.of(
                 "code", existing.getCode(),
@@ -115,6 +135,9 @@ public class LanguageMasterServiceImpl implements LanguageMasterService {
         existing.setUpdatedOn(Helper.getCurrentTimeStamp());
 
         LanguageMaster updated = languageMasterRepository.save(existing);
+
+        log.info("SUCCESS → Language Updated | id={} code={} name={}",
+                updated.getId(), updated.getCode(), updated.getName());
 
         auditLogUtil.logAction(
                 currentUser.getCurrentEmployeeOrThrow(),
@@ -131,40 +154,58 @@ public class LanguageMasterServiceImpl implements LanguageMasterService {
         return updated;
     }
 
-    // ================= GET ALL =================
+    // ======================= GET ALL =======================
     @Override
     public List<LanguageMaster> findAllLanguageMaster(int flag) {
-        return flag == 1
+
+        log.info("API CALL → Get All Languages | flag={} ({})",
+                flag, flag == 1 ? "Active Only" : "All");
+
+        List<LanguageMaster> languages = flag == 1
                 ? languageMasterRepository.findByIsActiveTrue()
                 : languageMasterRepository.findAll();
+
+        log.info("SUCCESS → Retrieved {} Languages", languages.size());
+
+        return languages;
     }
 
-    // ================= GET BY ID =================
+    // ======================= GET BY ID =======================
     @Override
     public LanguageMaster findLanguageMasterById(Long id) {
+
+        log.info("API CALL → Get Language By ID | id={}", id);
+
         return languageMasterRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("LanguageMaster", "id", id));
+                .orElseThrow(() -> {
+                    log.info("FAILED → Get Language | id={} reason=Not Found", id);
+                    return new ResourceNotFoundException("LanguageMaster", "id", id);
+                });
     }
 
-    // ================= STATUS UPDATE =================
+    // ======================= STATUS UPDATE =======================
     @Override
     public LanguageMaster updateStatus(Long id,
                                        Boolean isActive,
                                        HttpServletRequest request) {
 
-        LanguageMaster languageMaster = languageMasterRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("LanguageMaster", "id", id));
+        log.info("API CALL → Language Status Update | id={} newStatus={}", id, isActive);
 
-        Map<String, Object> previousData = Map.of(
-                "isActive", languageMaster.getIsActive()
-        );
+        LanguageMaster languageMaster = languageMasterRepository.findById(id)
+                .orElseThrow(() -> {
+                    log.info("FAILED → Status Update | id={} reason=Not Found", id);
+                    return new ResourceNotFoundException("LanguageMaster", "id", id);
+                });
+
+        Boolean oldStatus = languageMaster.getIsActive();
 
         languageMaster.setIsActive(isActive);
         languageMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
 
         LanguageMaster updated = languageMasterRepository.save(languageMaster);
+
+        log.info("SUCCESS → Language Status Updated | id={} oldStatus={} newStatus={} name={}",
+                id, oldStatus, isActive, updated.getName());
 
         auditLogUtil.logAction(
                 currentUser.getCurrentEmployeeOrThrow(),
@@ -174,12 +215,10 @@ public class LanguageMasterServiceImpl implements LanguageMasterService {
                 updated.getId().intValue(),
                 updated.getName(),
                 updated.getId().intValue(),
-                previousData,
+                Map.of("isActive", oldStatus),
                 request
         );
 
         return updated;
     }
 }
-
-

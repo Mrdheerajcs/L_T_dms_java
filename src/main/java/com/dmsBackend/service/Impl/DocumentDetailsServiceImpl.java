@@ -1,5 +1,3 @@
-
-
 package com.dmsBackend.service.Impl;
 
 import com.dmsBackend.ArchiveCodes.ArchiveJob;
@@ -49,7 +47,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     private final DocumentHeaderRepository documentHeaderRepository;
 
     private final CurrentUser currentUser;
-@Autowired
+    @Autowired
     private NotificationService notificationService;
 
     @Autowired
@@ -515,6 +513,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                                            String year, String version,
                                            List<Integer> waitingRoomIds) {
 
+        log.info("API CALL → Upload Files | branch={} department={} category={} year={} version={} waitingRoomIds={}",
+                branch, department, category, year, version, waitingRoomIds);
+
         branch = sanitizeSegment(branch);
         department = sanitizeSegment(department);
         category = sanitizeSegment(category);
@@ -537,30 +538,37 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
         DocHelper docHelper = new DocHelper();
 
-    /* ==========================================================
-       1️⃣ WAITING ROOM FILES → MOVE + ENCRYPT (SAME NAME)
-       ========================================================== */
+        /* ==========================================================
+           1️⃣ WAITING ROOM FILES → MOVE + ENCRYPT (SAME NAME)
+           ========================================================== */
         if (waitingRoomIds != null && !waitingRoomIds.isEmpty()) {
+            log.info("Processing {} waiting room files", waitingRoomIds.size());
 
             List<Integer> movedIds = new ArrayList<>();
 
             for (Integer waitingRoomId : waitingRoomIds) {
                 try {
-                    WaitingRoom wr = waitingRoomRepository.findById(waitingRoomId)
-                            .orElseThrow(() -> new RuntimeException("Waiting room file not found"));
+                    log.debug("Processing waiting room file: {}", waitingRoomId);
 
-                    String originalFileName =
-                            Paths.get(wr.getFilepath()).getFileName().toString();
+                    WaitingRoom wr = waitingRoomRepository.findById(waitingRoomId)
+                            .orElseThrow(() -> {
+                                log.error("Waiting room file not found | waitingRoomId={}", waitingRoomId);
+                                return new RuntimeException("Waiting room file not found: " + waitingRoomId);
+                            });
+
+                    String originalFileName = Paths.get(wr.getFilepath()).getFileName().toString();
 
                     Path sourcePath = Paths.get(waitingRoomStoragePath, originalFileName);
 
                     if (!Files.exists(sourcePath)) {
+                        log.error("Waiting room file missing | waitingRoomId={} path={}", waitingRoomId, sourcePath);
                         throw new RuntimeException("Waiting room file missing: " + sourcePath);
                     }
 
                     String ext = getFileExtension(originalFileName).toLowerCase();
 
                     // ✅ Page count BEFORE encryption
+                    log.debug("Getting page count for waiting room file: {}", originalFileName);
                     int pageCount = docHelper.getPageCount(sourcePath, ext);
 
                     Path targetDir = Paths.get(documentStoragePath, relativeDir);
@@ -569,6 +577,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     // 🔐 Save encrypted file with SAME filename
                     Path encryptedTarget = targetDir.resolve(originalFileName);
 
+                    log.debug("Encrypting and moving file: {} to {}", sourcePath, encryptedTarget);
                     try (
                             InputStream in = Files.newInputStream(sourcePath);
                             OutputStream out = Files.newOutputStream(
@@ -597,7 +606,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     uploaded.add(meta);
                     movedIds.add(waitingRoomId);
 
+                    log.info("SUCCESS → Moved waiting room file | waitingRoomId={} fileName={} size={} pages={}",
+                            waitingRoomId, originalFileName, docHelper.humanReadableSize(size), pageCount);
+
                 } catch (Exception ex) {
+                    log.error("FAILED → Move waiting room file | waitingRoomId={} reason={}",
+                            waitingRoomId, ex.getMessage(), ex);
+
                     errors.add(Map.of(
                             "waitingRoomId", waitingRoomId.toString(),
                             "error", ex.getMessage()
@@ -607,28 +622,38 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             }
 
             if (!movedIds.isEmpty()) {
+                log.info("Updating {} waiting room files to MOVED status", movedIds.size());
                 waitingRoomScheduler.updateStatusToMoved(movedIds);
             }
         }
 
-    /* ==========================================================
-       2️⃣ NEW FILE UPLOADS → SAVE + ENCRYPT (SAME NAME)
-       ========================================================== */
+        /* ==========================================================
+           2️⃣ NEW FILE UPLOADS → SAVE + ENCRYPT (SAME NAME)
+           ========================================================== */
+        log.info("Processing {} new file uploads", files.size());
+
         for (MultipartFile f : files) {
             if (f == null || f.isEmpty()) continue;
 
             futures.add(pool.submit(() -> {
-
                 String original = Optional.ofNullable(f.getOriginalFilename()).orElse("unknown");
 
                 try {
+                    log.debug("Processing file upload: {}", original);
+
+                    // Size check
                     if (f.getSize() > MAX_FILE_BYTES) {
+                        log.warn("File too large | fileName={} size={} maxAllowed={}",
+                                original, f.getSize(), MAX_FILE_BYTES);
                         errors.add(Map.of("file", original, "error", "File too large"));
                         return;
                     }
 
+                    // Extension check
                     String ext = extOf(original).toLowerCase();
                     if (!allowed.contains(ext)) {
+                        log.warn("Unsupported file type | fileName={} extension={} allowedTypes={}",
+                                original, ext, allowed);
                         errors.add(Map.of("file", original, "error", "Unsupported file type"));
                         return;
                     }
@@ -647,6 +672,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
                     // 🔐 Save encrypted file with SAME filename
                     Path encryptedFile = targetDir.resolve(safeName);
+                    log.debug("Encrypting and saving file: {} to {}", original, encryptedFile);
+
                     try (
                             InputStream in = Files.newInputStream(tempFile);
                             OutputStream out = Files.newOutputStream(
@@ -672,29 +699,37 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
                     uploaded.add(meta);
 
+                    log.info("SUCCESS → Uploaded file | fileName={} size={} pages={}",
+                            original, docHelper.humanReadableSize(size), pageCount);
+
                 } catch (Exception ex) {
+                    log.error("FAILED → Upload file | fileName={} reason={}",
+                            original, ex.getMessage(), ex);
                     errors.add(Map.of("file", original, "error", ex.getMessage()));
                 }
             }));
         }
 
+        // Wait for all upload tasks to complete
         for (Future<?> f : futures) {
             try {
                 f.get();
             } catch (Exception e) {
+                log.error("FAILED → Upload task execution | reason={}", e.getMessage(), e);
                 errors.add(Map.of("file", "unknown", "error", e.getMessage()));
             }
         }
-
         pool.shutdown();
 
         Map<String, Object> resp = new HashMap<>();
         resp.put("uploadedFiles", uploaded);
         resp.put("errors", errors);
+
+        log.info("SUCCESS → File upload completed | successful={} failed={}",
+                uploaded.size(), errors.size());
+
         return resp;
     }
-
-
 
 
     // Helper method to get file extension
@@ -730,48 +765,74 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     @Override
     public void saveFileDetails(DocumentHeader header, List<DocumentSaveRequest.FilePathVersion> files, String actor) {
+        log.info("API CALL → Save File Details | headerId={} fileCount={} actor={}",
+                header.getId(), files.size(), actor);
+
         Timestamp now = new Timestamp(System.currentTimeMillis());
         for (DocumentSaveRequest.FilePathVersion fpv : files) {
-            DocumentDetails d = new DocumentDetails();
+            try {
+                DocumentDetails d = new DocumentDetails();
 
-            String fileName = fpv.getPath().substring(fpv.getPath().lastIndexOf('/') + 1);
-            d.setDocName(fileName);
-            d.setPath(fpv.getPath());
-            d.setVersion(fpv.getVersion());
-            d.setDocumentHeader(header);
-            d.setStatus(DocApprovalStatus.PENDING); // default
-            d.setMimeType(fpv.getMimeType());
-            d.setFileType(fpv.getFileType());
-            d.setFileSizeBytes(fpv.getFileSizeBytes());
-            d.setFileSizeHuman(fpv.getFileSizeHuman());
-            d.setPageCounts(fpv.getPageCounts());
-            d.setCreatedOn(now);
-            d.setUpdatedOn(now);
-            d.setCreatedBy(actor);
-            d.setUpdatedBy(actor);
+                String fileName = fpv.getPath().substring(fpv.getPath().lastIndexOf('/') + 1);
+                d.setDocName(fileName);
+                d.setPath(fpv.getPath());
+                d.setVersion(fpv.getVersion());
+                d.setDocumentHeader(header);
+                d.setStatus(DocApprovalStatus.PENDING); // default
+                d.setMimeType(fpv.getMimeType());
+                d.setFileType(fpv.getFileType());
+                d.setFileSizeBytes(fpv.getFileSizeBytes());
+                d.setFileSizeHuman(fpv.getFileSizeHuman());
+                d.setPageCounts(fpv.getPageCounts());
+                d.setCreatedOn(now);
+                d.setUpdatedOn(now);
+                d.setCreatedBy(actor);
+                d.setUpdatedBy(actor);
 
-            YearMaster ym = yearMasterRepository.findById(Math.toIntExact(fpv.getYearId()))
-                    .orElseThrow(() -> new ResourceNotFoundException("Year not found: " + fpv.getYearId()));
-            d.setYearMaster(ym);
+                YearMaster ym = yearMasterRepository.findById(Math.toIntExact(fpv.getYearId()))
+                        .orElseThrow(() -> {
+                            log.error("Year not found | yearId={}", fpv.getYearId());
+                            return new ResourceNotFoundException("Year not found: " + fpv.getYearId());
+                        });
+                d.setYearMaster(ym);
 
-            documentDetailsRepository.save(d);
-//            documentsAuditLogService.log("DocumentDetails", d.getId().longValue(), "CREATE", null,
-//                    "path=" + d.getPath() + ", status=PENDING, year=" + ym.getName(), actor);
+                documentDetailsRepository.save(d);
+                log.debug("Saved file detail | fileName={} year={} version={}",
+                        fileName, ym.getName(), fpv.getVersion());
+
+            } catch (Exception e) {
+                log.error("FAILED → Save file detail | path={} reason={}",
+                        fpv.getPath(), e.getMessage(), e);
+                throw e;
+            }
         }
+
+        log.info("SUCCESS → Saved {} file details for header {}", files.size(), header.getId());
     }
 
     @Override
     @Transactional
     public void updateDetailStatus(Integer detailId, DocApprovalStatus newStatus, String reason, HttpServletRequest request) {
+        log.info("API CALL → Update Detail Status | detailId={} newStatus={}", detailId, newStatus);
+
         Employee empObj = currentUser.getCurrentEmployeeOrThrow();
 
         DocumentDetails d = documentDetailsRepository.findById(detailId)
-                .orElseThrow(() -> new ResourceNotFoundException("Detail not found"));
+                .orElseThrow(() -> {
+                    log.error("Document detail not found | detailId={}", detailId);
+                    return new ResourceNotFoundException("Detail not found");
+                });
 
         DocApprovalStatus old = d.getStatus();
-        if (old == newStatus) return;
+        if (old == newStatus) {
+            log.warn("Status unchanged | detailId={} currentStatus={}", detailId, old);
+            return;
+        }
 
         try {
+            log.debug("Updating detail status | detailId={} oldStatus={} newStatus={}",
+                    detailId, old, newStatus);
+
             // Update document detail
             d.setStatus(newStatus);
             d.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
@@ -795,7 +856,6 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
             // Create a notification
             notificationService.createDocumentNotification(d);
-
 
             // Recalculate header status
             DocumentHeader header = d.getDocumentHeader();
@@ -840,7 +900,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     request
             );
 
+            log.info("SUCCESS → Updated detail status | detailId={} oldStatus={} newStatus={}",
+                    detailId, old, newStatus);
+
         } catch (Exception ex) {
+            log.error("FAILED → Update detail status | detailId={} reason={}",
+                    detailId, ex.getMessage(), ex);
+
             // Build minimal audit details for failure
             Map<String, Object> detailsJson = new HashMap<>();
             detailsJson.put("oldStatus", old != null ? old.name() : null);
@@ -963,7 +1029,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 //            if (!existsInDb) {
 //                // Case 3: New file → only add DB entry
 //                YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
-//                        .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
+//                    .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
 //
 //                DocumentDetails documentDetails = new DocumentDetails();
 //                documentDetails.setDocName(fileName);
@@ -994,7 +1060,11 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             String version,
             boolean updatePaths) {
 
+        log.info("API CALL → Update File Details | headerId={} fileCount={} updatePaths={}",
+                documentHeader.getId(), filePaths.size(), updatePaths);
+
         if (filePaths == null || filePaths.isEmpty()) {
+            log.error("File paths must not be empty");
             throw new IllegalArgumentException("File paths must not be empty.");
         }
 
@@ -1013,8 +1083,16 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                         f -> f,
                         (a, b) -> b
                 ));
+
         // ✅ 1. Process existing DB files
 //        for (DocumentDetails oldFile : oldFiles) {
+//
+//            if (ArchiveJob.Status.ARCHIVED.name().equals(oldFile.getArchivalStatus())) {
+//                log.info("📌 Skipping archived file: {}", oldFile.getPath());
+//                updatedFiles.add(oldFile);
+//                continue;
+//            }
+//
 //            DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(oldFile.getDocName());
 //
 //            if (newFile == null) {
@@ -1090,9 +1168,12 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     Files.deleteIfExists(oldLocalPath);
                     log.info("🗑️ Deleted local file: {}", oldLocalPath);
                 } catch (Exception e) {
+                    log.error("FAILED → Delete local file | path={} reason={}",
+                            oldLocalPath, e.getMessage(), e);
                     throw new RuntimeException("Failed to delete local file: " + oldLocalPath, e);
                 }
                 documentDetailsRepository.delete(oldFile);
+                log.info("Deleted file record from DB | detailId={}", oldFile.getId());
                 continue;
             }
 
@@ -1100,7 +1181,10 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
             // Resolve year per file
             YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
-                    .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
+                    .orElseThrow(() -> {
+                        log.error("YearMaster not found | yearId={}", newFile.getYearId());
+                        return new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId());
+                    });
 
             // Regenerate path
             String newRelativePath = generateNewPath(branch, department, newYearMaster, categoryMaster, newFile.getVersion(), newFileName);
@@ -1119,6 +1203,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     Files.move(oldLocalPath, newLocalDir.resolve(newFileName), StandardCopyOption.REPLACE_EXISTING);
                     log.info("📂 Moved local file: {} → {}", oldLocalPath, newRelativePath);
                 } catch (Exception e) {
+                    log.error("FAILED → Move local file | from={} to={} reason={}",
+                            oldLocalPath, newRelativePath, e.getMessage(), e);
                     throw new RuntimeException("Failed to move local file: " + oldLocalPath + " → " + newRelativePath, e);
                 }
 
@@ -1126,9 +1212,12 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 oldFile.setVersion(newFile.getVersion());
                 oldFile.setDocName(newFileName);
                 oldFile.setYearMaster(newYearMaster);
+
+                log.debug("Updated file metadata | detailId={} newPath={} newVersion={}",
+                        oldFile.getId(), newRelativePath, newFile.getVersion());
             } else {
                 // Case 1: No change
-                log.info("✅ Unchanged file: {}", oldFile.getPath());
+                log.debug("✅ Unchanged file: {}", oldFile.getPath());
             }
 
             oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
@@ -1137,6 +1226,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         }
 
         // ✅ 2. Process new files (including waiting room files)
+        log.debug("Processing {} new file entries", filePaths.size());
+
         for (DocumentSaveRequest.FilePathVersion newFile : filePaths) {
             String fileName = Paths.get(newFile.getPath()).getFileName().toString();
 
@@ -1146,7 +1237,10 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             if (!existsInDb) {
                 // Case 3: New file → only add DB entry (file already moved in moveWaitingRoomFilesToDocumentStorage)
                 YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
-                        .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
+                        .orElseThrow(() -> {
+                            log.error("YearMaster not found | yearId={}", newFile.getYearId());
+                            return new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId());
+                        });
 
                 DocumentDetails documentDetails = new DocumentDetails();
                 documentDetails.setDocName(fileName);
@@ -1163,8 +1257,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 // Handle waiting room reference for new files in update
                 if (Boolean.TRUE.equals(newFile.getIsWaitingRoomFile()) && newFile.getWaitingRoomId() != null) {
                     WaitingRoom waitingRoom = waitingRoomRepository.findById(newFile.getWaitingRoomId())
-                            .orElseThrow(() -> new ResourceNotFoundException("Waiting room not found with ID: " + newFile.getWaitingRoomId()));
+                            .orElseThrow(() -> {
+                                log.error("Waiting room not found | waitingRoomId={}", newFile.getWaitingRoomId());
+                                return new ResourceNotFoundException("Waiting room not found with ID: " + newFile.getWaitingRoomId());
+                            });
                     documentDetails.setWaitingRoomId(waitingRoom);
+                    log.debug("Associated waiting room file | waitingRoomId={} fileName={}",
+                            newFile.getWaitingRoomId(), fileName);
                 }
 
                 documentDetails.setCreatedOn(new Timestamp(System.currentTimeMillis()));
@@ -1175,6 +1274,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 log.info("➕ Added new file entry (DB only): {}", newFile.getPath());
             }
         }
+
+        log.info("SUCCESS → Updated file details | headerId={} totalFiles={}",
+                documentHeader.getId(), updatedFiles.size());
 
         return updatedFiles;
     }
@@ -1196,8 +1298,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     public List<DocumentDetailsResponse> findDocumentsByHeaderId(
             Integer headerId, DocApprovalStatus status) {
 
-        List<DocumentDetails> documentDetails =
-                documentDetailsRepository.findByHeaderIdAndStatus(headerId, status);
+        log.info("API CALL → Find Documents By Header ID with Status | headerId={} status={}",
+                headerId, status);
+
+        List<DocumentDetails> documentDetails = documentDetailsRepository.findByHeaderIdAndStatus(headerId, status);
+
+        log.debug("Found {} document details for header {} with status {}",
+                documentDetails.size(), headerId, status);
 
         return documentDetails.stream()
                 .map(details -> {
@@ -1222,7 +1329,12 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     @Override
     public List<DocumentDetailsResponse> findDocumentsByHeaderId(Integer headerId) {
+        log.info("API CALL → Find Documents By Header ID | headerId={}", headerId);
+
         List<DocumentDetails> documentDetails = documentDetailsRepository.findByDocumentHeaderId(headerId);
+
+        log.debug("Found {} document details for header {}", documentDetails.size(), headerId);
+
         return documentDetails.stream()
                 .map(details -> {
                     DocumentDetailsResponse response = new DocumentDetailsResponse();
@@ -1245,7 +1357,11 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     @Override
     public List<FileTypeCountDTO> getTop10FileTypesByYear() {
+        log.info("API CALL → Get Top 10 File Types By Year");
+
         List<Object[]> rawResult = documentDetailsRepository.findAllFileTypeCountsByYear();
+
+        log.debug("Raw file type counts retrieved: {} records", rawResult.size());
 
         Map<Integer, List<FileTypeCountDTO>> groupedByYear = rawResult.stream()
                 .map(obj -> new FileTypeCountDTO(
@@ -1255,21 +1371,30 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 ))
                 .collect(Collectors.groupingBy(FileTypeCountDTO::getYear));
 
-        return groupedByYear.entrySet().stream()
+        List<FileTypeCountDTO> result = groupedByYear.entrySet().stream()
                 .flatMap(entry -> entry.getValue().stream()
                         .sorted(Comparator.comparingLong(FileTypeCountDTO::getFileCount).reversed())
                         .limit(10)
                 )
                 .collect(Collectors.toList());
+
+        log.info("SUCCESS → Retrieved top file types by year | totalEntries={}", result.size());
+
+        return result;
     }
 
     // ===================== COMPARE FILES =====================
     @Override
     public ApiResponse<FileCompareResponse> compareFiles(FileCompareRequest request) {
+        log.info("API CALL → Compare Files | file1Id={} file2Id={}",
+                request.getFirstFileId(), request.getSecondFileId());
+
         Optional<DocumentDetails> file1Opt = documentDetailsRepository.findById(request.getFirstFileId());
         Optional<DocumentDetails> file2Opt = documentDetailsRepository.findById(request.getSecondFileId());
 
         if (file1Opt.isEmpty() || file2Opt.isEmpty()) {
+            log.error("One or both files not found | file1Id={} file2Id={}",
+                    request.getFirstFileId(), request.getSecondFileId());
             return ResponseUtils.createNotFoundResponse("One or both files not found", HttpStatus.NOT_FOUND.value());
         }
 
@@ -1281,7 +1406,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             Path p2 = resolveWithFallback(file2.getPath());
 
             if (!Files.exists(p1) || !Files.exists(p2)) {
-                logger.error("File not found -> p1: {} exists:{} | p2: {} exists:{}",
+                log.error("File not found -> p1: {} exists:{} | p2: {} exists:{}",
                         p1, Files.exists(p1), p2, Files.exists(p2));
                 return ResponseUtils.createFailureResponse(
                         null, new TypeReference<FileCompareResponse>() {},
@@ -1291,14 +1416,14 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             String mime1 = tika.detect(p1);
             String mime2 = tika.detect(p2);
 
-            logger.info("Detected MIME types -> file1: {} | file2: {}", mime1, mime2);
-            logger.info("File1 name: '{}'", file1.getDocName());
-            logger.info("File2 name: '{}'", file2.getDocName());
+            log.debug("Detected MIME types -> file1: {} | file2: {}", mime1, mime2);
+            log.debug("File1 name: '{}'", file1.getDocName());
+            log.debug("File2 name: '{}'", file2.getDocName());
 
             String fileType1 = getFileTypeFromName(file1.getDocName());
             String fileType2 = getFileTypeFromName(file2.getDocName());
 
-            logger.info("File1 type (ext): '{}' | File2 type (ext): '{}'", fileType1, fileType2);
+            log.debug("File1 type (ext): '{}' | File2 type (ext): '{}'", fileType1, fileType2);
 
             List<FileCompareResponse.DifferenceHighlight> differences = new ArrayList<>();
             FileCompareResponse.ComparisonSummary summary;
@@ -1311,6 +1436,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
             // IMAGE branch
             if (isImage(mime1) && isImage(mime2)) {
+                log.debug("Comparing image files");
+
                 ImageCompareResult imgResult = compareImagesAndGenerateDiff(
                         p1, p2, Paths.get(documentStoragePath).normalize());
 
@@ -1335,10 +1462,15 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 compareResponse.setDifferences(differences);
                 compareResponse.setDiffImagePath(imgResult.visualDiffRelativePath);
 
+                log.info("SUCCESS → Image comparison completed | identical={} similarity={}%",
+                        identical, similarity);
+
                 return ResponseUtils.createSuccessResponse(compareResponse, new TypeReference<FileCompareResponse>() {});
             }
             // DOCUMENT/PDF branch
             else {
+                log.debug("Comparing document files");
+
                 String content1 = tika.parseToString(p1);
                 String content2 = tika.parseToString(p2);
 
@@ -1365,11 +1497,15 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 compareResponse.setComparisonResult(comparisonResult);
                 compareResponse.setDifferences(differences);
 
+                log.info("SUCCESS → Document comparison completed | identical={} similarity={}%",
+                        identical, similarity);
+
                 return ResponseUtils.createSuccessResponse(compareResponse, new TypeReference<FileCompareResponse>() {});
             }
 
         } catch (Exception e) {
-            logger.error("Error comparing files", e);
+            log.error("ERROR → Compare files | file1Id={} file2Id={} reason={}",
+                    request.getFirstFileId(), request.getSecondFileId(), e.getMessage(), e);
             return ResponseUtils.createFailureResponse(
                     null, new TypeReference<FileCompareResponse>() {},
                     "Error comparing files: " + e.getMessage(),
@@ -1481,6 +1617,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     }
 
     private ImageCompareResult compareImagesAndGenerateDiff(Path p1, Path p2, Path base) throws IOException {
+        log.debug("Starting image comparison: {} vs {}", p1, p2);
+
         BufferedImage img1 = ImageIO.read(p1.toFile());
         BufferedImage img2 = ImageIO.read(p2.toFile());
 
@@ -1489,6 +1627,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         }
 
         if (img1.getWidth() != img2.getWidth() || img1.getHeight() != img2.getHeight()) {
+            log.debug("Resizing image2 to match image1 dimensions");
             img2 = scale(img2, img1.getWidth(), img1.getHeight());
         }
 
@@ -1522,6 +1661,10 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         r.identical = similarity == 100.0;
         r.similarityPercent = similarity;
         r.visualDiffRelativePath = diffsDirRel + "/" + outName;
+
+        log.debug("Image comparison completed | identical={} similarity={}% diffPath={}",
+                r.identical, r.similarityPercent, r.visualDiffRelativePath);
+
         return r;
     }
 
@@ -1542,17 +1685,17 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
         Path primary = baseStorage.resolve(cleaned).normalize();
         if (Files.exists(primary)) {
-            logger.info("Using storage path: {}", primary);
+            log.debug("Using storage path: {}", primary);
             return primary;
         }
 
         Path fallback = baseArchive.resolve(cleaned).normalize();
         if (Files.exists(fallback)) {
-            logger.info("Using archive path: {}", fallback);
+            log.debug("Using archive path: {}", fallback);
             return fallback;
         }
 
-        logger.warn("File not found in both storage and archive: {}", cleaned);
+        log.warn("File not found in both storage and archive: {}", cleaned);
         return primary;
     }
 
@@ -1565,56 +1708,77 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     public List<Integer> saveFileDetailsWithWaitingRoom(DocumentHeader header,
                                                         List<DocumentSaveRequest.FilePathVersion> filePaths,
                                                         String userEmail) {
+        log.info("API CALL → Save File Details With Waiting Room | headerId={} fileCount={} userEmail={}",
+                header.getId(), filePaths.size(), userEmail);
+
         List<Integer> waitingRoomIds = new ArrayList<>();
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
         for (DocumentSaveRequest.FilePathVersion fp : filePaths) {
-            DocumentDetails detail = new DocumentDetails();
-            detail.setDocumentHeader(header);
-            detail.setPath(fp.getPath());
-            detail.setVersion(fp.getVersion());
-            detail.setStatus(DocApprovalStatus.PENDING);
+            try {
+                DocumentDetails detail = new DocumentDetails();
+                detail.setDocumentHeader(header);
+                detail.setPath(fp.getPath());
+                detail.setVersion(fp.getVersion());
+                detail.setStatus(DocApprovalStatus.PENDING);
 
-            // Extract file name from path
-            String fileName = fp.getPath();
-            if (fileName.contains("/")) {
-                fileName = fileName.substring(fileName.lastIndexOf("/") + 1);
+                // Extract file name from path
+                String fileName = fp.getPath();
+                if (fileName.contains("/")) {
+                    fileName = fileName.substring(fileName.lastIndexOf("/") + 1);
+                }
+                detail.setDocName(fileName);
+
+                // ✅ Handle YearMaster lookup
+                if (fp.getYearId() != null) {
+                    YearMaster year = yearMasterRepository.findById(fp.getYearId().intValue())
+                            .orElseThrow(() -> {
+                                log.error("Year not found | yearId={}", fp.getYearId());
+                                return new ResourceNotFoundException("Year not found with ID: " + fp.getYearId());
+                            });
+                    detail.setYearMaster(year);
+                    log.debug("Associated year | year={} for file={}", year.getName(), fileName);
+                }
+
+                // ✅ File metadata
+                detail.setFileType(fp.getFileType());
+                detail.setMimeType(fp.getMimeType());
+                detail.setFileSizeBytes(fp.getFileSizeBytes());
+                detail.setFileSizeHuman(fp.getFileSizeHuman());
+                detail.setPageCounts(fp.getPageCounts());
+
+                // ✅ Handle Waiting Room reference properly
+                if (Boolean.TRUE.equals(fp.getIsWaitingRoomFile()) && fp.getWaitingRoomId() != null) {
+                    WaitingRoom waitingRoom = waitingRoomRepository.findById(fp.getWaitingRoomId())
+                            .orElseThrow(() -> {
+                                log.error("Waiting room not found | waitingRoomId={}", fp.getWaitingRoomId());
+                                return new ResourceNotFoundException("Waiting room not found with ID: " + fp.getWaitingRoomId());
+                            });
+                    detail.setWaitingRoomId(waitingRoom);  // ✅ Assign entity, not ID
+                    waitingRoomIds.add(fp.getWaitingRoomId());
+                    log.debug("Associated waiting room | waitingRoomId={} for file={}",
+                            fp.getWaitingRoomId(), fileName);
+                }
+
+                // ✅ Audit fields
+                detail.setCreatedOn(now);
+                detail.setCreatedBy(userEmail);
+                detail.setUpdatedOn(now);
+                detail.setUpdatedBy(userEmail);
+                detail.setArchive(false);
+                detail.setRestored(false);
+
+                documentDetailsRepository.save(detail);
+                log.debug("Saved file detail | fileName={} detailId={}", fileName, detail.getId());
+
+            } catch (Exception e) {
+                log.error("FAILED → Save file detail with waiting room | path={} reason={}",
+                        fp.getPath(), e.getMessage(), e);
+                throw e;
             }
-            detail.setDocName(fileName);
-
-            // ✅ Handle YearMaster lookup
-            if (fp.getYearId() != null) {
-                YearMaster year = yearMasterRepository.findById(fp.getYearId().intValue())
-                        .orElseThrow(() -> new ResourceNotFoundException("Year not found with ID: " + fp.getYearId()));
-                detail.setYearMaster(year);
-            }
-
-            // ✅ File metadata
-            detail.setFileType(fp.getFileType());
-            detail.setMimeType(fp.getMimeType());
-            detail.setFileSizeBytes(fp.getFileSizeBytes());
-            detail.setFileSizeHuman(fp.getFileSizeHuman());
-            detail.setPageCounts(fp.getPageCounts());
-
-            // ✅ Handle Waiting Room reference properly
-            if (Boolean.TRUE.equals(fp.getIsWaitingRoomFile()) && fp.getWaitingRoomId() != null) {
-                WaitingRoom waitingRoom = waitingRoomRepository.findById(fp.getWaitingRoomId())
-                        .orElseThrow(() -> new ResourceNotFoundException("Waiting room not found with ID: " + fp.getWaitingRoomId()));
-                detail.setWaitingRoomId(waitingRoom);  // ✅ Assign entity, not ID
-                waitingRoomIds.add(fp.getWaitingRoomId());
-            }
-
-            // ✅ Audit fields
-            detail.setCreatedOn(now);
-            detail.setCreatedBy(userEmail);
-            detail.setUpdatedOn(now);
-            detail.setUpdatedBy(userEmail);
-            detail.setArchive(false);
-            detail.setRestored(false);
-
-            documentDetailsRepository.save(detail);
         }
 
+        log.info("SUCCESS → Saved {} file details with waiting room references", filePaths.size());
         return waitingRoomIds;
     }
 
@@ -1624,14 +1788,21 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     @Override
     @Transactional
     public DocumentDetails updateDeleteStatus(Integer detailId, Boolean isDeleted, HttpServletRequest request) {
+        log.info("API CALL → Update Delete Status | detailId={} isDeleted={}", detailId, isDeleted);
+
         Employee empObj = currentUser.getCurrentEmployeeOrThrow();
 
         // Fetch the document detail
         DocumentDetails documentDetail = documentDetailsRepository.findById(detailId)
-                .orElseThrow(() -> new ResourceNotFoundException("Document detail not found with id: " + detailId));
+                .orElseThrow(() -> {
+                    log.error("Document detail not found | detailId={}", detailId);
+                    return new ResourceNotFoundException("Document detail not found with id: " + detailId);
+                });
 
         // Check if document is approved
         if (documentDetail.getStatus() != DocApprovalStatus.APPROVED) {
+            log.warn("Only approved documents can be deleted/restored | detailId={} status={}",
+                    detailId, documentDetail.getStatus());
             throw new IllegalArgumentException("Only approved documents can be deleted/restored");
         }
 
@@ -1639,6 +1810,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         Boolean oldStatus = documentDetail.getIsDeleted();
 
         try {
+            log.debug("Updating delete status | detailId={} oldStatus={} newStatus={}",
+                    detailId, oldStatus, isDeleted);
+
             // Update delete status
             documentDetail.setIsDeleted(isDeleted);
             documentDetail.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
@@ -1667,9 +1841,15 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     request
             );
 
+            log.info("SUCCESS → Updated delete status | detailId={} action={}",
+                    detailId, isDeleted ? "Trash" : "Restore");
+
             return updatedDetail;
 
         } catch (Exception ex) {
+            log.error("FAILED → Update delete status | detailId={} reason={}",
+                    detailId, ex.getMessage(), ex);
+
             // Log failure in audit
             Map<String, Object> detailsJson = new HashMap<>();
             detailsJson.put("documentId", detailId);
@@ -1699,72 +1879,97 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     @Override
     public Long countTotalDocByBranchId(Integer branch) {
-        return documentDetailsRepository.countTotalDetailsByBranch(branch);
+        log.info("API CALL → Count Total Documents By Branch | branchId={}", branch);
+        Long count = documentDetailsRepository.countTotalDetailsByBranch(branch);
+        log.info("SUCCESS → Counted {} total documents for branch {}", count, branch);
+        return count;
     }
 
 
     @Override
     public Long countApprovedByBranchId(Integer branch) {
-        return documentDetailsRepository.countApprovedDetailsByBranch(
+        log.info("API CALL → Count Approved Documents By Branch | branchId={}", branch);
+        Long count = documentDetailsRepository.countApprovedDetailsByBranch(
                 branch,
                 DocApprovalStatus.APPROVED
         );
+        log.info("SUCCESS → Counted {} approved documents for branch {}", count, branch);
+        return count;
     }
 
     @Override
     public Long countPendingDocumentsByBranchId(Integer branch) {
-        return documentDetailsRepository.countApprovedDetailsByBranch(
+        log.info("API CALL → Count Pending Documents By Branch | branchId={}", branch);
+        Long count = documentDetailsRepository.countApprovedDetailsByBranch(
                 branch,
                 DocApprovalStatus.PENDING
         );
+        log.info("SUCCESS → Counted {} pending documents for branch {}", count, branch);
+        return count;
     }
 
 
     @Override
     public Long countRejectedByBranchId(Integer branch) {
-        return documentDetailsRepository.countApprovedDetailsByBranch(
+        log.info("API CALL → Count Rejected Documents By Branch | branchId={}", branch);
+        Long count = documentDetailsRepository.countApprovedDetailsByBranch(
                 branch,
                 DocApprovalStatus.REJECTED
         );
+        log.info("SUCCESS → Counted {} rejected documents for branch {}", count, branch);
+        return count;
     }
 
 
 
     @Override
     public Long countTotalDocByDepartmentId(Integer departmentId) {
-        return documentDetailsRepository.countTotalDetailsByDepartment(departmentId);
+        log.info("API CALL → Count Total Documents By Department | departmentId={}", departmentId);
+        Long count = documentDetailsRepository.countTotalDetailsByDepartment(departmentId);
+        log.info("SUCCESS → Counted {} total documents for department {}", count, departmentId);
+        return count;
     }
 
     @Override
     public Long countPendingDocumentsByDepartmentId(Integer departmentId) {
-        return documentDetailsRepository.countApprovedDetailsByDepartment(
+        log.info("API CALL → Count Pending Documents By Department | departmentId={}", departmentId);
+        Long count = documentDetailsRepository.countApprovedDetailsByDepartment(
                 departmentId,
                 DocApprovalStatus.PENDING
         );
+        log.info("SUCCESS → Counted {} pending documents for department {}", count, departmentId);
+        return count;
     }
 
     @Override
     public Long countApprovedDetailsByDepartmentId(Integer departmentId) {
-        return documentDetailsRepository.countApprovedDetailsByDepartment(
+        log.info("API CALL → Count Approved Documents By Department | departmentId={}", departmentId);
+        Long count = documentDetailsRepository.countApprovedDetailsByDepartment(
                 departmentId,
                 DocApprovalStatus.APPROVED
         );
+        log.info("SUCCESS → Counted {} approved documents for department {}", count, departmentId);
+        return count;
     }
 
     @Override
     public Long countRejectedByDepartmentId(Integer departmentId) {
-        return documentDetailsRepository.countApprovedDetailsByDepartment(
+        log.info("API CALL → Count Rejected Documents By Department | departmentId={}", departmentId);
+        Long count = documentDetailsRepository.countApprovedDetailsByDepartment(
                 departmentId,
                 DocApprovalStatus.REJECTED
         );
+        log.info("SUCCESS → Counted {} rejected documents for department {}", count, departmentId);
+        return count;
     }
 
 
     @Override
     public Long countApprovedDetails(DocApprovalStatus status) {
-        return documentDetailsRepository.countApprovedDetails(
-                status
-        );
+        log.info("API CALL → Count Approved Details | status={}", status);
+        Long count = documentDetailsRepository.countApprovedDetails(status);
+        log.info("SUCCESS → Counted {} documents with status {}", count, status);
+        return count;
     }
 
 

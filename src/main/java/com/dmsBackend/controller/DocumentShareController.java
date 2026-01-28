@@ -1,9 +1,8 @@
 package com.dmsBackend.controller;
 
-import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.DocumentHeader;
 import com.dmsBackend.entity.Employee;
-import com.dmsBackend.response.ApiResponse; // Import from response package
+import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.DocumentShareRequest;
 import com.dmsBackend.response.BulkShareRequest;
 import com.dmsBackend.response.DocumentShareResponse;
@@ -11,6 +10,7 @@ import com.dmsBackend.response.ShareRevokeRequest;
 import com.dmsBackend.response.MessageResponse;
 import com.dmsBackend.service.DocumentShareService;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,6 +20,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/document-share")
 @CrossOrigin(origins = "*")
+@Slf4j
 public class DocumentShareController {
 
     @Autowired
@@ -33,7 +34,13 @@ public class DocumentShareController {
             @RequestBody DocumentShareRequest request,
             HttpServletRequest httpRequest) {
 
-        ApiResponse<DocumentShareResponse> response = documentShareService.shareDocument(request, httpRequest);
+        log.info("API CALL → Share Document | documentId={}", request.getDocumentHeaderId());
+
+        ApiResponse<DocumentShareResponse> response =
+                documentShareService.shareDocument(request, httpRequest);
+
+        log.info("API RESPONSE → Share Document | status={}", response.getStatus());
+
         return ResponseEntity.status(response.getStatus()).body(response);
     }
 
@@ -45,7 +52,14 @@ public class DocumentShareController {
             @RequestBody BulkShareRequest request,
             HttpServletRequest httpRequest) {
 
-        ApiResponse<DocumentShareResponse> response = documentShareService.bulkShareDocuments(request, httpRequest);
+        log.info("API CALL → Bulk Share Documents | documentCount={}",
+                request.getDocumentHeaderIds() != null ? request.getDocumentHeaderIds().size() : 0);
+
+        ApiResponse<DocumentShareResponse> response =
+                documentShareService.bulkShareDocuments(request, httpRequest);
+
+        log.info("API RESPONSE → Bulk Share | status={}", response.getStatus());
+
         return ResponseEntity.status(response.getStatus()).body(response);
     }
 
@@ -54,8 +68,14 @@ public class DocumentShareController {
      */
     @GetMapping("/shared-with-me")
     public ResponseEntity<List<DocumentShareResponse.ShareInfoResponse>> getSharedDocuments() {
+
+        log.info("API CALL → Get Documents Shared With Me");
+
         List<DocumentShareResponse.ShareInfoResponse> sharedDocuments =
                 documentShareService.getDocumentsSharedWithCurrentUser();
+
+        log.info("API RESPONSE → Shared With Me | count={}", sharedDocuments.size());
+
         return ResponseEntity.ok(sharedDocuments);
     }
 
@@ -64,7 +84,14 @@ public class DocumentShareController {
      */
     @GetMapping("/shared-by-me")
     public ResponseEntity<List<DocumentShareResponse.ShareInfoResponse>> getDocumentsSharedByMe() {
-        List<DocumentShareResponse.ShareInfoResponse> sharedDocuments = documentShareService.getDocumentsSharedByCurrentUser();
+
+        log.info("API CALL → Get Documents Shared By Me");
+
+        List<DocumentShareResponse.ShareInfoResponse> sharedDocuments =
+                documentShareService.getDocumentsSharedByCurrentUser();
+
+        log.info("API RESPONSE → Shared By Me | count={}", sharedDocuments.size());
+
         return ResponseEntity.ok(sharedDocuments);
     }
 
@@ -75,7 +102,14 @@ public class DocumentShareController {
     public ResponseEntity<List<DocumentShareResponse.ShareInfoResponse>> getDocumentShares(
             @PathVariable Integer documentHeaderId) {
 
-        List<DocumentShareResponse.ShareInfoResponse> shares = documentShareService.getSharesForDocument(documentHeaderId);
+        log.info("API CALL → Get Document Shares | documentHeaderId={}", documentHeaderId);
+
+        List<DocumentShareResponse.ShareInfoResponse> shares =
+                documentShareService.getSharesForDocument(documentHeaderId);
+
+        log.info("API RESPONSE → Document Shares | documentHeaderId={} count={}",
+                documentHeaderId, shares.size());
+
         return ResponseEntity.ok(shares);
     }
 
@@ -87,7 +121,14 @@ public class DocumentShareController {
             @RequestBody ShareRevokeRequest request,
             HttpServletRequest httpRequest) {
 
-        ApiResponse<MessageResponse> response = documentShareService.revokeShare(request, httpRequest);
+        log.info("API CALL → Revoke Share | documentId={} employeeId={}",
+                request.getShareId(), request.getShareId());
+
+        ApiResponse<MessageResponse> response =
+                documentShareService.revokeShare(request, httpRequest);
+
+        log.info("API RESPONSE → Revoke Share | status={}", response.getStatus());
+
         return ResponseEntity.status(response.getStatus()).body(response);
     }
 
@@ -96,7 +137,15 @@ public class DocumentShareController {
      */
     @GetMapping("/check/{documentId}")
     public ResponseEntity<Boolean> checkDocumentShare(@PathVariable Integer documentId) {
-        boolean isShared = documentShareService.isDocumentSharedWithUser(documentId);
+
+        log.info("API CALL → Check Document Share | documentId={}", documentId);
+
+        boolean isShared =
+                documentShareService.isDocumentSharedWithUser(documentId);
+
+        log.info("API RESPONSE → Check Document Share | documentId={} shared={}",
+                documentId, isShared);
+
         return ResponseEntity.ok(isShared);
     }
 
@@ -105,7 +154,14 @@ public class DocumentShareController {
      */
     @GetMapping("/same-department-employees")
     public ResponseEntity<List<Employee>> getSameDepartmentEmployees() {
-        List<Employee> employees = documentShareService.getSameDepartmentEmployees();
+
+        log.info("API CALL → Get Same Department Employees");
+
+        List<Employee> employees =
+                documentShareService.getSameDepartmentEmployees();
+
+        log.info("API RESPONSE → Same Department Employees | count={}", employees.size());
+
         return ResponseEntity.ok(employees);
     }
 
@@ -114,7 +170,14 @@ public class DocumentShareController {
      */
     @GetMapping("/shared-headers")
     public ResponseEntity<List<DocumentHeader>> getSharedDocumentHeaders() {
-        List<DocumentHeader> sharedHeaders = documentShareService.getSharedDocumentHeadersForCurrentUser();
+
+        log.info("API CALL → Get Shared Document Headers");
+
+        List<DocumentHeader> sharedHeaders =
+                documentShareService.getSharedDocumentHeadersForCurrentUser();
+
+        log.info("API RESPONSE → Shared Headers | count={}", sharedHeaders.size());
+
         return ResponseEntity.ok(sharedHeaders);
     }
 
@@ -122,8 +185,17 @@ public class DocumentShareController {
      * Check if a document has any shares
      */
     @GetMapping("/document/{documentHeaderId}/has-shares")
-    public ResponseEntity<Boolean> hasDocumentShares(@PathVariable Integer documentHeaderId) {
-        boolean hasShares = documentShareService.hasDocumentShares(documentHeaderId);
+    public ResponseEntity<Boolean> hasDocumentShares(
+            @PathVariable Integer documentHeaderId) {
+
+        log.info("API CALL → Check Has Shares | documentHeaderId={}", documentHeaderId);
+
+        boolean hasShares =
+                documentShareService.hasDocumentShares(documentHeaderId);
+
+        log.info("API RESPONSE → Has Shares | documentHeaderId={} result={}",
+                documentHeaderId, hasShares);
+
         return ResponseEntity.ok(hasShares);
     }
 
@@ -131,17 +203,32 @@ public class DocumentShareController {
      * Get share count for a document
      */
     @GetMapping("/document/{documentHeaderId}/share-count")
-    public ResponseEntity<Integer> getShareCountForDocument(@PathVariable Integer documentHeaderId) {
-        int shareCount = documentShareService.getShareCountForDocument(documentHeaderId);
+    public ResponseEntity<Integer> getShareCountForDocument(
+            @PathVariable Integer documentHeaderId) {
+
+        log.info("API CALL → Get Share Count | documentHeaderId={}", documentHeaderId);
+
+        int shareCount =
+                documentShareService.getShareCountForDocument(documentHeaderId);
+
+        log.info("API RESPONSE → Share Count | documentHeaderId={} count={}",
+                documentHeaderId, shareCount);
+
         return ResponseEntity.ok(shareCount);
     }
 
     /**
-     * Clean up expired shares (admin endpoint - can be scheduled)
+     * Clean up expired shares (admin / scheduled)
      */
     @PostMapping("/cleanup-expired")
     public ResponseEntity<String> cleanupExpiredShares() {
+
+        log.info("API CALL → Cleanup Expired Shares");
+
         documentShareService.cleanupExpiredShares();
+
+        log.info("SUCCESS → Expired Shares Cleanup Completed");
+
         return ResponseEntity.ok("Expired shares cleanup completed");
     }
 }

@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
 @Slf4j
 @Service
 @Transactional
@@ -42,8 +43,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     private final DocumentHeaderRepository documentHeaderRepository;
     private final CategoryMasterRepository categoryMasterRepository;
-
-
 
     @Autowired
     private PDFGenerator pdfGenerator;
@@ -60,14 +59,19 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     private final YearMasterRepository yearMasterRepository;
     private final EmployeeRepository employeeRepository;
+
     @Autowired
     private BranchMasterService branchMasterService;
+
     @Autowired
     private CurrentUser currentUser;
+
     @Autowired
     private AuditLogUtil auditLogUtil;
+
     @Autowired
     WaitingRoomScheduler waitingRoomScheduler;
+
     @Autowired
     WaitingRoomRepository waitingRoomRepository;
 
@@ -80,7 +84,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     @Value("${waitingroom.storage.path}")
     private String waitingRoomStoragePath;
 
-
     private final DocumentDetailsService documentDetailsService;
     private final DocumentDetailsRepository documentDetailsRepository;
     private final DepartmentMasterRepository departmentMasterRepository;
@@ -89,12 +92,11 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     private final DocumentsAuditLogService documentsAuditLogService;
     private final DocHeaderStatusService docHeaderStatusService;
 
-
-
     @Autowired
     private QRCodeGenerator qrCodeGenerator;
 
     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     @Autowired
     public DocumentHeaderServiceImpl(DocumentHeaderRepository documentHeaderRepository,
                                      DepartmentMasterRepository departmentMasterRepository,
@@ -110,19 +112,18 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
         this.documentHeaderRepository = documentHeaderRepository;
         this.departmentMasterRepository = departmentMasterRepository;
-        this.branchMasterRepository =branchMasterRepository;
+        this.branchMasterRepository = branchMasterRepository;
         this.categoryMasterRepository = categoryMasterRepository;
         this.yearMasterRepository = yearMasterRepository;
         this.employeeRepository = employeeRepository;
-        this.documentDetailsService =documentDetailsService;
+        this.documentDetailsService = documentDetailsService;
         this.documentDetailsRepository = documentDetailsRepository;
-        this.docHeaderStatusService=docHeaderStatusService;
-        this.documentsAuditLogService=documentsAuditLogService;
-        this.documentMetadataRepository=documentMetadataRepository;
+        this.docHeaderStatusService = docHeaderStatusService;
+        this.documentsAuditLogService = documentsAuditLogService;
+        this.documentMetadataRepository = documentMetadataRepository;
     }
 
     private static final Logger logger = LoggerFactory.getLogger(DocumentHeaderServiceImpl.class);
-
 
     // =============================================== Document Post, Put & Delete Operations =================================================== //
 
@@ -177,6 +178,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     @Override
     public ApiResponse<Map<String, Object>> saveDocumentWithFiles(DocumentSaveRequest req,
                                                                   HttpServletRequest request) {
+        log.info("API CALL → Save Document With Files | employeeId={}",
+                req.getDocumentHeader().getEmployee() != null ? req.getDocumentHeader().getEmployee().getId() : "null");
+
         ApiResponse<Map<String, Object>> api = new ApiResponse<>();
         List<Integer> waitingRoomIdsToRollback = new ArrayList<>();
 
@@ -184,7 +188,10 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             // 1️⃣ Resolve full employee
             DocumentHeader header = req.getDocumentHeader();
             Employee emp = employeeRepository.findById(header.getEmployee().getId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
+                    .orElseThrow(() -> {
+                        log.error("FAILED → Save Document | reason=Employee Not Found | employeeId={}", header.getEmployee().getId());
+                        return new ResourceNotFoundException("Employee not found");
+                    });
             header.setEmployee(emp);
             header.setBranchMaster(emp.getBranch());
             header.setDepartmentMaster(emp.getDepartment());
@@ -192,7 +199,10 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             // 1️⃣.1️⃣ Resolve full category
             if (header.getCategoryMaster() != null && header.getCategoryMaster().getId() != null) {
                 CategoryMaster category = categoryMasterRepository.findById(header.getCategoryMaster().getId())
-                        .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+                        .orElseThrow(() -> {
+                            log.error("FAILED → Save Document | reason=Category Not Found | categoryId={}", header.getCategoryMaster().getId());
+                            return new ResourceNotFoundException("Category not found");
+                        });
                 header.setCategoryMaster(category);
             }
 
@@ -204,8 +214,11 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
             waitingRoomIdsToRollback.addAll(waitingRoomIdsInRequest);
 
+            log.debug("Found {} waiting room files to process", waitingRoomIdsInRequest.size());
+
             // 3️⃣ MOVE WAITING ROOM FILES TO DOCUMENT STORAGE
             if (!waitingRoomIdsInRequest.isEmpty()) {
+                log.info("Moving {} waiting room files to document storage", waitingRoomIdsInRequest.size());
                 moveWaitingRoomFilesToDocumentStorage(req.getFilePaths(), emp, header.getCategoryMaster());
             }
 
@@ -224,6 +237,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             try {
                 String qrCodePath = qrCodeGenerator.generateQRCodeForDocument(savedHeader);
                 savedHeader.setQrPath(qrCodePath);
+                log.debug("QR code generated for document {}", savedHeader.getId());
             } catch (Exception e) {
                 log.error("QR code generation failed for header {}", savedHeader.getId(), e);
                 savedHeader.setQrPath(null);
@@ -232,14 +246,13 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             savedHeader = documentHeaderRepository.save(savedHeader);
 
             // 6️⃣ Save file details
-            log.info("Saving file details");
+            log.info("Saving file details for document {}", savedHeader.getId());
             documentDetailsService.saveFileDetailsWithWaitingRoom(
                     savedHeader, req.getFilePaths(), emp.getEmail());
 
             // 7️⃣ Recalculate header status
             docHeaderStatusService.recalcAndUpdateHeaderStatus(savedHeader, emp.getEmail());
             documentHeaderRepository.save(savedHeader);
-
 
             // 5️⃣.1️⃣ Save metadata (SEARCHABLE)
             if (req.getMetadata() != null && !req.getMetadata().isEmpty()) {
@@ -258,8 +271,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 }
 
                 savedHeader.getMetadataList().addAll(metaList);
+                log.debug("Saved {} metadata entries for document {}", metaList.size(), savedHeader.getId());
             }
-
 
             // 8️⃣ Update waiting room status to MOVED
             if (!waitingRoomIdsInRequest.isEmpty()) {
@@ -273,6 +286,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             // 🔟 Fetch all saved details
             List<DocumentDetailsResponse> details =
                     documentDetailsService.findDocumentsByHeaderId(savedHeader.getId());
+
+            log.debug("Fetched {} document details for header {}", details.size(), savedHeader.getId());
 
             // 1️⃣1️⃣ Audit log
             for (DocumentDetailsResponse fileDetail : details) {
@@ -308,6 +323,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             // 1️⃣2️⃣ Notifications
             try {
                 notificationService.createNewDocumentSavedNotification(savedHeader);
+                log.debug("Notification created for document {}", savedHeader.getId());
             } catch (Exception ex) {
                 log.warn("Notification failed for header {}", savedHeader.getId(), ex);
             }
@@ -321,8 +337,11 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             api.setMessage("Document and files saved successfully");
             api.setResponse(data);
 
+            log.info("SUCCESS → Document Saved | id={} title={} fileCount={}",
+                    savedHeader.getId(), savedHeader.getTitle(), details.size());
+
         } catch (Exception e) {
-            log.error("Error saving document and files", e);
+            log.error("FAILED → Save Document With Files | reason={}", e.getMessage(), e);
 
             // ❌ Rollback: Update waiting room status to FAILED for files that were moved but save failed
             if (!waitingRoomIdsToRollback.isEmpty()) {
@@ -412,19 +431,19 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     String contentType = Files.probeContentType(targetPath);
 
                     // DEBUG: Log critical information
-                    log.info("=== WAITING ROOM FILE DEBUG ===");
-                    log.info("Source file: {}", waitingRoomFileName);
-                    log.info("Target file: {}", targetFileName);
-                    log.info("File extension with dot: {}", fileExtensionWithDot);
-                    log.info("File extension without dot: {}", fileExtensionWithoutDot);
-                    log.info("File size: {} bytes", fileSize);
-                    log.info("Content type: {}", contentType);
-                    log.info("Full target path: {}", targetPath.toAbsolutePath());
+                    log.debug("=== WAITING ROOM FILE DEBUG ===");
+                    log.debug("Source file: {}", waitingRoomFileName);
+                    log.debug("Target file: {}", targetFileName);
+                    log.debug("File extension with dot: {}", fileExtensionWithDot);
+                    log.debug("File extension without dot: {}", fileExtensionWithoutDot);
+                    log.debug("File size: {} bytes", fileSize);
+                    log.debug("Content type: {}", contentType);
+                    log.debug("Full target path: {}", targetPath.toAbsolutePath());
 
                     // Get page count using the injected DocHelper - PASS EXTENSION WITH DOT
                     int pageCount = docHelper.getPageCount(targetPath, fileExtensionWithDot);
 
-                    log.info("Raw page count from DocHelper: {}", pageCount);
+                    log.debug("Raw page count from DocHelper: {}", pageCount);
 
                     // ✅ CRITICAL FIX: Handle -1 return value from DocHelper
                     if (pageCount == -1) {
@@ -432,7 +451,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
                         // Try without the dot in extension
                         pageCount = docHelper.getPageCount(targetPath, fileExtensionWithoutDot);
-                        log.info("Page count after fallback (without dot): {}", pageCount);
+                        log.debug("Page count after fallback (without dot): {}", pageCount);
 
                         // If still -1, force to 1
                         if (pageCount == -1) {
@@ -447,8 +466,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                         pageCount = 1;
                     }
 
-                    log.info("Final page count: {}", pageCount);
-                    log.info("=== END DEBUG ===");
+                    log.debug("Final page count: {}", pageCount);
+                    log.debug("=== END DEBUG ===");
 
                     String humanSize = docHelper.humanReadableSize(fileSize);
 
@@ -464,7 +483,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                             filePath.getWaitingRoomId(), humanSize, pageCount);
 
                 } catch (Exception ex) {
-                    log.error("Failed to move waiting room file: {}", filePath.getWaitingRoomId(), ex);
+                    log.error("FAILED → Move Waiting Room File | waitingRoomId={} reason={}",
+                            filePath.getWaitingRoomId(), ex.getMessage());
                     throw new RuntimeException("Failed to move waiting room file: " + ex.getMessage());
                 }
             }
@@ -476,14 +496,13 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         int lastDotIndex = fileName.lastIndexOf('.');
         return (lastDotIndex > 0) ? fileName.substring(lastDotIndex + 1) : "";
     }
+
     // Helper method to sanitize path segments
     private String sanitizeSegment(String s) {
         if (s == null) return "NA";
         String t = s.trim().replace(" ", "_").replaceAll("[^a-zA-Z0-9._-]", "_");
         return t.isBlank() ? "NA" : t;
     }
-
-
 
     // Add rollback method
     private void rollbackWaitingRoomFiles(List<Integer> waitingRoomIds) {
@@ -510,67 +529,6 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         }
     }
 
-
-//    @Transactional
-//    @Override
-//    public ApiResponse<MessageResponse> updateDocumentWithFiles(
-//            DocumentHeader documentHeader,
-//            List<DocumentSaveRequest.FilePathVersion> filePaths,
-//            String version) {
-//
-//        MessageResponse msg = new MessageResponse();
-//
-//        DocumentHeader existingDocument = documentHeaderRepository.findById(documentHeader.getId())
-//                .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentHeader.getId()));
-//
-//        boolean categoryChanged = !existingDocument.getCategoryMaster().getId().equals(documentHeader.getCategoryMaster().getId());
-//        boolean yearChanged = !existingDocument.getYearMaster().getId().equals(documentHeader.getYearMaster().getId());
-//        boolean versionChanged = existingDocument.getDocumentDetails().stream()
-//                .anyMatch(doc -> !doc.getVersion().equals(version));
-//
-//        existingDocument.setUpdatedOn(Timestamp.from(Instant.now()));
-//
-//        if (categoryChanged) {
-//            CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
-//                    .orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found with id " + documentHeader.getCategoryMaster().getId()));
-//            existingDocument.setCategoryMaster(categoryMaster);
-//        }
-//
-//        if (yearChanged) {
-//            YearMaster yearMaster = yearMasterRepository.findById(documentHeader.getYearMaster().getId())
-//                    .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + documentHeader.getYearMaster().getId()));
-//            existingDocument.setYearMaster(yearMaster);
-//        }
-//
-//        existingDocument.setFileNo(documentHeader.getFileNo());
-//        existingDocument.setTitle(documentHeader.getTitle());
-//        existingDocument.setSubject(documentHeader.getSubject());
-//
-//        if (categoryChanged || yearChanged || versionChanged) {
-//            List<DocumentDetails> updatedFiles = documentDetailsService.updateFileDetails(
-//                    existingDocument.getCategoryMaster(),
-//                    existingDocument.getYearMaster(),
-//                    existingDocument,
-//                    filePaths,
-//                    version
-//            );
-//            existingDocument.setDocumentDetails(updatedFiles);
-//        }
-//
-//        existingDocument.setApprovalStatus(DocApprovalStatus.PENDING);
-//
-//        try {
-//            documentHeaderRepository.save(existingDocument);
-//            msg.setMsg("Update Document Successful");
-//            return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
-//        } catch (Exception ex) {
-//            msg.setMsg("Update Document Unsuccessful");
-//            return ResponseUtils.createFailureResponse(msg, new TypeReference<>() {}, ex.getMessage(), HttpStatus.CONFLICT.value());
-//        }
-//    }
-
-
-
     @Transactional
     @Override
     public ApiResponse<MessageResponse> updateDocumentWithFiles(
@@ -580,6 +538,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             List<DocumentSaveRequest.FilePathVersion> filePaths,
             String version,
             HttpServletRequest request) {
+
+        log.info("API CALL → Update Document With Files | documentId={} version={}",
+                documentHeader.getId(), version);
 
         MessageResponse msg = new MessageResponse();
         Employee empObj = currentUser.getCurrentEmployeeOrThrow();
@@ -593,9 +554,12 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     .collect(Collectors.toList());
             waitingRoomIdsToRollback.addAll(waitingRoomIdsInRequest);
 
+            log.debug("Found {} waiting room files in update request", waitingRoomIdsInRequest.size());
+
             // 1️⃣ Check for duplicate fileNo (excluding current doc)
             Optional<DocumentHeader> duplicate = documentHeaderRepository.findByFileNo(documentHeader.getFileNo());
             if (duplicate.isPresent() && !duplicate.get().getId().equals(documentHeader.getId())) {
+                log.warn("Duplicate fileNo found: {} for document {}", documentHeader.getFileNo(), documentHeader.getId());
                 msg.setMsg("Document with fileNo " + documentHeader.getFileNo() + " already exists");
 
                 auditLogUtil.logDocumentAction(
@@ -619,10 +583,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
             // 2️⃣ Load existing document
             DocumentHeader existingDocument = documentHeaderRepository.findById(documentHeader.getId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + documentHeader.getId()));
+                    .orElseThrow(() -> {
+                        log.error("Document not found for update | documentId={}", documentHeader.getId());
+                        return new ResourceNotFoundException("Document not found with id " + documentHeader.getId());
+                    });
 
             // 3️⃣ MOVE WAITING ROOM FILES TO DOCUMENT STORAGE (for new waiting room files in update)
             if (!waitingRoomIdsInRequest.isEmpty()) {
+                log.info("Moving {} waiting room files to document storage during update", waitingRoomIdsInRequest.size());
                 moveWaitingRoomFilesToDocumentStorage(filePaths, empObj, existingDocument.getCategoryMaster());
             }
 
@@ -657,6 +625,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     !existingDocument.getDocumentDetails().isEmpty() &&
                     !existingDocument.getDocumentDetails().stream()
                             .allMatch(d -> d.getYearMaster().getId().equals(incomingYearId));
+
+            log.debug("Update changes - categoryChanged: {}, yearChanged: {}", categoryChanged, yearChanged);
 
             if (categoryChanged) {
                 CategoryMaster categoryMaster = categoryMasterRepository.findById(documentHeader.getCategoryMaster().getId())
@@ -701,6 +671,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
             // 🔹 METADATA UPDATE LOGIC
             if (metadata != null) {
+                log.debug("Processing {} metadata entries for update", metadata.size());
 
                 Map<Long, DocumentMetadata> existingMap =
                         existingDocument.getMetadataList()
@@ -736,6 +707,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             }
 
             if (deletedMetaDataIds != null && !deletedMetaDataIds.isEmpty()) {
+                log.debug("Deleting {} metadata entries", deletedMetaDataIds.size());
                 documentMetadataRepository.deleteAllById(deletedMetaDataIds);
             }
 
@@ -773,9 +745,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 );
             }
 
+            log.info("SUCCESS → Document Updated | id={} title={}", existingDocument.getId(), existingDocument.getTitle());
+
             return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
 
         } catch (Exception ex) {
+            log.error("FAILED → Update Document With Files | documentId={} reason={}",
+                    documentHeader.getId(), ex.getMessage(), ex);
+
             msg.setMsg("Document update failed");
 
             // ❌ Rollback: Update waiting room status to FAILED
@@ -804,34 +781,37 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         }
     }
 
-
-
     //Update Document Active Status (Soft Delete)
     @Override
     public DocumentHeader updateActiveStatus(Integer id, boolean isActive) {
+        log.info("API CALL → Update Document Active Status | id={} isActive={}", id, isActive);
+
         DocumentHeader documentHeader = findDocumentHeaderById(id);
-//        documentHeader.setActive(isActive);
         documentHeader.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
 
-        return documentHeaderRepository.save(documentHeader);
+        DocumentHeader updatedHeader = documentHeaderRepository.save(documentHeader);
+
+        log.info("SUCCESS → Document Active Status Updated | id={} isActive={}", id, isActive);
+
+        return updatedHeader;
     }
 
     //Update Document Approval Status (Pending, Reject, Approve)
     @Override
     public DocumentHeader updateApprovalStatus(Integer id, DocApprovalStatus status, String rejectionReason, Integer employeeId) {
+        log.info("API CALL → Update Document Approval Status | id={} status={} employeeId={}",
+                id, status, employeeId);
+
         DocumentHeader documentHeader = findDocumentHeaderById(id);
 
         documentHeader.setApprovalStatus(status);
 
-//        if (status == DocApprovalStatus.REJECTED) {
-//            documentHeader.setRejectionReason(rejectionReason);
-//        } else {
-//            documentHeader.setRejectionReason(null);
-//        }
-
         if (status != null) {
             Employee employee = employeeRepository.findById(employeeId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
+                    .orElseThrow(() -> {
+                        log.error("Employee not found | employeeId={}", employeeId);
+                        return new ResourceNotFoundException("Employee not found");
+                    });
 
             documentHeader.setEmployee(employee);
         }
@@ -842,17 +822,24 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         // Create a notification
 //        notificationService.createDocumentNotification(updatedDocumentHeader);
 
-        return updatedDocumentHeader;
+        log.info("SUCCESS → Document Approval Status Updated | id={} status={}", id, status);
 
+        return updatedDocumentHeader;
     }
 
     //Delete Document
     @Override
     public void deleteByIdDocumentHeader(Integer id) {
+        log.info("API CALL → Delete Document | id={}", id);
+
         if (!documentHeaderRepository.existsById(id)) {
+            log.error("FAILED → Delete Document | id={} reason=Document Not Found", id);
             throw new ResourceNotFoundException("DocumentHeader not found with id " + id);
         }
+
         documentHeaderRepository.deleteById(id);
+
+        log.info("SUCCESS → Document Deleted | id={}", id);
     }
 
     // ========================================================= Document Get Operations ========================================================= //
@@ -860,28 +847,50 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     //Find Document By Document Id
     @Override
     public DocumentHeader findDocumentHeaderById(Integer id) {
+        log.debug("Finding Document By ID | id={}", id);
+
         return documentHeaderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("DocumentHeader", "id", id));
     }
 
     @Override
     public List<DocumentHeader> findDocumentHeaderByBranchId(Integer id) {
-        return documentHeaderRepository.findByBranch(id);
+        log.info("API CALL → Find Documents By Branch ID | branchId={}", id);
+
+        List<DocumentHeader> documents = documentHeaderRepository.findByBranch(id);
+
+        log.debug("Found {} documents for branch ID: {}", documents.size(), id);
+
+        return documents;
     }
 
     @Override
     public List<DocumentHeader> findDocumentHeaderByDepartmentId(Integer id) {
-        return documentHeaderRepository.findByDepartment(id);
+        log.info("API CALL → Find Documents By Department ID | departmentId={}", id);
+
+        List<DocumentHeader> documents = documentHeaderRepository.findByDepartment(id);
+
+        log.debug("Found {} documents for department ID: {}", documents.size(), id);
+
+        return documents;
     }
 
     //Find All Document
     @Override
     public List<DocumentHeader> findAllDocumentHeaders() {
-        return documentHeaderRepository.findAllDocumentHeadersOrdered();
+        log.info("API CALL → Find All Documents");
+
+        List<DocumentHeader> documents = documentHeaderRepository.findAllDocumentHeadersOrdered();
+
+        log.info("SUCCESS → Retrieved {} documents", documents.size());
+
+        return documents;
     }
 
     @Override
     public List<DocumentHeader> findAllFilterDocumentHeaders() {
+        log.info("API CALL → Find All Filtered Documents");
+
         Employee currentEmployee = currentUser.getCurrentEmployeeOrThrow();
 
         Integer branchId = null;
@@ -894,37 +903,62 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             employeeId = currentEmployee.getId();
         }
 
-        return documentHeaderRepository.findFilteredDocuments(branchId, departmentId, employeeId);
+        log.debug("Filtering documents - branchId: {}, departmentId: {}, employeeId: {}",
+                branchId, departmentId, employeeId);
+
+        List<DocumentHeader> documents = documentHeaderRepository.findFilteredDocuments(branchId, departmentId, employeeId);
+
+        log.info("SUCCESS → Retrieved {} filtered documents", documents.size());
+
+        return documents;
     }
 
     //Find All Approved Document
     @Override
     public List<DocumentHeader> getAllApproved() {
-        return documentHeaderRepository.findAllByApprovalStatusesOrdered(List.of(
+        log.info("API CALL → Get All Approved Documents");
+
+        List<DocumentHeader> documents = documentHeaderRepository.findAllByApprovalStatusesOrdered(List.of(
                 DocApprovalStatus.APPROVED.name(),
                 DocApprovalStatus.PARTIALLY_APPROVED.name()
         ));
+
+        log.info("SUCCESS → Retrieved {} approved documents", documents.size());
+
+        return documents;
     }
 
     //Find All Reject Document
     @Override
     public List<DocumentHeader> getAllRejected() {
-        return documentHeaderRepository.findAllByApprovalStatusesOrdered(List.of(
+        log.info("API CALL → Get All Rejected Documents");
+
+        List<DocumentHeader> documents = documentHeaderRepository.findAllByApprovalStatusesOrdered(List.of(
                 DocApprovalStatus.REJECTED.name(),
                 DocApprovalStatus.PARTIALLY_REJECT.name()
         ));
+
+        log.info("SUCCESS → Retrieved {} rejected documents", documents.size());
+
+        return documents;
     }
 
     //Find All Pending Document
     @Override
     public List<DocumentHeader> getAllPending() {
+        log.info("API CALL → Get All Pending Documents");
+
         try {
-            return documentHeaderRepository.findAllByApprovalStatusesOrdered(List.of(
+            List<DocumentHeader> documents = documentHeaderRepository.findAllByApprovalStatusesOrdered(List.of(
                     DocApprovalStatus.PENDING.name(),
                     DocApprovalStatus.PARTIALLY_PENDING.name()
             ));
+
+            log.info("SUCCESS → Retrieved {} pending documents", documents.size());
+
+            return documents;
         } catch (Exception e) {
-            // Log the error for debugging
+            log.error("FAILED → Get All Pending Documents | reason={}", e.getMessage(), e);
             throw new RuntimeException("Failed to fetch pending documents", e);
         }
     }
@@ -934,17 +968,19 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     //Find All Document For User
     @Override
     public List<DocumentHeader> findAllDocumentHeadersByEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.findAllByEmployeeId(employeeId);
+        log.info("API CALL → Find All Documents By Employee | employeeId={}", employeeId);
+
+        List<DocumentHeader> documents = documentHeaderRepository.findAllByEmployeeId(employeeId);
+
+        log.info("SUCCESS → Retrieved {} documents for employee ID: {}", documents.size(), employeeId);
+
+        return documents;
     }
 
     //Find All Approved Document For User
-//    @Override
-//    public List<DocumentHeader> getAllApprovedByEmployeeId(Integer employeeId) {
-//        return documentHeaderRepository.findAllByEmployeeIdAndApprovalStatuses(employeeId, List.of(DocApprovalStatus.APPROVED.name(), DocApprovalStatus.PARTIALLY_APPROVED.name()));
-//    }
-
     @Override
     public List<DocumentHeader> getAllApprovedByEmployeeId(Integer employeeId) {
+        log.info("API CALL → Get Approved Documents By Employee | employeeId={}", employeeId);
 
         List<DocumentHeader> headers =
                 documentHeaderRepository.findAllApprovedByEmployeeId(employeeId);
@@ -977,12 +1013,15 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             }
         });
 
+        log.info("SUCCESS → Retrieved {} approved documents for employee ID: {}", headers.size(), employeeId);
+
         return headers;
     }
 
     //Find All Reject Document For User
     @Override
     public List<DocumentHeader> getAllRejectedByEmployeeId(Integer employeeId) {
+        log.info("API CALL → Get Rejected Documents By Employee | employeeId={}", employeeId);
 
         List<DocumentHeader> headers =
                 documentHeaderRepository.findAllRejectedByEmployeeId(employeeId);
@@ -1002,12 +1041,15 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             }
         });
 
+        log.info("SUCCESS → Retrieved {} rejected documents for employee ID: {}", headers.size(), employeeId);
+
         return headers;
     }
 
     //Find All Pending Document For User
     @Override
     public List<DocumentHeader> getAllPendingByEmployeeId(Integer employeeId) {
+        log.info("API CALL → Get Pending Documents By Employee | employeeId={}", employeeId);
 
         List<DocumentHeader> headers =
                 documentHeaderRepository.findAllPendingByEmployeeId(employeeId);
@@ -1027,37 +1069,45 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             }
         });
 
+        log.info("SUCCESS → Retrieved {} pending documents for employee ID: {}", headers.size(), employeeId);
+
         return headers;
     }
-
 
     //========================================== ADMIN ==========================================
 
     @Override
     public List<DocumentHeader> findAllRejectedByActionEmployeeId(Integer employeeId) {
+        log.info("API CALL → Find Rejected Documents By Action Employee | employeeId={}", employeeId);
 
         Employee employee = employeeRepository.findById(employeeId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Employee not found with ID: " + employeeId));
+                .orElseThrow(() -> {
+                    log.error("Employee not found | employeeId={}", employeeId);
+                    return new IllegalArgumentException("Employee not found with ID: " + employeeId);
+                });
 
         String role = employee.getRole().getRole();
 
         List<DocumentHeader> headers;
 
         if ("ADMIN".equalsIgnoreCase(role)) {
+            log.debug("Admin role - fetching all rejected documents");
             headers = documentHeaderRepository.findAllRejectedForAdmin();
 
         } else if ("BRANCH ADMIN".equalsIgnoreCase(role)) {
+            log.debug("Branch Admin role - fetching rejected documents for branch: {}", employee.getBranch().getId());
             headers = documentHeaderRepository.findAllRejectedByBranch(
                     employee.getBranch().getId()
             );
 
         } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(role)) {
+            log.debug("Department Admin role - fetching rejected documents for department: {}", employee.getDepartment().getId());
             headers = documentHeaderRepository.findAllRejectedByDepartment(
                     employee.getDepartment().getId()
             );
 
         } else {
+            log.error("Unauthorized role for fetching rejected documents | role={}", role);
             throw new IllegalArgumentException("Unauthorized role for fetching rejected documents.");
         }
 
@@ -1078,83 +1128,113 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             }
         });
 
+        log.info("SUCCESS → Retrieved {} rejected documents by action employee", headers.size());
+
         return headers;
     }
 
-
-
     @Override
     public List<DocumentHeader> findAllApprovedByActionEmployeeId(Integer employeeId) {
+        log.info("API CALL → Find Approved Documents By Action Employee | employeeId={}", employeeId);
 
         Employee employee = employeeRepository.findById(employeeId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Employee not found with ID: " + employeeId));
+                .orElseThrow(() -> {
+                    log.error("Employee not found | employeeId={}", employeeId);
+                    return new IllegalArgumentException("Employee not found with ID: " + employeeId);
+                });
 
         String role = employee.getRole().getRole();
 
         if ("ADMIN".equalsIgnoreCase(role)) {
+            log.debug("Admin role - fetching all approved documents");
             return documentHeaderRepository.findApprovedHeadersForAdmin();
 
         } else if ("BRANCH ADMIN".equalsIgnoreCase(role)) {
+            log.debug("Branch Admin role - fetching approved documents for branch: {}", employee.getBranch().getId());
             return documentHeaderRepository.findApprovedHeadersByBranch(
                     employee.getBranch()
             );
 
         } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(role)) {
+            log.debug("Department Admin role - fetching approved documents for department: {}", employee.getDepartment().getId());
             return documentHeaderRepository.findApprovedHeadersByDepartment(
                     employee.getDepartment()
             );
         }
 
+        log.error("Unauthorized role for fetching approved documents | role={}", role);
         throw new IllegalArgumentException("Unauthorized role for fetching approved documents.");
     }
 
-
     @Override
     public List<DocumentHeader> findAllTrashApprovedByEmployeeId(Integer employeeId) {
+        log.info("API CALL → Find Trash Approved Documents By Employee | employeeId={}", employeeId);
 
         Employee employee = employeeRepository.findById(employeeId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Employee not found with ID: " + employeeId));
+                .orElseThrow(() -> {
+                    log.error("Employee not found | employeeId={}", employeeId);
+                    return new IllegalArgumentException("Employee not found with ID: " + employeeId);
+                });
 
         String role = employee.getRole().getRole();
 
         if ("ADMIN".equalsIgnoreCase(role)) {
+            log.debug("Admin role - fetching all trash documents");
             return documentHeaderRepository.findDeletedDetailsForAdmin();
 
         } else if ("BRANCH ADMIN".equalsIgnoreCase(role)) {
+            log.debug("Branch Admin role - fetching trash documents for branch: {}", employee.getBranch().getId());
             return documentHeaderRepository.findDeletedDetailsByBranch(
                     employee.getBranch()
             );
 
         } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(role)) {
+            log.debug("Department Admin role - fetching trash documents for department: {}", employee.getDepartment().getId());
             return documentHeaderRepository.findDeletedDetailsByDepartment(
                     employee.getDepartment()
             );
         }
 
+        log.error("Unauthorized role for fetching trash documents | role={}", role);
         throw new IllegalArgumentException("Unauthorized role for fetching trash documents.");
     }
-
 
     // ========================================================= Document Count Operations ========================================================= //
 
     //Count All Approved Document
     @Override
     public long countApprovedDocuments() {
-        return documentHeaderRepository.countByApprovalStatusIn(List.of(DocApprovalStatus.APPROVED,DocApprovalStatus.PARTIALLY_APPROVED));
+        log.info("API CALL → Count All Approved Documents");
+
+        long count = documentHeaderRepository.countByApprovalStatusIn(List.of(DocApprovalStatus.APPROVED,DocApprovalStatus.PARTIALLY_APPROVED));
+
+        log.info("SUCCESS → Counted {} approved documents", count);
+
+        return count;
     }
 
     //Count All Reject Document
     @Override
     public long countRejectedDocuments() {
-        return documentHeaderRepository.countByApprovalStatusIn(List.of(DocApprovalStatus.REJECTED,DocApprovalStatus.PARTIALLY_REJECT));
+        log.info("API CALL → Count All Rejected Documents");
+
+        long count = documentHeaderRepository.countByApprovalStatusIn(List.of(DocApprovalStatus.REJECTED,DocApprovalStatus.PARTIALLY_REJECT));
+
+        log.info("SUCCESS → Counted {} rejected documents", count);
+
+        return count;
     }
 
     //Count All Pending Document
     @Override
     public long countPendingDocuments() {
-        return documentHeaderRepository.countByApprovalStatusIn(List.of(DocApprovalStatus.PENDING,DocApprovalStatus.PARTIALLY_PENDING));
+        log.info("API CALL → Count All Pending Documents");
+
+        long count = documentHeaderRepository.countByApprovalStatusIn(List.of(DocApprovalStatus.PENDING,DocApprovalStatus.PARTIALLY_PENDING));
+
+        log.info("SUCCESS → Counted {} pending documents", count);
+
+        return count;
     }
 
     //========================================== USER ==========================================
@@ -1162,45 +1242,82 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     //Count All Document By Employee ID (User)
     @Override
     public long countDocumentHeadersByEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.countByEmployeeId(employeeId);
+        log.info("API CALL → Count Documents By Employee | employeeId={}", employeeId);
+
+        long count = documentHeaderRepository.countByEmployeeId(employeeId);
+
+        log.info("SUCCESS → Counted {} documents for employee ID: {}", count, employeeId);
+
+        return count;
     }
 
     //Count All Approve Document By Employee ID (User)
     @Override
     public long countApprovedDocumentsByEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.countByApprovalStatusAndEmployeeId(DocApprovalStatus.APPROVED, employeeId);
+        log.info("API CALL → Count Approved Documents By Employee | employeeId={}", employeeId);
+
+        long count = documentHeaderRepository.countByApprovalStatusAndEmployeeId(DocApprovalStatus.APPROVED, employeeId);
+
+        log.info("SUCCESS → Counted {} approved documents for employee ID: {}", count, employeeId);
+
+        return count;
     }
 
     //Count All Reject Document By Employee ID (User)
     @Override
     public long countRejectedDocumentsByEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.countByApprovalStatusAndEmployeeId(DocApprovalStatus.REJECTED, employeeId);
+        log.info("API CALL → Count Rejected Documents By Employee | employeeId={}", employeeId);
+
+        long count = documentHeaderRepository.countByApprovalStatusAndEmployeeId(DocApprovalStatus.REJECTED, employeeId);
+
+        log.info("SUCCESS → Counted {} rejected documents for employee ID: {}", count, employeeId);
+
+        return count;
     }
 
     //Count All Pending Document By Employee ID (User)
     @Override
     public long countPendingDocumentsByEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.countByApprovalStatusAndEmployeeId(DocApprovalStatus.PENDING, employeeId);
+        log.info("API CALL → Count Pending Documents By Employee | employeeId={}", employeeId);
+
+        long count = documentHeaderRepository.countByApprovalStatusAndEmployeeId(DocApprovalStatus.PENDING, employeeId);
+
+        log.info("SUCCESS → Counted {} pending documents for employee ID: {}", count, employeeId);
+
+        return count;
     }
 
     //========================================== ADMIN ==========================================
 
-
     @Override
     public long countRejectedByActionEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.countByEmployeeByAndApprovalStatus(employeeId, DocApprovalStatus.REJECTED);
+        log.info("API CALL → Count Rejected By Action Employee | employeeId={}", employeeId);
+
+        long count = documentHeaderRepository.countByEmployeeByAndApprovalStatus(employeeId, DocApprovalStatus.REJECTED);
+
+        log.info("SUCCESS → Counted {} rejected documents by action employee", count);
+
+        return count;
     }
 
     @Override
     public long countApprovedByActionEmployeeId(Integer employeeId) {
-        return documentHeaderRepository.countByEmployeeByAndApprovalStatus(employeeId, DocApprovalStatus.APPROVED);
-    }
+        log.info("API CALL → Count Approved By Action Employee | employeeId={}", employeeId);
 
+        long count = documentHeaderRepository.countByEmployeeByAndApprovalStatus(employeeId, DocApprovalStatus.APPROVED);
+
+        log.info("SUCCESS → Counted {} approved documents by action employee", count);
+
+        return count;
+    }
 
     // =================================================== Document Count For Graph Operations =================================================== //
 
     @Override
     public Map<String, Object> countAllDocumentsByIdWithMonth(Integer employeeId, Timestamp startDate, Timestamp endDate) {
+        log.info("API CALL → Count Documents By ID With Month | employeeId={} startDate={} endDate={}",
+                employeeId, startDate, endDate);
+
         List<DocumentHeader> approvedDocuments = documentHeaderRepository.findAllByEmployeeIdAndApprovalStatusAndUpdatedOnBetween(
                 employeeId, DocApprovalStatus.APPROVED, startDate, endDate);
 
@@ -1214,6 +1331,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         response.put("approvedDocuments", approvedDocumentsMap.get("totalDocumentsByMonth"));
         response.put("rejectedDocuments", rejectedDocumentsMap.get("totalDocumentsByMonth"));
         response.put("months", approvedDocumentsMap.get("months")); // both maps will have the same months list
+
+        log.info("SUCCESS → Generated document count summary for employee ID: {}", employeeId);
 
         return response;
     }
@@ -1247,18 +1366,19 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     public List<DocumentHeader> getPendingDocumentsByBranch(Integer branchId) {
+        log.info("API CALL → Get Pending Documents By Branch | branchId={}", branchId);
 
         List<DocumentHeader> headers =
                 documentHeaderRepository.findPendingByBranch(branchId);
 
         filterPendingDetails(headers);
+
+        log.info("SUCCESS → Retrieved {} pending documents for branch ID: {}", headers.size(), branchId);
+
         return headers;
     }
 
-
-
     private void filterPendingDetails(List<DocumentHeader> headers) {
-
         headers.forEach(header -> {
             if (header.getDocumentDetails() != null) {
                 header.setDocumentDetails(
@@ -1273,58 +1393,85 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         });
     }
 
-
-
     @Override
     public List<DocumentHeader> findApprovedDocumentsByBranchAdmin(Integer employeeId) {
+        log.info("API CALL → Find Approved Documents By Branch Admin | employeeId={}", employeeId);
+
         // Fetch documents approved by the branch admin
         DocApprovalStatus approvalStatus = DocApprovalStatus.APPROVED;
-        return documentHeaderRepository.findByEmployee_IdAndApprovalStatus(employeeId, approvalStatus);
+        List<DocumentHeader> documents = documentHeaderRepository.findByEmployee_IdAndApprovalStatus(employeeId, approvalStatus);
+
+        log.info("SUCCESS → Retrieved {} approved documents by branch admin", documents.size());
+
+        return documents;
     }
 
     @Override
     public List<DocumentHeader> getAllPendingDocuments() {
+        log.info("API CALL → Get All Pending Documents");
 
         List<DocumentHeader> headers =
                 documentHeaderRepository.findAllPendingForAdmin();
 
         filterPendingDetails(headers);
+
+        log.info("SUCCESS → Retrieved {} pending documents", headers.size());
+
         return headers;
     }
 
-
-
-//    @Override
-//    public Long countDocumentHeadersByBranchId(Integer branch) {
-//        return documentHeaderRepository.countByEmployee_BranchId(branch);
-//    }
-
     @Override
     public Long countDocumentHeadersByBranchId(Integer branch) {
-        return documentHeaderRepository.countByEmployee_BranchId(branch);
+        log.info("API CALL → Count Documents By Branch | branchId={}", branch);
+
+        Long count = documentHeaderRepository.countByEmployee_BranchId(branch);
+
+        log.info("SUCCESS → Counted {} documents for branch ID: {}", count, branch);
+
+        return count;
     }
 
     @Override
     public Long countPendingDocumentsByBranchId(Integer branch) {
-        return documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatusIn(branch, List.of(DocApprovalStatus.PENDING,DocApprovalStatus.PARTIALLY_PENDING));
+        log.info("API CALL → Count Pending Documents By Branch | branchId={}", branch);
+
+        Long count = documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatusIn(branch, List.of(DocApprovalStatus.PENDING,DocApprovalStatus.PARTIALLY_PENDING));
+
+        log.info("SUCCESS → Counted {} pending documents for branch ID: {}", count, branch);
+
+        return count;
     }
 
     @Override
     public Long countApprovedByBranchId(Integer branch) {
-        return documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatusIn(branch, List.of(DocApprovalStatus.APPROVED,DocApprovalStatus.PARTIALLY_APPROVED));
+        log.info("API CALL → Count Approved Documents By Branch | branchId={}", branch);
+
+        Long count = documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatusIn(branch, List.of(DocApprovalStatus.APPROVED,DocApprovalStatus.PARTIALLY_APPROVED));
+
+        log.info("SUCCESS → Counted {} approved documents for branch ID: {}", count, branch);
+
+        return count;
     }
 
     @Override
     public Long countRejectedByBranchId(Integer branch) {
-        return documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatusIn(branch, List.of(DocApprovalStatus.REJECTED,DocApprovalStatus.PARTIALLY_REJECT));
+        log.info("API CALL → Count Rejected Documents By Branch | branchId={}", branch);
+
+        Long count = documentHeaderRepository.countByEmployee_BranchIdAndApprovalStatusIn(branch, List.of(DocApprovalStatus.REJECTED,DocApprovalStatus.PARTIALLY_REJECT));
+
+        log.info("SUCCESS → Counted {} rejected documents for branch ID: {}", count, branch);
+
+        return count;
     }
 
     @Override
     public List<DocumentHeader> searchDocuments(SearchCriteria criteria) {
+        log.info("API CALL → Search Documents | criteria={}", criteria);
 
         // 🔹 No metadata → normal search
         if (criteria.getMetadata() == null || criteria.getMetadata().isEmpty()) {
-            return documentHeaderRepository.searchDocuments(
+            log.debug("Searching without metadata filters");
+            List<DocumentHeader> results = documentHeaderRepository.searchDocuments(
                     criteria.getFileNo(),
                     criteria.getTitle(),
                     criteria.getSubject(),
@@ -1335,7 +1482,12 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     null,
                     null
             );
+
+            log.info("SUCCESS → Found {} documents without metadata filters", results.size());
+            return results;
         }
+
+        log.debug("Searching with {} metadata filters", criteria.getMetadata().size());
 
         // 🔹 Metadata present → AND logic
         List<DocumentHeader> result = null;
@@ -1368,60 +1520,102 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             }
         }
 
+        log.info("SUCCESS → Found {} documents with metadata filters", result != null ? result.size() : 0);
+
         return result != null ? result : List.of();
     }
+
     @Override
     public List<DocumentHeader> getPendingDocumentsByDepartment(Integer departmentId) {
+        log.info("API CALL → Get Pending Documents By Department | departmentId={}", departmentId);
 
         List<DocumentHeader> headers =
                 documentHeaderRepository.findPendingByDepartment(departmentId);
 
         filterPendingDetails(headers);
+
+        log.info("SUCCESS → Retrieved {} pending documents for department ID: {}", headers.size(), departmentId);
+
         return headers;
     }
-
-
-
 
     @Override
     public List<DocumentResponse> getFilteredDocuments(Integer categoryId, DocApprovalStatus approvalStatus,
                                                        Timestamp startDate, Timestamp endDate,
                                                        Integer branchId, Integer departmentId) {
-        return documentHeaderRepository.findFilteredDocuments(categoryId, approvalStatus, startDate, endDate, branchId, departmentId);
+        log.info("API CALL → Get Filtered Documents | categoryId={} approvalStatus={} branchId={} departmentId={}",
+                categoryId, approvalStatus, branchId, departmentId);
+
+        List<DocumentResponse> results = documentHeaderRepository.findFilteredDocuments(categoryId, approvalStatus, startDate, endDate, branchId, departmentId);
+
+        log.info("SUCCESS → Found {} filtered documents", results.size());
+
+        return results;
     }
 
     @Override
     public List<DocumentResponse> getFilteredDocumentsById(Integer categoryId, DocApprovalStatus approvalStatus,
                                                            Timestamp startDate, Timestamp endDate,
                                                            Integer branchId, Integer departmentId, Integer employeeId) {
-        return documentHeaderRepository.findFilteredDocumentsById(categoryId, approvalStatus, startDate, endDate, branchId, departmentId, employeeId);
+        log.info("API CALL → Get Filtered Documents By ID | categoryId={} approvalStatus={} branchId={} departmentId={} employeeId={}",
+                categoryId, approvalStatus, branchId, departmentId, employeeId);
+
+        List<DocumentResponse> results = documentHeaderRepository.findFilteredDocumentsById(categoryId, approvalStatus, startDate, endDate, branchId, departmentId, employeeId);
+
+        log.info("SUCCESS → Found {} filtered documents by ID", results.size());
+
+        return results;
     }
+
     @Override
     public long countDocumentHeadersByDepartmentId(Integer departmentId) {
-        return documentHeaderRepository.countByEmployee_Department_Id(departmentId);
+        log.info("API CALL → Count Documents By Department | departmentId={}", departmentId);
+
+        long count = documentHeaderRepository.countByEmployee_Department_Id(departmentId);
+
+        log.info("SUCCESS → Counted {} documents for department ID: {}", count, departmentId);
+
+        return count;
     }
 
     @Override
     public long countPendingDocumentsByDepartmentId(Integer departmentId) {
-        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatusIn(departmentId, List.of(DocApprovalStatus.PENDING,DocApprovalStatus.PARTIALLY_PENDING));
+        log.info("API CALL → Count Pending Documents By Department | departmentId={}", departmentId);
+
+        long count = documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatusIn(departmentId, List.of(DocApprovalStatus.PENDING,DocApprovalStatus.PARTIALLY_PENDING));
+
+        log.info("SUCCESS → Counted {} pending documents for department ID: {}", count, departmentId);
+
+        return count;
     }
 
     @Override
     public long countApprovedByDepartmentId(Integer departmentId) {
-        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatusIn(departmentId, List.of(DocApprovalStatus.APPROVED,DocApprovalStatus.PARTIALLY_APPROVED));
+        log.info("API CALL → Count Approved Documents By Department | departmentId={}", departmentId);
+
+        long count = documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatusIn(departmentId, List.of(DocApprovalStatus.APPROVED,DocApprovalStatus.PARTIALLY_APPROVED));
+
+        log.info("SUCCESS → Counted {} approved documents for department ID: {}", count, departmentId);
+
+        return count;
     }
 
     @Override
     public long countRejectedByDepartmentId(Integer departmentId) {
-        return documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatusIn(departmentId, List.of(DocApprovalStatus.REJECTED,DocApprovalStatus.PARTIALLY_REJECT));
+        log.info("API CALL → Count Rejected Documents By Department | departmentId={}", departmentId);
+
+        long count = documentHeaderRepository.countByEmployee_Department_IdAndApprovalStatusIn(departmentId, List.of(DocApprovalStatus.REJECTED,DocApprovalStatus.PARTIALLY_REJECT));
+
+        log.info("SUCCESS → Counted {} rejected documents for department ID: {}", count, departmentId);
+
+        return count;
     }
-
-
-
-//===========================================================================================================================================================================================
 
     @Override
     public Map<String, Object> getApprovalSummaryByEmployeeId(Integer employeeId, LocalDateTime startDate, LocalDateTime endDate) {
+        log.info("API CALL → Get Approval Summary By Employee | employeeId={} startDate={} endDate={}",
+                employeeId, startDate, endDate);
+
         // Fetch counts grouped by month and status
         List<Object[]> results = documentHeaderRepository.countByEmployeeGroupedByStatusAndMonth(employeeId, startDate, endDate);
 
@@ -1454,12 +1648,16 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         response.put("rejectedDocuments", rejectedDocuments);
         response.put("approvedDocuments", approvedDocuments);
 
+        log.info("SUCCESS → Generated approval summary for employee ID: {}", employeeId);
+
         return response;
     }
 
-
     @Override
     public Map<String, Object> getMonthlyApprovalSummary(String queryType, Integer departmentOrBranchId, LocalDateTime startDate, LocalDateTime endDate) {
+        log.info("API CALL → Get Monthly Approval Summary | queryType={} id={} startDate={} endDate={}",
+                queryType, departmentOrBranchId, startDate, endDate);
+
         String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
         int[] pendingDocuments = new int[12];
         int[] rejectedDocuments = new int[12];
@@ -1468,10 +1666,13 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         // Choose query based on the type
         List<Object[]> results;
         if ("department".equals(queryType)) {
+            log.debug("Getting department summary for department ID: {}", departmentOrBranchId);
             results = documentHeaderRepository.countByDepartment(departmentOrBranchId, startDate, endDate);
         } else if ("branch".equals(queryType)) {
+            log.debug("Getting branch summary for branch ID: {}", departmentOrBranchId);
             results = documentHeaderRepository.countByBranch(departmentOrBranchId, startDate, endDate);
         } else {
+            log.error("Invalid query type: {}", queryType);
             throw new IllegalArgumentException("Invalid query type.");
         }
 
@@ -1496,11 +1697,15 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         response.put("rejectedDocuments", rejectedDocuments);
         response.put("approvedDocuments", approvedDocuments);
 
+        log.info("SUCCESS → Generated monthly approval summary");
+
         return response;
-}
+    }
 
     @Override
     public Map<String, Object> getTotalMonthlySummary(LocalDateTime startDate, LocalDateTime endDate) {
+        log.info("API CALL → Get Total Monthly Summary | startDate={} endDate={}", startDate, endDate);
+
         // Month names for the response
         String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
         int[] pendingDocuments = new int[12];
@@ -1531,12 +1736,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         response.put("rejectedDocuments", rejectedDocuments);
         response.put("approvedDocuments", approvedDocuments);
 
+        log.info("SUCCESS → Generated total monthly summary");
+
         return response;
     }
 
-
     @Override
     public Map<String, Object> getTotalSummaryByTopBranches(LocalDateTime startDate, LocalDateTime endDate) {
+        log.info("API CALL → Get Total Summary By Top Branches | startDate={} endDate={}", startDate, endDate);
 
         // Step 1: Fetch top 10 branches
         List<Object[]> topBranchResults = documentHeaderRepository.findTopBranchesByCount(startDate, endDate);
@@ -1544,6 +1751,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 .limit(10)
                 .map(row -> (String) row[0])
                 .toList();
+
+        log.debug("Found top {} branches", topBranches.size());
 
         // Step 2: Prepare status-wise maps with default 0s
         Map<String, Integer> pendingMap = new LinkedHashMap<>();
@@ -1580,12 +1789,16 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         response.put("approvedDocuments", topBranches.stream().map(approvedMap::get).toList());
         response.put("rejectedDocuments", topBranches.stream().map(rejectedMap::get).toList());
 
+        log.info("SUCCESS → Generated top branches summary");
+
         return response;
     }
 
-
     @Override
     public void exportDocuments(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception {
+        log.info("API CALL → Export Documents | docType={} categoryId={} branchId={} departmentId={}",
+                filterRequest.getDocType(), filterRequest.getCategoryId(), filterRequest.getBranchId(), filterRequest.getDepartmentId());
+
         // Filter documents based on the request
         List<DocumentResponse> filteredDocuments = getFilteredDocuments(filterRequest);
 
@@ -1598,6 +1811,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         String fileName;
         if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {
             fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
+            log.debug("Generating PDF with fileName: {}", fileName);
             pdfGenerator.generate(outputStream, filteredDocuments, filterRequest, fileName);
         } else if ("EXCEL".equalsIgnoreCase(filterRequest.getDocType())) {
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
@@ -1616,16 +1830,15 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
             fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx",
                     branchName, departmentName, categoryName, approvalStatus, fromDate, toDate);
+            log.debug("Generating Excel with fileName: {}", fileName);
             excelGenerator.generateExcel(outputStream, filteredDocuments, filterRequest, fileName);
         } else {
+            log.error("Unsupported document type: {}", filterRequest.getDocType());
             throw new IllegalArgumentException("Unsupported document type: " + filterRequest.getDocType());
         }
 
-        // You can log or return the filename for debugging or further use
-        System.out.println("Generated file: " + fileName);
+        log.info("SUCCESS → Documents exported | fileName={} documentCount={}", fileName, filteredDocuments.size());
     }
-
-
 
     private List<DocumentResponse> getFilteredDocuments(DocFilterRequest filterRequest) {
         return documentHeaderRepository.findFilteredDocuments(
@@ -1652,6 +1865,10 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Override
     public void exportDocumentsById(OutputStream outputStream, DocFilterRequest filterRequest) throws Exception {
+        log.info("API CALL → Export Documents By ID | docType={} categoryId={} branchId={} departmentId={} employeeId={}",
+                filterRequest.getDocType(), filterRequest.getCategoryId(), filterRequest.getBranchId(),
+                filterRequest.getDepartmentId(), filterRequest.getEmployeeId());
+
         // Filter documents based on the request
         List<DocumentResponse> filteredDocuments = getFilteredDocumentsById(filterRequest);
 
@@ -1664,6 +1881,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         String fileName;
         if ("PDF".equalsIgnoreCase(filterRequest.getDocType())) {
             fileName = String.format("%s_%s_%s.pdf", branchName, departmentName, categoryName);
+            log.debug("Generating PDF by ID with fileName: {}", fileName);
             pdfGenerator.generate(outputStream, filteredDocuments, filterRequest, fileName);
         } else if ("EXCEL".equalsIgnoreCase(filterRequest.getDocType())) {
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
@@ -1682,23 +1900,31 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
             fileName = String.format("%s_%s_%s_%s_%s_To_%s.xlsx",
                     branchName, departmentName, categoryName, approvalStatus, fromDate, toDate);
+            log.debug("Generating Excel by ID with fileName: {}", fileName);
             excelGenerator.generateExcel(outputStream, filteredDocuments, filterRequest, fileName);
         } else {
+            log.error("Unsupported document type: {}", filterRequest.getDocType());
             throw new IllegalArgumentException("Unsupported document type: " + filterRequest.getDocType());
         }
 
-        // You can log or return the filename for debugging or further use
-        System.out.println("Generated file: " + fileName);
+        log.info("SUCCESS → Documents exported by ID | fileName={} documentCount={}", fileName, filteredDocuments.size());
     }
 
     @Override
     public DocumentResponse2 getDocumentsByFileNo(String fileNo) {
+        log.info("API CALL → Get Documents By File No | fileNo={}", fileNo);
+
         DocumentHeader header = documentHeaderRepository.findByFileNo(fileNo)
-                .orElseThrow(() -> new RuntimeException("Document not found with fileNo: " + fileNo));
+                .orElseThrow(() -> {
+                    log.error("Document not found with fileNo: {}", fileNo);
+                    return new RuntimeException("Document not found with fileNo: " + fileNo);
+                });
 
         List<DocumentResponse2.FileInfo> fileInfos = header.getDocumentDetails().stream()
-                .map(d -> new DocumentResponse2.FileInfo(d.getDocName(), d.getVersion(),d.getPath(),d.getId()))
+                .map(d -> new DocumentResponse2.FileInfo(d.getDocName(), d.getVersion(), d.getPath(), d.getId()))
                 .collect(Collectors.toList());
+
+        log.info("SUCCESS → Retrieved documents for fileNo: {} with {} files", fileNo, fileInfos.size());
 
         return new DocumentResponse2(
                 header.getFileNo(),
@@ -1708,13 +1934,14 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         );
     }
 
-
-
     @Override
     public ApiResponse<DocumentHeader> findProjectByDocName(String docName) {
+        log.info("API CALL → Find Project By Document Name | docName={}", docName);
+
         DocumentDetails documentDetails = documentDetailsRepository.findByDocName(docName);
 
         if (documentDetails == null) {
+            log.warn("Document not found with name: {}", docName);
             return ResponseUtils.createNotFoundResponse("Document not found", HttpStatus.NOT_FOUND.value());
         }
 
@@ -1723,313 +1950,334 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
         if (documentHeaderOptional.isPresent()) {
             // Return DocumentHeader instead of DocumentDetails
+            log.info("SUCCESS → Found document header for docName: {}", docName);
             return ResponseUtils.createSuccessResponse(documentHeaderOptional.get(), new TypeReference<DocumentHeader>() {});
         } else {
+            log.warn("Document header not found for document name: {}", docName);
             return ResponseUtils.createNotFoundResponse("Document Header not found for the given Document Name", HttpStatus.NOT_FOUND.value());
         }
     }
 
+    @Override
+    public List<DuplicateDocumentResponse> getDuplicateDocuments() {
+        log.info("API CALL → Get Duplicate Documents");
 
+        // Find all documents marked as duplicates
+        List<DocumentDetails> duplicateDocuments = documentDetailsRepository.findByIsDuplicateTrue();
 
+        log.debug("Found {} duplicate documents", duplicateDocuments.size());
 
+        // Group duplicates by their original document
+        Map<Integer, List<DocumentDetails>> duplicatesByOriginal = duplicateDocuments.stream()
+                .filter(doc -> doc.getDocumentId() != null) // Ensure it has original reference
+                .collect(Collectors.groupingBy(doc -> doc.getDocumentId().getId()));
 
-        @Override
-        public List<DuplicateDocumentResponse> getDuplicateDocuments() {
-            // Find all documents marked as duplicates
-            List<DocumentDetails> duplicateDocuments = documentDetailsRepository.findByIsDuplicateTrue();
+        List<DuplicateDocumentResponse> response = new ArrayList<>();
 
-            // Group duplicates by their original document
-            Map<Integer, List<DocumentDetails>> duplicatesByOriginal = duplicateDocuments.stream()
-                    .filter(doc -> doc.getDocumentId() != null) // Ensure it has original reference
-                    .collect(Collectors.groupingBy(doc -> doc.getDocumentId().getId()));
+        for (Map.Entry<Integer, List<DocumentDetails>> entry : duplicatesByOriginal.entrySet()) {
+            Integer originalId = entry.getKey();
+            List<DocumentDetails> duplicates = entry.getValue();
 
-            List<DuplicateDocumentResponse> response = new ArrayList<>();
+            // Get original document
+            DocumentDetails originalDoc = documentDetailsRepository.findById(originalId)
+                    .orElse(null);
 
-            for (Map.Entry<Integer, List<DocumentDetails>> entry : duplicatesByOriginal.entrySet()) {
-                Integer originalId = entry.getKey();
-                List<DocumentDetails> duplicates = entry.getValue();
+            if (originalDoc != null) {
+                DuplicateDocumentResponse duplicateResponse = new DuplicateDocumentResponse();
+                duplicateResponse.setOriginalDocumentId(originalId);
+                duplicateResponse.setOriginalFileName(originalDoc.getDocName());
+                duplicateResponse.setOriginalFilePath(originalDoc.getPath());
 
-                // Get original document
-                DocumentDetails originalDoc = documentDetailsRepository.findById(originalId)
-                        .orElse(null);
+                // Map duplicate files
+                List<DuplicateDocumentResponse.DuplicateFileInfo> duplicateInfos = duplicates.stream()
+                        .map(this::mapToDuplicateFileInfo)
+                        .collect(Collectors.toList());
 
-                if (originalDoc != null) {
-                    DuplicateDocumentResponse duplicateResponse = new DuplicateDocumentResponse();
-                    duplicateResponse.setOriginalDocumentId(originalId);
-                    duplicateResponse.setOriginalFileName(originalDoc.getDocName());
-                    duplicateResponse.setOriginalFilePath(originalDoc.getPath());
-
-                    // Map duplicate files
-                    List<DuplicateDocumentResponse.DuplicateFileInfo> duplicateInfos = duplicates.stream()
-                            .map(this::mapToDuplicateFileInfo)
-                            .collect(Collectors.toList());
-
-                    duplicateResponse.setDuplicateFiles(duplicateInfos);
-                    response.add(duplicateResponse);
-                }
+                duplicateResponse.setDuplicateFiles(duplicateInfos);
+                response.add(duplicateResponse);
             }
-
-            return response;
         }
 
-        private DuplicateDocumentResponse.DuplicateFileInfo mapToDuplicateFileInfo(DocumentDetails doc) {
-            DuplicateDocumentResponse.DuplicateFileInfo info = new DuplicateDocumentResponse.DuplicateFileInfo();
-            info.setDuplicateId(doc.getId());
-            info.setDuplicateFileName(doc.getDocName());
-            info.setDuplicateFilePath(doc.getPath());
-            info.setVersion(doc.getVersion());
-            info.setCreatedOn(doc.getCreatedOn());
-            return info;
-        }
+        log.info("SUCCESS → Retrieved {} duplicate document groups", response.size());
 
-        @Override
-        @Transactional
-        public ApiResponse<MessageResponse> deleteDuplicateFile(Integer duplicateId, HttpServletRequest request) {
-            MessageResponse msg = new MessageResponse();
-            Employee empObj = currentUser.getCurrentEmployeeOrThrow();
+        return response;
+    }
 
-            try {
-                // Find the duplicate document
-                DocumentDetails duplicateDoc = documentDetailsRepository.findById(duplicateId)
-                        .orElseThrow(() -> new ResourceNotFoundException("Duplicate document not found with id: " + duplicateId));
+    private DuplicateDocumentResponse.DuplicateFileInfo mapToDuplicateFileInfo(DocumentDetails doc) {
+        DuplicateDocumentResponse.DuplicateFileInfo info = new DuplicateDocumentResponse.DuplicateFileInfo();
+        info.setDuplicateId(doc.getId());
+        info.setDuplicateFileName(doc.getDocName());
+        info.setDuplicateFilePath(doc.getPath());
+        info.setVersion(doc.getVersion());
+        info.setCreatedOn(doc.getCreatedOn());
+        return info;
+    }
 
-                // Verify it's actually marked as duplicate
-                if (!duplicateDoc.getIsDuplicate()) {
-                    msg.setMsg("Document is not marked as a duplicate");
-                    return ResponseUtils.createFailureResponse(
-                            msg,
-                            new TypeReference<>() {},
-                            "Document is not marked as duplicate",
-                            HttpStatus.BAD_REQUEST.value()
-                    );
-                }
+    @Override
+    @Transactional
+    public ApiResponse<MessageResponse> deleteDuplicateFile(Integer duplicateId, HttpServletRequest request) {
+        log.info("API CALL → Delete Duplicate File | duplicateId={}", duplicateId);
 
-                // Get file path
-                String filePath = duplicateDoc.getPath();
-                Path physicalFilePath = Paths.get(documentStoragePath, filePath);
+        MessageResponse msg = new MessageResponse();
+        Employee empObj = currentUser.getCurrentEmployeeOrThrow();
 
-                // Log audit before deletion
-                Map<String, Object> detailsJson = new HashMap<>();
-                detailsJson.put("duplicateId", duplicateDoc.getId());
-                detailsJson.put("fileName", duplicateDoc.getDocName());
-                detailsJson.put("originalDocumentId", duplicateDoc.getDocumentId() != null ? duplicateDoc.getDocumentId().getId() : null);
+        try {
+            // Find the duplicate document
+            DocumentDetails duplicateDoc = documentDetailsRepository.findById(duplicateId)
+                    .orElseThrow(() -> {
+                        log.error("Duplicate document not found | duplicateId={}", duplicateId);
+                        return new ResourceNotFoundException("Duplicate document not found with id: " + duplicateId);
+                    });
 
-                // Delete physical file
-                boolean physicalFileDeleted = false;
-                if (Files.exists(physicalFilePath)) {
-                    try {
-                        Files.delete(physicalFilePath);
-                        physicalFileDeleted = true;
-                        log.info("Deleted physical file: {}", physicalFilePath);
-                    } catch (IOException e) {
-                        log.error("Failed to delete physical file: {}", physicalFilePath, e);
-                        // Continue with DB deletion even if physical file deletion fails
-                    }
-                }
-
-                // Delete from database
-                documentDetailsRepository.delete(duplicateDoc);
-
-                // Update original document if needed (remove reference)
-                if (duplicateDoc.getDocumentId() != null) {
-                    // Check if any duplicates remain for this original
-                    List<DocumentDetails> remainingDuplicates = documentDetailsRepository
-                            .findByDocumentIdAndIsDuplicateTrue(duplicateDoc.getDocumentId());
-                    if (remainingDuplicates.isEmpty()) {
-                        // No duplicates left, update the original if needed
-                        DocumentDetails original = documentDetailsRepository.findById(duplicateDoc.getDocumentId().getId())
-                                .orElse(null);
-                        if (original != null) {
-                            // You can update original document properties here if needed
-                            // For example: original.setHasDuplicates(false);
-                        }
-                    }
-                }
-
-                msg.setMsg("Duplicate file deleted successfully");
-
-                // Audit log
-                auditLogUtil.logDocumentAction(
-                        empObj,
-                        "DuplicateDocument",
-                        "Delete",
-                        "Success",
-                        duplicateDoc.getDocumentId() != null ? duplicateDoc.getDocumentId().getId() : null,
-                        null,
-                        detailsJson,
-                        request
-                );
-
-                return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
-
-            } catch (ResourceNotFoundException e) {
-                msg.setMsg("Duplicate document not found");
-                auditLogUtil.logDocumentAction(
-                        empObj,
-                        "DuplicateDocument",
-                        "Delete",
-                        "Failure",
-                        null,
-                        null,
-                        Map.of("error", e.getMessage(), "duplicateId", duplicateId),
-                        request
-                );
-                return ResponseUtils.createNotFoundResponse(String.valueOf(msg), HttpStatus.NOT_FOUND.value());
-
-            } catch (Exception e) {
-                log.error("Error deleting duplicate file: {}", duplicateId, e);
-                msg.setMsg("Failed to delete duplicate file");
-
-                auditLogUtil.logDocumentAction(
-                        empObj,
-                        "DuplicateDocument",
-                        "Delete",
-                        "Failure",
-                        null,
-                        null,
-                        Map.of("error", e.getMessage(), "duplicateId", duplicateId),
-                        request
-                );
-
+            // Verify it's actually marked as duplicate
+            if (!duplicateDoc.getIsDuplicate()) {
+                log.warn("Document is not marked as duplicate | duplicateId={}", duplicateId);
+                msg.setMsg("Document is not marked as a duplicate");
                 return ResponseUtils.createFailureResponse(
                         msg,
                         new TypeReference<>() {},
-                        e.getMessage(),
-                        HttpStatus.INTERNAL_SERVER_ERROR.value()
+                        "Document is not marked as duplicate",
+                        HttpStatus.BAD_REQUEST.value()
                 );
             }
-        }
 
-        @Override
-        @Transactional
-        public ApiResponse<MessageResponse> deleteAllDuplicatesForOriginal(Integer originalId, HttpServletRequest request) {
-            MessageResponse msg = new MessageResponse();
-            Employee empObj = currentUser.getCurrentEmployeeOrThrow();
+            // Get file path
+            String filePath = duplicateDoc.getPath();
+            Path physicalFilePath = Paths.get(documentStoragePath, filePath);
 
-            try {
-                // Find original document
-                DocumentDetails originalDoc = documentDetailsRepository.findById(originalId)
-                        .orElseThrow(() -> new ResourceNotFoundException("Original document not found with id: " + originalId));
+            // Log audit before deletion
+            Map<String, Object> detailsJson = new HashMap<>();
+            detailsJson.put("duplicateId", duplicateDoc.getId());
+            detailsJson.put("fileName", duplicateDoc.getDocName());
+            detailsJson.put("originalDocumentId", duplicateDoc.getDocumentId() != null ? duplicateDoc.getDocumentId().getId() : null);
 
-                // Find all duplicates for this original
-                List<DocumentDetails> duplicates = documentDetailsRepository
-                        .findByDocumentIdAndIsDuplicateTrue(originalDoc);
-
-                if (duplicates.isEmpty()) {
-                    msg.setMsg("No duplicate files found for the original document");
-                    return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
+            // Delete physical file
+            boolean physicalFileDeleted = false;
+            if (Files.exists(physicalFilePath)) {
+                try {
+                    Files.delete(physicalFilePath);
+                    physicalFileDeleted = true;
+                    log.info("Deleted physical file: {}", physicalFilePath);
+                } catch (IOException e) {
+                    log.error("Failed to delete physical file: {}", physicalFilePath, e);
+                    // Continue with DB deletion even if physical file deletion fails
                 }
+            }
 
-                int deletedCount = 0;
-                int failedCount = 0;
+            // Delete from database
+            documentDetailsRepository.delete(duplicateDoc);
 
-                // Delete each duplicate
-                for (DocumentDetails duplicate : duplicates) {
-                    try {
-                        // Delete physical file
-                        String filePath = duplicate.getPath();
-                        Path physicalFilePath = Paths.get(documentStoragePath, filePath);
-
-                        if (Files.exists(physicalFilePath)) {
-                            try {
-                                Files.delete(physicalFilePath);
-                                log.info("Deleted physical file: {}", physicalFilePath);
-                            } catch (IOException e) {
-                                log.error("Failed to delete physical file: {}", physicalFilePath, e);
-                                // Continue with DB deletion even if physical file deletion fails
-                            }
-                        }
-
-                        // Delete from database
-                        documentDetailsRepository.delete(duplicate);
-                        deletedCount++;
-
-                        log.info("Successfully deleted duplicate with id: {}", duplicate.getId());
-
-                    } catch (Exception e) {
-                        log.error("Failed to delete duplicate with id: {}", duplicate.getId(), e);
-                        failedCount++;
+            // Update original document if needed (remove reference)
+            if (duplicateDoc.getDocumentId() != null) {
+                // Check if any duplicates remain for this original
+                List<DocumentDetails> remainingDuplicates = documentDetailsRepository
+                        .findByDocumentIdAndIsDuplicateTrue(duplicateDoc.getDocumentId());
+                if (remainingDuplicates.isEmpty()) {
+                    // No duplicates left, update the original if needed
+                    DocumentDetails original = documentDetailsRepository.findById(duplicateDoc.getDocumentId().getId())
+                            .orElse(null);
+                    if (original != null) {
+                        // You can update original document properties here if needed
+                        // For example: original.setHasDuplicates(false);
                     }
                 }
+            }
 
-                // Update original document to remove duplicate flag
-                if (deletedCount > 0) {
-                    // You can update original document properties here
-                    // For example: originalDoc.setHasDuplicates(false);
-                }
+            msg.setMsg("Duplicate file deleted successfully");
 
-                msg.setMsg(String.format("Deleted %d duplicate files. Failed: %d", deletedCount, failedCount));
+            // Audit log
+            auditLogUtil.logDocumentAction(
+                    empObj,
+                    "DuplicateDocument",
+                    "Delete",
+                    "Success",
+                    duplicateDoc.getDocumentId() != null ? duplicateDoc.getDocumentId().getId() : null,
+                    null,
+                    detailsJson,
+                    request
+            );
 
-                // Audit log
-                Map<String, Object> detailsJson = new HashMap<>();
-                detailsJson.put("originalId", originalId);
-                detailsJson.put("originalFileName", originalDoc.getDocName());
-                detailsJson.put("deletedCount", deletedCount);
-                detailsJson.put("failedCount", failedCount);
-                detailsJson.put("totalDuplicates", duplicates.size());
+            log.info("SUCCESS → Duplicate file deleted | duplicateId={}", duplicateId);
 
-                auditLogUtil.logDocumentAction(
-                        empObj,
-                        "DuplicateDocument",
-                        "DeleteAll",
-                        deletedCount > 0 ? "Success" : "Failure",
-                        originalId,
-                        null,
-                        detailsJson,
-                        request
-                );
+            return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
 
+        } catch (ResourceNotFoundException e) {
+            log.error("FAILED → Delete Duplicate File | duplicateId={} reason=Not Found", duplicateId);
+            msg.setMsg("Duplicate document not found");
+
+            auditLogUtil.logDocumentAction(
+                    empObj,
+                    "DuplicateDocument",
+                    "Delete",
+                    "Failure",
+                    null,
+                    null,
+                    Map.of("error", e.getMessage(), "duplicateId", duplicateId),
+                    request
+            );
+            return ResponseUtils.createNotFoundResponse(String.valueOf(msg), HttpStatus.NOT_FOUND.value());
+
+        } catch (Exception e) {
+            log.error("ERROR → Delete Duplicate File | duplicateId={} reason={}", duplicateId, e.getMessage(), e);
+            msg.setMsg("Failed to delete duplicate file");
+
+            auditLogUtil.logDocumentAction(
+                    empObj,
+                    "DuplicateDocument",
+                    "Delete",
+                    "Failure",
+                    null,
+                    null,
+                    Map.of("error", e.getMessage(), "duplicateId", duplicateId),
+                    request
+            );
+
+            return ResponseUtils.createFailureResponse(
+                    msg,
+                    new TypeReference<>() {},
+                    e.getMessage(),
+                    HttpStatus.INTERNAL_SERVER_ERROR.value()
+            );
+        }
+    }
+
+    @Override
+    @Transactional
+    public ApiResponse<MessageResponse> deleteAllDuplicatesForOriginal(Integer originalId, HttpServletRequest request) {
+        log.info("API CALL → Delete All Duplicates For Original | originalId={}", originalId);
+
+        MessageResponse msg = new MessageResponse();
+        Employee empObj = currentUser.getCurrentEmployeeOrThrow();
+
+        try {
+            // Find original document
+            DocumentDetails originalDoc = documentDetailsRepository.findById(originalId)
+                    .orElseThrow(() -> {
+                        log.error("Original document not found | originalId={}", originalId);
+                        return new ResourceNotFoundException("Original document not found with id: " + originalId);
+                    });
+
+            // Find all duplicates for this original
+            List<DocumentDetails> duplicates = documentDetailsRepository
+                    .findByDocumentIdAndIsDuplicateTrue(originalDoc);
+
+            log.debug("Found {} duplicates for original document {}", duplicates.size(), originalId);
+
+            if (duplicates.isEmpty()) {
+                msg.setMsg("No duplicate files found for the original document");
+                log.info("No duplicates found for original document {}", originalId);
                 return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
-
-            } catch (ResourceNotFoundException e) {
-                msg.setMsg("Original document not found");
-
-                auditLogUtil.logDocumentAction(
-                        empObj,
-                        "DuplicateDocument",
-                        "DeleteAll",
-                        "Failure",
-                        originalId,
-                        null,
-                        Map.of("error", e.getMessage()),
-                        request
-                );
-
-                return ResponseUtils.createNotFoundResponse(String.valueOf(msg), HttpStatus.NOT_FOUND.value());
-
-            } catch (Exception e) {
-                log.error("Error deleting all duplicates for original: {}", originalId, e);
-                msg.setMsg("Failed to delete duplicate files");
-
-                auditLogUtil.logDocumentAction(
-                        empObj,
-                        "DuplicateDocument",
-                        "DeleteAll",
-                        "Failure",
-                        originalId,
-                        null,
-                        Map.of("error", e.getMessage()),
-                        request
-                );
-
-                return ResponseUtils.createFailureResponse(
-                        msg,
-                        new TypeReference<>() {},
-                        e.getMessage(),
-                        HttpStatus.INTERNAL_SERVER_ERROR.value()
-                );
             }
-        }
 
-        // Helper method to find duplicates for a document
-        public List<DocumentDetails> findDuplicatesForDocument(DocumentDetails originalDoc) {
-            if (originalDoc == null) {
-                return Collections.emptyList();
+            int deletedCount = 0;
+            int failedCount = 0;
+
+            // Delete each duplicate
+            for (DocumentDetails duplicate : duplicates) {
+                try {
+                    // Delete physical file
+                    String filePath = duplicate.getPath();
+                    Path physicalFilePath = Paths.get(documentStoragePath, filePath);
+
+                    if (Files.exists(physicalFilePath)) {
+                        try {
+                            Files.delete(physicalFilePath);
+                            log.debug("Deleted physical file: {}", physicalFilePath);
+                        } catch (IOException e) {
+                            log.error("Failed to delete physical file: {}", physicalFilePath, e);
+                            // Continue with DB deletion even if physical file deletion fails
+                        }
+                    }
+
+                    // Delete from database
+                    documentDetailsRepository.delete(duplicate);
+                    deletedCount++;
+
+                    log.debug("Successfully deleted duplicate with id: {}", duplicate.getId());
+
+                } catch (Exception e) {
+                    log.error("Failed to delete duplicate with id: {}", duplicate.getId(), e);
+                    failedCount++;
+                }
             }
-            return documentDetailsRepository.findByDocumentIdAndIsDuplicateTrue(originalDoc);
+
+            // Update original document to remove duplicate flag
+            if (deletedCount > 0) {
+                // You can update original document properties here
+                // For example: originalDoc.setHasDuplicates(false);
+            }
+
+            msg.setMsg(String.format("Deleted %d duplicate files. Failed: %d", deletedCount, failedCount));
+
+            // Audit log
+            Map<String, Object> detailsJson = new HashMap<>();
+            detailsJson.put("originalId", originalId);
+            detailsJson.put("originalFileName", originalDoc.getDocName());
+            detailsJson.put("deletedCount", deletedCount);
+            detailsJson.put("failedCount", failedCount);
+            detailsJson.put("totalDuplicates", duplicates.size());
+
+            auditLogUtil.logDocumentAction(
+                    empObj,
+                    "DuplicateDocument",
+                    "DeleteAll",
+                    deletedCount > 0 ? "Success" : "Failure",
+                    originalId,
+                    null,
+                    detailsJson,
+                    request
+            );
+
+            log.info("SUCCESS → Deleted {} duplicates for original document {}", deletedCount, originalId);
+
+            return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
+
+        } catch (ResourceNotFoundException e) {
+            log.error("FAILED → Delete All Duplicates | originalId={} reason=Original Not Found", originalId);
+            msg.setMsg("Original document not found");
+
+            auditLogUtil.logDocumentAction(
+                    empObj,
+                    "DuplicateDocument",
+                    "DeleteAll",
+                    "Failure",
+                    originalId,
+                    null,
+                    Map.of("error", e.getMessage()),
+                    request
+            );
+
+            return ResponseUtils.createNotFoundResponse(String.valueOf(msg), HttpStatus.NOT_FOUND.value());
+
+        } catch (Exception e) {
+            log.error("ERROR → Delete All Duplicates | originalId={} reason={}", originalId, e.getMessage(), e);
+            msg.setMsg("Failed to delete duplicate files");
+
+            auditLogUtil.logDocumentAction(
+                    empObj,
+                    "DuplicateDocument",
+                    "DeleteAll",
+                    "Failure",
+                    originalId,
+                    null,
+                    Map.of("error", e.getMessage()),
+                    request
+            );
+
+            return ResponseUtils.createFailureResponse(
+                    msg,
+                    new TypeReference<>() {},
+                    e.getMessage(),
+                    HttpStatus.INTERNAL_SERVER_ERROR.value()
+            );
         }
+    }
 
-
-
+    // Helper method to find duplicates for a document
+    public List<DocumentDetails> findDuplicatesForDocument(DocumentDetails originalDoc) {
+        if (originalDoc == null) {
+            return Collections.emptyList();
+        }
+        return documentDetailsRepository.findByDocumentIdAndIsDuplicateTrue(originalDoc);
+    }
 }
-

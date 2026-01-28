@@ -11,12 +11,9 @@ import com.dmsBackend.utils.AuditLogUtil;
 import com.dmsBackend.utils.CurrentUser;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
-import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -26,84 +23,113 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-
 @Service
 @Slf4j
 public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
-
-    private static final Logger logger = LoggerFactory.getLogger(FilesTypeMasterServiceImpl.class);
-
 
     @Autowired
     private FilesTypeMasterRepository filesTypeMasterRepository;
 
     @Autowired
     private EmployeeRepository employeeRepository;
+
     @Autowired
     CurrentUser currentUser;
+
     @Autowired
     AuditLogUtil auditLogUtil;
 
+    // ======================= FIND ALL =======================
     @Override
     public ApiResponse<List<FilesTypeMaster>> getAllFilesTypeMaster() {
-        logger.debug("Fetching all fileType from the database.");
+
+        log.info("API CALL → Get All File Types");
+
         List<FilesTypeMaster> filesTypeMasters = filesTypeMasterRepository.findAllFilesTypeMasterOrdered();
+
         if (filesTypeMasters.isEmpty()) {
+            log.info("FAILED → Get All File Types | reason=No Records Found");
             return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "RECORD NOT FOUND", 400);
         }
+
+        log.info("SUCCESS → Retrieved {} File Types", filesTypeMasters.size());
+
         return ResponseUtils.createSuccessResponse(filesTypeMasters, new TypeReference<>() {});
     }
 
-
-
+    // ======================= FIND ALL ACTIVE =======================
     @Override
     public ApiResponse<List<FilesTypeMaster>> getAllActiveFilesTypeMaster() {
-        logger.debug("Fetching all Active fileType from the database.");
-        List<FilesTypeMaster> filesTypeMasters=filesTypeMasterRepository.findActiveFileType();
+
+        log.info("API CALL → Get All Active File Types");
+
+        List<FilesTypeMaster> filesTypeMasters = filesTypeMasterRepository.findActiveFileType();
+
         if (filesTypeMasters.isEmpty()) {
+            log.info("FAILED → Get Active File Types | reason=No Records Found");
             return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "RECORD NOT FOUND", 400);
         }
-        return  ResponseUtils.createSuccessResponse(filesTypeMasters, new TypeReference<>() {});
+
+        log.info("SUCCESS → Retrieved {} Active File Types", filesTypeMasters.size());
+
+        return ResponseUtils.createSuccessResponse(filesTypeMasters, new TypeReference<>() {});
     }
 
+    // ======================= FIND BY ID =======================
     @Override
     public ApiResponse<FilesTypeMaster> getFilesTypeMasterById(Integer id) {
-        logger.debug("Fetching fileType with ID: {} from the database.", id);
+
+        log.info("API CALL → Get File Type By ID | id={}", id);
+
         if (id == null) {
+            log.info("FAILED → Get File Type | reason=ID is null");
             return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "ID cannot be null", 400);
         }
+
         Optional<FilesTypeMaster> fileType = filesTypeMasterRepository.findById(id);
+
         if (fileType.isPresent()) {
-            logger.debug("fileType found: {}", fileType.get());
+            log.info("SUCCESS → File Type Found | id={} name={}", id, fileType.get().getFiletype());
             return ResponseUtils.createSuccessResponse(fileType.get(), new TypeReference<>() {});
         } else {
-            logger.warn("fileType with ID: {} not found.", id);
+            log.info("FAILED → Get File Type | id={} reason=Not Found", id);
             return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "fileType not found", 404);
         }
     }
 
-
+    // ======================= CREATE =======================
     @Transactional(rollbackFor = {Exception.class})
     @Override
     public ApiResponse<FilesTypeMaster> createFilesTypeMaster(FilesTypeMaster filesTypeMaster, HttpServletRequest request) {
+
+        log.info("API CALL → Create File Type | name={} extension={}",
+                filesTypeMaster.getFiletype(), filesTypeMaster.getExtension());
+
         try {
-            // ✅ Null check
             if (filesTypeMaster == null) {
+                log.info("FAILED → Create File Type | reason=Object is null");
                 return ResponseUtils.createFailureResponse(null, new TypeReference<>() {},
                         "filesTypeMaster object cannot be null", HttpStatus.BAD_REQUEST.value());
             }
+
             if (filesTypeMaster.getExtension() == null || filesTypeMaster.getExtension().isEmpty()) {
+                log.info("FAILED → Create File Type | reason=Extension is blank");
                 return ResponseUtils.createFailureResponse(null, new TypeReference<>() {},
                         "filesTypeMaster CODE CANNOT BE BLANK", HttpStatus.BAD_REQUEST.value());
             }
+
             if (filesTypeMaster.getFiletype() == null || filesTypeMaster.getFiletype().isEmpty()) {
+                log.info("FAILED → Create File Type | reason=Name is blank");
                 return ResponseUtils.createFailureResponse(null, new TypeReference<>() {},
                         "filesTypeMaster CANNOT BE BLANK", HttpStatus.BAD_REQUEST.value());
             }
 
-            // ✅ Duplicate check (extension unique)
             boolean exists = filesTypeMasterRepository.existsByExtension(filesTypeMaster.getExtension());
             if (exists) {
+
+                log.info("FAILED → Create File Type | extension={} reason=Duplicate Entry",
+                        filesTypeMaster.getExtension());
+
                 auditLogUtil.logAction(
                         currentUser.getCurrentEmployeeOrThrow(),
                         "FileType",
@@ -121,30 +147,34 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
                         HttpStatus.CONFLICT.value());
             }
 
-            // ✅ Save record
             filesTypeMaster.setCreatedOn(Helper.getCurrentTimeStamp());
             filesTypeMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
             filesTypeMaster.setIsActive(1);
 
-            FilesTypeMaster savedFileTypeMaster = filesTypeMasterRepository.save(filesTypeMaster);
+            FilesTypeMaster savedFileType = filesTypeMasterRepository.save(filesTypeMaster);
 
-            // ✅ Log success
+            log.info("SUCCESS → File Type Created | id={} name={} extension={}",
+                    savedFileType.getId(), savedFileType.getFiletype(), savedFileType.getExtension());
+
             auditLogUtil.logAction(
                     currentUser.getCurrentEmployeeOrThrow(),
                     "FileType",
                     "Create",
                     "Success",
-                    savedFileTypeMaster.getId(),
-                    savedFileTypeMaster.getFiletype(),
-                    savedFileTypeMaster.getId(),
-                    Map.of("name", savedFileTypeMaster.getFiletype(), "extension", savedFileTypeMaster.getExtension()),
+                    savedFileType.getId(),
+                    savedFileType.getFiletype(),
+                    savedFileType.getId(),
+                    Map.of("name", savedFileType.getFiletype(), "extension", savedFileType.getExtension()),
                     request
             );
 
-            return ResponseUtils.createSuccessResponse(savedFileTypeMaster, new TypeReference<FilesTypeMaster>() {});
+            return ResponseUtils.createSuccessResponse(savedFileType, new TypeReference<FilesTypeMaster>() {});
 
         } catch (ConstraintViolationException e) {
-            // ✅ Log validation failure
+
+            log.info("FAILED → Create File Type | name={} reason=Validation Error: {}",
+                    filesTypeMaster.getFiletype(), e.getMessage());
+
             auditLogUtil.logAction(
                     currentUser.getCurrentEmployeeOrThrow(),
                     "FileType",
@@ -160,7 +190,10 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
             return ResponseUtils.createFailureResponse(null, new TypeReference<FilesTypeMaster>() {},
                     "Validation failed for required fields: " + e.getMessage(), HttpStatus.BAD_REQUEST.value());
         } catch (Exception e) {
-            // ✅ General error handling
+
+            log.info("FAILED → Create File Type | name={} reason={}",
+                    filesTypeMaster != null ? filesTypeMaster.getFiletype() : "null", e.getMessage());
+
             auditLogUtil.logAction(
                     currentUser.getCurrentEmployeeOrThrow(),
                     "FileType",
@@ -178,25 +211,37 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
         }
     }
 
-
+    // ======================= UPDATE =======================
     @Transactional(rollbackFor = {Exception.class})
     @Override
     public ApiResponse<FilesTypeMaster> updateFilesTypeMaster(Integer id, FilesTypeMaster updatedFilesTypeMaster, HttpServletRequest request) {
+
+        log.info("API CALL → Update File Type | id={}", id);
+
         try {
             if (updatedFilesTypeMaster == null) {
-                return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "Updated object cannot be null", 400);
+                log.info("FAILED → Update File Type | id={} reason=Object is null", id);
+                return ResponseUtils.createFailureResponse(null, new TypeReference<>() {},
+                        "Updated object cannot be null", 400);
             }
 
             Optional<FilesTypeMaster> existExtension = filesTypeMasterRepository.findByExtension(updatedFilesTypeMaster.getExtension());
 
-            if (existExtension.isPresent() && !existExtension.get().getId().equals(updatedFilesTypeMaster.getId())) {
-                return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "Extension already exists", 400);
+            if (existExtension.isPresent() && !existExtension.get().getId().equals(id)) {
+                log.info("FAILED → Update File Type | id={} reason=Extension already exists", id);
+                return ResponseUtils.createFailureResponse(null, new TypeReference<>() {},
+                        "Extension already exists", 400);
             }
 
-
             Optional<FilesTypeMaster> existingFileTypeOpt = filesTypeMasterRepository.findById(id);
+
             if (existingFileTypeOpt.isPresent()) {
                 FilesTypeMaster existingFileType = existingFileTypeOpt.get();
+
+                log.info("Updating File Type | id={} oldName={} newName={} oldExtension={} newExtension={}",
+                        id, existingFileType.getFiletype(), updatedFilesTypeMaster.getFiletype(),
+                        existingFileType.getExtension(), updatedFilesTypeMaster.getExtension());
+
                 Map<String, Object> previousData = Map.of(
                         "name", existingFileType.getFiletype(),
                         "extension", existingFileType.getExtension()
@@ -207,55 +252,76 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
                 existingFileType.setIsActive(updatedFilesTypeMaster.getIsActive());
                 existingFileType.setUpdatedOn(Helper.getCurrentTimeStamp());
 
-                FilesTypeMaster savedFileTypeMaster = filesTypeMasterRepository.save(existingFileType);
+                FilesTypeMaster savedFileType = filesTypeMasterRepository.save(existingFileType);
+
+                log.info("SUCCESS → File Type Updated | id={} name={} extension={}",
+                        savedFileType.getId(), savedFileType.getFiletype(), savedFileType.getExtension());
+
                 auditLogUtil.logAction(
-                        currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
-                        "FileType",                              // form/page name
-                        "Update",                                  // activity
-                        "Success",                                 // status
-                        savedFileTypeMaster.getId(),                     // entityId
-                        savedFileTypeMaster.getFiletype(),                   // entityName
-                        savedFileTypeMaster.getId(),                     // uniqueId (you can also pass null if not needed)
-                        previousData,                              // previous branch data
+                        currentUser.getCurrentEmployeeOrThrow(),
+                        "FileType",
+                        "Update",
+                        "Success",
+                        savedFileType.getId(),
+                        savedFileType.getFiletype(),
+                        savedFileType.getId(),
+                        previousData,
                         request
                 );
-                return ResponseUtils.createSuccessResponse(savedFileTypeMaster, new TypeReference<FilesTypeMaster>() {
-                });
-            }  else {
-                    // ❌ Failure case
-                    auditLogUtil.logAction(
-                            currentUser.getCurrentEmployeeOrThrow(),
-                            "FileType",
-                            "Update",
-                            "Failure",
-                            id,
-                            null,
-                            id,
-                            Map.of("error", "FileType not found"),
-                            request
-                    );
-                 //   throw new ResourceNotFoundException("BranchMaster not found for ", "Id", id);
-                return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "File Type Master not found", 404);
-                }
+
+                return ResponseUtils.createSuccessResponse(savedFileType, new TypeReference<FilesTypeMaster>() {});
+            } else {
+
+                log.info("FAILED → Update File Type | id={} reason=Not Found", id);
+
+                auditLogUtil.logAction(
+                        currentUser.getCurrentEmployeeOrThrow(),
+                        "FileType",
+                        "Update",
+                        "Failure",
+                        id,
+                        null,
+                        id,
+                        Map.of("error", "FileType not found"),
+                        request
+                );
+
+                return ResponseUtils.createFailureResponse(null, new TypeReference<>() {},
+                        "File Type Master not found", 404);
+            }
         } catch (ConstraintViolationException e) {
+
+            log.info("FAILED → Update File Type | id={} reason=Validation Error: {}", id, e.getMessage());
+
             return ResponseUtils.createFailureResponse(null, new TypeReference<FilesTypeMaster>() {},
                     "Validation failed for required fields: " + e.getMessage(), HttpStatus.BAD_REQUEST.value());
         }
     }
 
+    // ======================= STATUS UPDATE =======================
     @Transactional(rollbackFor = {Exception.class})
     @Override
     public ApiResponse<FilesTypeMaster> updateFileTypeStatus(Integer fileTypeId, Integer status, HttpServletRequest request) {
+
+        log.info("API CALL → File Type Status Update | id={} newStatus={}", fileTypeId, status);
+
         if (fileTypeId == null) {
-            return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "FileType ID cannot be blank", 400);
+            log.info("FAILED → Status Update | reason=ID is null");
+            return ResponseUtils.createFailureResponse(null, new TypeReference<>() {},
+                    "FileType ID cannot be blank", 400);
         }
+
         if (status == null || (!status.equals(1) && !status.equals(0))) {
-            return ResponseUtils.createFailureResponse(null, new TypeReference<>() {}, "Status must be either '1' (Active) or '0' (Inactive)", 400);
+            log.info("FAILED → Status Update | id={} reason=Invalid Status Value: {}", fileTypeId, status);
+            return ResponseUtils.createFailureResponse(null, new TypeReference<>() {},
+                    "Status must be either '1' (Active) or '0' (Inactive)", 400);
         }
 
         FilesTypeMaster filesTypeMaster = filesTypeMasterRepository.findById(fileTypeId)
-                .orElseThrow(() ->
-                {
+                .orElseThrow(() -> {
+
+                    log.info("FAILED → Status Update | id={} reason=Not Found", fileTypeId);
+
                     auditLogUtil.logAction(
                             currentUser.getCurrentEmployeeOrThrow(),
                             "FileType",
@@ -267,32 +333,32 @@ public class FilesTypeMasterServiceImpl implements FilesTypeMasterService {
                             Map.of("error", "FileType not found"),
                             request
                     );
+
                     return new ResourceNotFoundException("FileType", "id", fileTypeId);
                 });
-               Map<String, Object> previousData = Map.of(
 
-                "isActive",  filesTypeMaster.getIsActive()
-        );
+        Integer oldStatus = filesTypeMaster.getIsActive();
 
         filesTypeMaster.setIsActive(status);
         filesTypeMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
 
-        FilesTypeMaster updatedFileTypeMaster = filesTypeMasterRepository.save(filesTypeMaster);
+        FilesTypeMaster updatedFileType = filesTypeMasterRepository.save(filesTypeMaster);
+
+        log.info("SUCCESS → File Type Status Updated | id={} oldStatus={} newStatus={} name={}",
+                fileTypeId, oldStatus, status, updatedFileType.getFiletype());
+
         auditLogUtil.logAction(
-                currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
-                "FileType",                              // form/page
-                "StatusUpdate",                            // activity
-                "Success",                                 // status
-                updatedFileTypeMaster .getId(),                     // entityId
-                updatedFileTypeMaster.getFiletype(),                   // entityName
-                updatedFileTypeMaster .getId(),                     // uniqueId (or null if not needed)
-                previousData,                              // previous data
+                currentUser.getCurrentEmployeeOrThrow(),
+                "FileType",
+                "StatusUpdate",
+                "Success",
+                updatedFileType.getId(),
+                updatedFileType.getFiletype(),
+                updatedFileType.getId(),
+                Map.of("isActive", oldStatus),
                 request
         );
-        return ResponseUtils.createSuccessResponse(updatedFileTypeMaster, new TypeReference<FilesTypeMaster>() {});
+
+        return ResponseUtils.createSuccessResponse(updatedFileType, new TypeReference<FilesTypeMaster>() {});
     }
-
-
-
-
 }

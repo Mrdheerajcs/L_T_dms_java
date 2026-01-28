@@ -10,18 +10,19 @@ import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/EmpRole")
+@Slf4j
 public class EmployeeRoleController {
 
     @Autowired
@@ -32,140 +33,110 @@ public class EmployeeRoleController {
 
     @PutMapping("/changeRoleStatus")
     public ResponseEntity<ApiResponse<String>> changeRoleStatus(
-            @RequestBody ChangeRoleStatusRequest request,HttpServletRequest servletRequest) { // Accept the DTO
+            @RequestBody ChangeRoleStatusRequest request,
+            HttpServletRequest servletRequest) {
 
-        String responseMessage;
+        log.info("ChangeRoleStatus request received | EmpId={} | RoleId={} | Status={}",
+                request.getEmpId(), request.getRoleId(), request.isStatus());
 
-        // Get current authenticated user
-        User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        Employee currentEmployee = employeeService.findByEmail(currentUser.getUsername());
+        User currentUser =
+                (User) SecurityContextHolder.getContext()
+                        .getAuthentication()
+                        .getPrincipal();
 
-        // Call the service to update the status using the DTO and current employee
-        responseMessage = employeeRoleService.changeRoleStatus(
-                request.getEmpId(),
-                request.getRoleId(),
-                request.isStatus(),
-                currentEmployee,
-                servletRequest
-        );
+        Employee currentEmployee =
+                employeeService.findByEmail(currentUser.getUsername());
 
-        // Return the appropriate response based on the outcome
+        String responseMessage =
+                employeeRoleService.changeRoleStatus(
+                        request.getEmpId(),
+                        request.getRoleId(),
+                        request.isStatus(),
+                        currentEmployee,
+                        servletRequest
+                );
+
         if ("Role status updated successfully.".equals(responseMessage)) {
-            return ResponseEntity.ok(ResponseUtils.createSuccessResponse(responseMessage, new TypeReference<>() {}));
+            log.info("Role status updated successfully | EmpId={} | RoleId={}",
+                    request.getEmpId(), request.getRoleId());
+
+            return ResponseEntity.ok(
+                    ResponseUtils.createSuccessResponse(
+                            responseMessage,
+                            new TypeReference<>() {}
+                    )
+            );
         } else {
+            log.warn("Role status update failed | EmpId={} | RoleId={} | Reason={}",
+                    request.getEmpId(), request.getRoleId(), responseMessage);
+
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(ResponseUtils.createNotFoundResponse(responseMessage, HttpStatus.NOT_FOUND.value()));
+                    .body(
+                            ResponseUtils.createNotFoundResponse(
+                                    responseMessage,
+                                    HttpStatus.NOT_FOUND.value()
+                            )
+                    );
         }
     }
-
-
 
     @PostMapping("/assign")
     public ResponseEntity<EmployeeRole> assignRole(
             @RequestParam Integer empId,
             @RequestParam Integer roleId,
-            HttpServletRequest request
-            ) {
+            HttpServletRequest request) {
 
-        EmployeeRole result = employeeRoleService.createOrUpdateEmployeeRole(empId, roleId,request);
+        log.info("Assign role request | EmpId={} | RoleId={}", empId, roleId);
+
+        EmployeeRole result =
+                employeeRoleService.createOrUpdateEmployeeRole(empId, roleId, request);
+
+        log.info("Role assigned successfully | EmpId={} | RoleId={}", empId, roleId);
         return ResponseEntity.ok(result);
     }
 
     @GetMapping("/employee/{employeeId}")
     public EmployeeRoleResponse getEmployeeWithRoles(@PathVariable Integer employeeId) {
-        try {
-            return employeeRoleService.getEmployeeWithRolesById(employeeId);
-        } catch (Exception e) {
-            e.printStackTrace();  // Log the error
-            throw new RuntimeException("Failed to fetch employee details.");
-        }
+
+        log.info("Fetching employee roles | EmployeeId={}", employeeId);
+        return employeeRoleService.getEmployeeWithRolesById(employeeId);
     }
 
     @GetMapping("/employees")
     public ResponseEntity<List<AllEmployeeRoleResponse>> getAllEmployeesWithRoles() {
-        try {
-            List<AllEmployeeRoleResponse> employeeRoles = employeeRoleService.getAllEmployeesWithRoles();
-            return ResponseEntity.ok(employeeRoles);
-        } catch (Exception e) {
-            // Log the error (use a proper logging framework in real application)
-            e.printStackTrace();
-            throw new RuntimeException("Failed to get all EmployeeRoles");
-        }
+
+        log.info("Fetching all employees with roles");
+        List<AllEmployeeRoleResponse> response =
+                employeeRoleService.getAllEmployeesWithRoles();
+
+        log.info("Total employees fetched: {}", response.size());
+        return ResponseEntity.ok(response);
     }
 
-
-    //    get active role by user
     @GetMapping("/{empId}/roles/active")
     public EmployeeRoleResponse getEmployeeWithActiveRoles(@PathVariable Integer empId) {
-        try {
-            return employeeRoleService.getEmployeeWithActiveRolesById(empId);
-        } catch (Exception e) {
-            e.printStackTrace();  // Log the error
-            throw new RuntimeException("Failed to fetch employee details.");
-        }
+
+        log.info("Fetching active roles | EmployeeId={}", empId);
+        return employeeRoleService.getEmployeeWithActiveRolesById(empId);
     }
 
-
-    //get all
     @GetMapping("/getAll")
     public List<EmployeeRole> getAll() {
-        try {
-            return employeeRoleService.findAll();
-        } catch (Exception e) {
-            e.printStackTrace();
-            throw new RuntimeException("Failed to get all EmployeeRoles");
-        }
+
+        log.info("Fetching all EmployeeRole records");
+        return employeeRoleService.findAll();
     }
-
-//    @GetMapping("/branch/{branchId}")
-//    public ResponseEntity<ApiResponse<List<AllEmployeeRoleResponse>>> getEmployeesByBranchId(@PathVariable Integer branchId) {
-//        try {
-//            // Fetch the list of employees for the given branch ID
-//            List<AllEmployeeRoleResponse> branchEmployees = employeeRoleService.getEmployeesByBranchId(branchId);
-//
-//            // Wrap the result in an ApiResponse
-//            ApiResponse<List<AllEmployeeRoleResponse>> response = new ApiResponse<>();
-//            response.setResponse(branchEmployees); // Use 'response' field to set data
-//            response.setStatus(HttpStatus.OK.value());
-//            response.setMessage("Employees retrieved successfully");
-//
-//            // Return the response with HTTP 200 OK
-//            return ResponseEntity.ok(response);
-//        } catch (ResourceNotFoundException e) {
-//            // Handle the case where branch is not found
-//            ApiResponse<List<AllEmployeeRoleResponse>> errorResponse = new ApiResponse<>();
-//            errorResponse.setResponse(null);
-//            errorResponse.setStatus(HttpStatus.NOT_FOUND.value());
-//            errorResponse.setMessage("Branch with ID " + branchId + " not found");
-//
-//            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponse);
-//        } catch (Exception e) {
-//            // Log and handle any unexpected exceptions
-//            e.printStackTrace();
-//            ApiResponse<List<AllEmployeeRoleResponse>> errorResponse = new ApiResponse<>();
-//            errorResponse.setResponse(null);
-//            errorResponse.setStatus(HttpStatus.INTERNAL_SERVER_ERROR.value());
-//            errorResponse.setMessage("Failed to retrieve employees for Branch ID: " + branchId);
-//
-//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
-//        }
-//    }
-
-
-
 
     @GetMapping("/branch/{branchId}")
-    public ResponseEntity<List<AllEmployeeRoleResponse>> getEmployeesByBranchId(@PathVariable Integer branchId) {
-        try {
-            List<AllEmployeeRoleResponse> branchEmployees =
-                    employeeRoleService.getEmployeesByBranchId(branchId);
-            return ResponseEntity.ok(branchEmployees);
-        } catch (Exception e) {
-            // Log the error (use a proper logging framework in real application)
-            e.printStackTrace();
-            throw new RuntimeException("Failed to get Employees for Branch ID: " + branchId);
-        }
+    public ResponseEntity<List<AllEmployeeRoleResponse>> getEmployeesByBranchId(
+            @PathVariable Integer branchId) {
+
+        log.info("Fetching employees by BranchId={}", branchId);
+
+        List<AllEmployeeRoleResponse> response =
+                employeeRoleService.getEmployeesByBranchId(branchId);
+
+        log.info("Employees found for BranchId={}: {}", branchId, response.size());
+        return ResponseEntity.ok(response);
     }
-
-
 }

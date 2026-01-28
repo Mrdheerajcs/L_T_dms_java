@@ -12,18 +12,13 @@ import com.dmsBackend.service.NotificationService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -48,10 +43,14 @@ public class NotificationServiceImpl implements NotificationService {
         this.notificationRepository = notificationRepository;
     }
 
-    // Create notification for document status change
+    // ======================= CREATE DOCUMENT NOTIFICATION =======================
     @Override
     @Transactional
     public void createDocumentNotification(DocumentDetails detail) {
+
+        log.info("API CALL → Create Document Notification | docId={} status={}",
+                detail.getId(), detail.getStatus());
+
         DocumentHeader header = detail.getDocumentHeader();
 
         String title;
@@ -61,6 +60,9 @@ public class NotificationServiceImpl implements NotificationService {
         if (detail.getStatus() == DocApprovalStatus.APPROVED) {
             title = "Document Approved";
             message = "Your document " + header.getFileNo() + " has been approved";
+
+            log.debug("Creating approval notification for document: {} (ID: {})",
+                    header.getTitle(), detail.getId());
 
             detailedMessage = String.format("""
             <!DOCTYPE html>
@@ -159,6 +161,9 @@ public class NotificationServiceImpl implements NotificationService {
             title = "Document Rejected";
             message = "Your document " + header.getFileNo() + " has been rejected";
 
+            log.debug("Creating rejection notification for document: {} (ID: {})",
+                    header.getTitle(), detail.getId());
+
             detailedMessage = String.format("""
             <!DOCTYPE html>
             <html>
@@ -255,6 +260,7 @@ public class NotificationServiceImpl implements NotificationService {
             );
 
         } else {
+            log.debug("Document status is neither approved nor rejected: {}", detail.getStatus());
             return;
         }
 
@@ -271,14 +277,18 @@ public class NotificationServiceImpl implements NotificationService {
                 .build();
 
         notificationRepository.save(notification);
-        log.info("Created document {} notification for employee ID: {}",
-                detail.getStatus(), header.getEmployee().getId());
+        log.info("SUCCESS → Document Notification Created | docId={} status={} employeeId={}",
+                detail.getId(), detail.getStatus(), header.getEmployee().getId());
     }
 
-    // Create notification for employee updates
+    // ======================= CREATE EMPLOYEE UPDATE NOTIFICATION =======================
     @Override
     @Transactional
     public void createEmployeeUpdateNotification(Employee employee, String updateType, Map<String, Boolean> changedFields) {
+
+        log.info("API CALL → Create Employee Update Notification | employeeId={} updateType={}",
+                employee.getId(), updateType);
+
         String title;
         String message;
         String detailedMessage;
@@ -291,6 +301,9 @@ public class NotificationServiceImpl implements NotificationService {
             title = "Account Status Updated";
             message = "Your account status has been " + (employee.isActive() ? "activated" : "deactivated");
             String statusColor = employee.isActive() ? "#28a745" : "#dc3545";
+
+            log.debug("Creating status change notification for employee: {} (Active: {})",
+                    employee.getName(), employee.isActive());
 
             detailedMessage = String.format("""
             <!DOCTYPE html>
@@ -333,6 +346,8 @@ public class NotificationServiceImpl implements NotificationService {
         } else {
             title = "Profile Updated";
             message = "Your profile information has been updated";
+
+            log.debug("Creating profile update notification for employee: {}", employee.getName());
 
             detailedMessage = String.format("""
             <!DOCTYPE html>
@@ -389,13 +404,18 @@ public class NotificationServiceImpl implements NotificationService {
                 .build();
 
         notificationRepository.save(notification);
-        log.info("Created employee update notification for employee ID: {}", employee.getId());
+        log.info("SUCCESS → Employee Update Notification Created | employeeId={} type={}",
+                employee.getId(), updateType);
     }
 
-    // Role assignment notification
+    // ======================= CREATE ROLE ASSIGNMENT NOTIFICATION =======================
     @Override
     @Transactional
     public void createRoleAssignmentNotification(Employee employee, RoleMaster newRole, Employee assignedBy) {
+
+        log.info("API CALL → Create Role Assignment Notification | employeeId={} newRole={} assignedBy={}",
+                employee.getId(), newRole.getRole(), assignedBy.getName());
+
         String title = "Role Assignment";
         String message = "You have been assigned a new role: " + newRole.getRole();
 
@@ -467,15 +487,21 @@ public class NotificationServiceImpl implements NotificationService {
                 .build();
 
         notificationRepository.save(notification);
-        log.info("Created role assignment notification for employee ID: {}", employee.getId());
+        log.info("SUCCESS → Role Assignment Notification Created | employeeId={} role={}",
+                employee.getId(), newRole.getRole());
     }
 
-    // New employee notification
+    // ======================= CREATE NEW EMPLOYEE NOTIFICATION =======================
     @Override
     @Transactional
     public void createNewEmployeeNotification(Employee newEmployee) {
+
+        log.info("API CALL → Create New Employee Notification | employeeId={} name={}",
+                newEmployee.getId(), newEmployee.getName());
+
         DepartmentMaster department = newEmployee.getDepartment();
         if (department == null || department.getName() == null) {
+            log.debug("Fetching department details for employee ID: {}", newEmployee.getId());
             department = departmentMasterService.findById(newEmployee.getDepartment().getId());
             newEmployee.setDepartment(department);
         }
@@ -491,6 +517,7 @@ public class NotificationServiceImpl implements NotificationService {
                 newEmployee.getName(),
                 newEmployee.getDepartment().getName()
         );
+
         String detailedMessage = String.format("""
         <!DOCTYPE html>
         <html lang='en'>
@@ -546,6 +573,9 @@ public class NotificationServiceImpl implements NotificationService {
                 newEmployee.getCreatedOn().toString()
         );
 
+        log.info("Found {} department admins for department: {}",
+                departmentAdmins.size(), department.getName());
+
         for (Employee admin : departmentAdmins) {
             Notification notification = Notification.builder()
                     .employee(admin)
@@ -560,26 +590,33 @@ public class NotificationServiceImpl implements NotificationService {
                     .build();
 
             notificationRepository.save(notification);
-            log.info("Created new employee notification for admin ID: {}", admin.getId());
+            log.debug("Created new employee notification for admin ID: {}", admin.getId());
         }
+
+        log.info("SUCCESS → New Employee Notifications Created | employeeId={} adminsNotified={}",
+                newEmployee.getId(), departmentAdmins.size());
     }
 
-    // New document notification
+    // ======================= CREATE NEW DOCUMENT SAVED NOTIFICATION =======================
     @Override
     @Transactional
     public void createNewDocumentSavedNotification(DocumentHeader document) {
+
+        log.info("API CALL → Create New Document Saved Notification | docId={} title={}",
+                document.getId(), document.getTitle());
+
         try {
-            log.info("Starting notification creation for document ID: {}", document.getId());
+            log.debug("Starting notification creation for document ID: {}", document.getId());
 
             Employee creator = document.getEmployee();
             if (creator == null) {
-                log.error("Document creator not found for document ID: {}", document.getId());
+                log.error("FAILED → Document creator not found for document ID: {}", document.getId());
                 return;
             }
 
             DepartmentMaster department = creator.getDepartment();
             if (department == null) {
-                log.error("Department not found for employee ID: {}", creator.getId());
+                log.error("FAILED → Department not found for employee ID: {}", creator.getId());
                 return;
             }
 
@@ -588,13 +625,15 @@ public class NotificationServiceImpl implements NotificationService {
                     "DEPARTMENT ADMIN"
             );
 
-            log.info("Found {} department admins", departmentAdmins.size());
+            log.debug("Found {} department admins for department ID: {}",
+                    departmentAdmins.size(), department.getId());
 
             if (departmentAdmins.isEmpty()) {
                 log.warn("No department admins found - notification creation stopped");
                 return;
             }
 
+            int notificationsCreated = 0;
             for (Employee admin : departmentAdmins) {
                 try {
                     Notification notification = Notification.builder()
@@ -610,19 +649,246 @@ public class NotificationServiceImpl implements NotificationService {
                             .build();
 
                     Notification savedNotification = notificationRepository.save(notification);
-                    log.info("Successfully created notification ID: {} for admin: {}",
+                    notificationsCreated++;
+                    log.debug("Created notification ID: {} for admin: {}",
                             savedNotification.getId(), admin.getName());
                 } catch (Exception e) {
                     log.error("Error creating notification for admin {}: {}", admin.getName(), e.getMessage(), e);
                 }
             }
 
-            log.info("Completed notification creation for document ID: {}", document.getId());
+            log.info("SUCCESS → New Document Notifications Created | docId={} adminsNotified={} totalCreated={}",
+                    document.getId(), departmentAdmins.size(), notificationsCreated);
 
         } catch (Exception e) {
-            log.error("Error in notification creation for document ID {}: {}", document.getId(), e.getMessage(), e);
+            log.error("FAILED → Document Notification Creation | docId={} error={}",
+                    document.getId(), e.getMessage(), e);
         }
     }
+
+    // ======================= CREATE CUSTOM NOTIFICATION =======================
+    @Override
+    @Transactional
+    public void createCustomNotification(Employee employee, String title, String message,
+                                         String detailedMessage, NotificationType type,
+                                         Integer referenceId, String referenceType) {
+
+        log.info("API CALL → Create Custom Notification | employeeId={} type={} title={}",
+                employee.getId(), type, title);
+
+        Notification notification = Notification.builder()
+                .employee(employee)
+                .title(title)
+                .message(message)
+                .detailedMessage(detailedMessage)
+                .type(type)
+                .isRead(false)
+                .referenceId(referenceId)
+                .referenceType(referenceType)
+                .build();
+
+        notificationRepository.save(notification);
+        log.info("SUCCESS → Custom Notification Created | employeeId={} type={}",
+                employee.getId(), type);
+    }
+
+    // ======================= GET USER NOTIFICATIONS =======================
+    @Override
+    @Transactional(readOnly = true)
+    public List<NotificationDTO> getUserNotifications(Integer employeeId) {
+
+        log.info("API CALL → Get User Notifications | employeeId={}", employeeId);
+
+        List<NotificationDTO> notifications = notificationRepository
+                .findByEmployeeIdOrderByCreatedOnDesc(employeeId)
+                .stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
+
+        log.info("SUCCESS → Retrieved {} notifications for employee ID: {}",
+                notifications.size(), employeeId);
+
+        return notifications;
+    }
+
+    // ======================= MARK AS READ =======================
+    @Override
+    @Transactional
+    public void markAsRead(Long notificationId) {
+
+        log.info("API CALL → Mark Notification as Read | notificationId={}", notificationId);
+
+        try {
+            notificationRepository.findById(notificationId).ifPresent(notification -> {
+                notification.setRead(true);
+                notification.setReadOn(new Timestamp(System.currentTimeMillis()));
+                notificationRepository.save(notification);
+                log.info("SUCCESS → Notification Marked as Read | notificationId={}", notificationId);
+            });
+        } catch (Exception e) {
+            log.error("FAILED → Mark Notification as Read | notificationId={} error={}",
+                    notificationId, e.getMessage(), e);
+            throw e;
+        }
+    }
+
+    // ======================= GET UNREAD COUNT =======================
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> getUnreadCount(Integer employeeId, String role) {
+
+        log.info("API CALL → Get Unread Count | employeeId={} role={}", employeeId, role);
+
+        Map<String, Long> counts = new HashMap<>();
+
+        if ("USER".equals(role)) {
+            long userNotificationCount = notificationRepository.countByEmployee_IdAndTypeInAndIsReadFalse(
+                    employeeId,
+                    Arrays.asList(
+                            NotificationType.EMPLOYEE_UPDATE,
+                            NotificationType.EMPLOYEE_STATUS_CHANGE,
+                            NotificationType.ROLE_UPDATE,
+                            NotificationType.DOCUMENT_APPROVAL,
+                            NotificationType.DOCUMENT_REJECTION,
+                            NotificationType.DOCUMENT_SHARE,
+                            NotificationType.DOCUMENT_SHARE_REVOKE
+                    )
+            );
+            counts.put("unreadCount", userNotificationCount);
+        } else if ("DEPARTMENT ADMIN".equals(role)) {
+            long newDocumentCount = notificationRepository.countByEmployee_IdAndTypeAndIsReadFalse(
+                    employeeId,
+                    NotificationType.NEW_DOCUMENT
+            );
+
+            long newEmployeeCount = notificationRepository.countByEmployee_IdAndTypeAndIsReadFalse(
+                    employeeId,
+                    NotificationType.NEW_EMPLOYEE_ADDED
+            );
+
+            long totalCount = newEmployeeCount + newDocumentCount;
+            counts.put("unreadCount", totalCount);
+        } else if ("ADMIN".equals(role) || "BRANCH ADMIN".equals(role)) {
+            long totalCount = notificationRepository.countByEmployee_IdAndIsReadFalse(employeeId);
+            counts.put("unreadCount", totalCount);
+        }
+
+        log.info("SUCCESS → Unread Count Retrieved | employeeId={} role={} count={}",
+                employeeId, role, counts.getOrDefault("unreadCount", 0L));
+
+        return counts;
+    }
+
+    // ======================= CREATE DOCUMENT SHARE NOTIFICATION =======================
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void createDocumentShareNotification(DocumentShare share) {
+
+        log.info("API CALL → Create Document Share Notification | shareId={}", share.getId());
+
+        try {
+            log.debug("Creating DOCUMENT_SHARE notification for recipient: {}",
+                    share.getSharedTo().getName());
+
+            if (share.getSharedTo() == null) {
+                log.error("FAILED → Recipient is null for share ID: {}", share.getId());
+                return;
+            }
+
+            if (share.getDocumentDetails() == null) {
+                log.error("FAILED → DocumentDetails is null for share ID: {}", share.getId());
+                return;
+            }
+
+            String title = "Document Shared";
+            String message = String.format(
+                    "%s shared document '%s' with you%s",
+                    share.getSharedBy().getName(),
+                    share.getDocumentDetails().getDocName(),
+                    share.getEndTime() != null ?
+                            String.format(" (expires on %s)",
+                                    share.getEndTime().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm"))) :
+                            ""
+            );
+
+            String detailedMessage = createDocumentShareMessage(share);
+
+            Notification notification = Notification.builder()
+                    .employee(share.getSharedTo())
+                    .title(title)
+                    .message(message)
+                    .detailedMessage(detailedMessage)
+                    .type(NotificationType.DOCUMENT_SHARE)
+                    .isRead(false)
+                    .referenceId(share.getDocumentDetails().getId())
+                    .referenceType("DOCUMENT_DETAIL")
+                    .createdOn(new Timestamp(System.currentTimeMillis()))
+                    .build();
+
+            Notification savedNotification = notificationRepository.save(notification);
+            log.info("SUCCESS → Document Share Notification Created | notificationId={} shareId={} recipientId={}",
+                    savedNotification.getId(), share.getId(), share.getSharedTo().getId());
+
+        } catch (Exception e) {
+            log.error("FAILED → Document Share Notification Creation | shareId={} error={}",
+                    share.getId(), e.getMessage(), e);
+        }
+    }
+
+    // ======================= CREATE DOCUMENT SHARE REVOKE NOTIFICATION =======================
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void createDocumentShareRevokeNotification(DocumentShare share, String reason) {
+
+        log.info("API CALL → Create Document Share Revoke Notification | shareId={}", share.getId());
+
+        try {
+            log.debug("Creating DOCUMENT_SHARE_REVOKE notification for recipient: {}",
+                    share.getSharedTo().getName());
+
+            if (share.getSharedTo() == null) {
+                log.error("FAILED → Recipient is null for share ID: {}", share.getId());
+                return;
+            }
+
+            if (share.getDocumentDetails() == null) {
+                log.error("FAILED → DocumentDetails is null for share ID: {}", share.getId());
+                return;
+            }
+
+            String title = "Document Access Revoked";
+            String message = String.format(
+                    "%s revoked your access to document '%s'%s",
+                    share.getSharedBy().getName(),
+                    share.getDocumentDetails().getDocName(),
+                    reason != null ? String.format(" (Reason: %s)", reason) : ""
+            );
+
+            String detailedMessage = createDocumentShareRevokeMessage(share, reason);
+
+            Notification notification = Notification.builder()
+                    .employee(share.getSharedTo())
+                    .title(title)
+                    .message(message)
+                    .detailedMessage(detailedMessage)
+                    .type(NotificationType.DOCUMENT_SHARE_REVOKE)
+                    .isRead(false)
+                    .referenceId(share.getDocumentDetails().getId())
+                    .referenceType("DOCUMENT_DETAIL")
+                    .createdOn(new Timestamp(System.currentTimeMillis()))
+                    .build();
+
+            Notification savedNotification = notificationRepository.save(notification);
+            log.info("SUCCESS → Document Share Revoke Notification Created | notificationId={} shareId={} recipientId={}",
+                    savedNotification.getId(), share.getId(), share.getSharedTo().getId());
+
+        } catch (Exception e) {
+            log.error("FAILED → Document Share Revoke Notification Creation | shareId={} error={}",
+                    share.getId(), e.getMessage(), e);
+        }
+    }
+
+    // ======================= HELPER METHODS =======================
 
     private String createDetailedMessage(DocumentHeader document, Employee admin) {
         StringBuilder message = new StringBuilder();
@@ -668,197 +934,6 @@ public class NotificationServiceImpl implements NotificationService {
         return message.toString();
     }
 
-    @Override
-    @Transactional
-    public void createCustomNotification(Employee employee, String title, String message,
-                                         String detailedMessage, NotificationType type,
-                                         Integer referenceId, String referenceType) {
-        Notification notification = Notification.builder()
-                .employee(employee)
-                .title(title)
-                .message(message)
-                .detailedMessage(detailedMessage)
-                .type(type)
-                .isRead(false)
-                .referenceId(referenceId)
-                .referenceType(referenceType)
-                .build();
-
-        notificationRepository.save(notification);
-        log.info("Created custom notification for employee ID: {}", employee.getId());
-    }
-
-    // Get user's notifications
-    @Override
-    @Transactional(readOnly = true)
-    public List<NotificationDTO> getUserNotifications(Integer employeeId) {
-        return notificationRepository.findByEmployeeIdOrderByCreatedOnDesc(employeeId)
-                .stream()
-                .map(this::convertToDTO)
-                .collect(Collectors.toList());
-    }
-
-    @Override
-    @Transactional
-    public void markAsRead(Long notificationId) {
-        try {
-            notificationRepository.findById(notificationId).ifPresent(notification -> {
-                notification.setRead(true);
-                notification.setReadOn(new Timestamp(System.currentTimeMillis()));
-                notificationRepository.save(notification);
-                log.info("Notification {} marked as read", notificationId);
-            });
-        } catch (Exception e) {
-            log.error("Error marking notification {} as read: {}", notificationId, e.getMessage(), e);
-            throw e;
-        }
-    }
-
-    // Get unread count
-    @Override
-    @Transactional(readOnly = true)
-    public Map<String, Long> getUnreadCount(Integer employeeId, String role) {
-        Map<String, Long> counts = new HashMap<>();
-
-        if ("USER".equals(role)) {
-            long userNotificationCount = notificationRepository.countByEmployee_IdAndTypeInAndIsReadFalse(
-                    employeeId,
-                    Arrays.asList(
-                            NotificationType.EMPLOYEE_UPDATE,
-                            NotificationType.EMPLOYEE_STATUS_CHANGE,
-                            NotificationType.ROLE_UPDATE,
-                            NotificationType.DOCUMENT_APPROVAL,
-                            NotificationType.DOCUMENT_REJECTION,
-                            NotificationType.DOCUMENT_SHARE,
-                            NotificationType.DOCUMENT_SHARE_REVOKE
-                    )
-            );
-            counts.put("unreadCount", userNotificationCount);
-        } else if ("DEPARTMENT ADMIN".equals(role)) {
-            long newDocumentCount = notificationRepository.countByEmployee_IdAndTypeAndIsReadFalse(
-                    employeeId,
-                    NotificationType.NEW_DOCUMENT
-            );
-
-            long newEmployeeCount = notificationRepository.countByEmployee_IdAndTypeAndIsReadFalse(
-                    employeeId,
-                    NotificationType.NEW_EMPLOYEE_ADDED
-            );
-
-            long totalCount = newEmployeeCount + newDocumentCount;
-            counts.put("unreadCount", totalCount);
-        } else if ("ADMIN".equals(role) || "BRANCH ADMIN".equals(role)) {
-            long totalCount = notificationRepository.countByEmployee_IdAndIsReadFalse(employeeId);
-            counts.put("unreadCount", totalCount);
-        }
-
-        return counts;
-    }
-
-    // ✅ FIXED: Document share notification method
-    @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void createDocumentShareNotification(DocumentShare share) {
-        try {
-            log.info("Creating DOCUMENT_SHARE notification for recipient: {}",
-                    share.getSharedTo().getName());
-
-            // Validate required fields
-            if (share.getSharedTo() == null) {
-                log.error("Recipient is null for share ID: {}", share.getId());
-                return;
-            }
-
-            if (share.getDocumentDetails() == null) {
-                log.error("DocumentDetails is null for share ID: {}", share.getId());
-                return;
-            }
-
-            String title = "Document Shared";
-            String message = String.format(
-                    "%s shared document '%s' with you%s",
-                    share.getSharedBy().getName(),
-                    share.getDocumentDetails().getDocName(),
-                    share.getEndTime() != null ?
-                            String.format(" (expires on %s)",
-                                    share.getEndTime().format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm"))) :
-                            ""
-            );
-
-            String detailedMessage = createDocumentShareMessage(share);
-
-            Notification notification = Notification.builder()
-                    .employee(share.getSharedTo())
-                    .title(title)
-                    .message(message)
-                    .detailedMessage(detailedMessage)
-                    .type(NotificationType.DOCUMENT_SHARE)
-                    .isRead(false)
-                    .referenceId(share.getDocumentDetails().getId())
-                    .referenceType("DOCUMENT_DETAIL")
-                    .createdOn(new Timestamp(System.currentTimeMillis()))
-                    .build();
-
-            Notification savedNotification = notificationRepository.save(notification);
-            log.info("SUCCESS: Created notification ID: {} for employee ID: {}",
-                    savedNotification.getId(), share.getSharedTo().getId());
-
-        } catch (Exception e) {
-            log.error("FAILED to create document share notification: {}", e.getMessage(), e);
-        }
-    }
-
-    // ✅ FIXED: Document share revoke notification method
-    @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void createDocumentShareRevokeNotification(DocumentShare share, String reason) {
-        try {
-            log.info("Creating DOCUMENT_SHARE_REVOKE notification for recipient: {}",
-                    share.getSharedTo().getName());
-
-            // Validate required fields
-            if (share.getSharedTo() == null) {
-                log.error("Recipient is null for share ID: {}", share.getId());
-                return;
-            }
-
-            if (share.getDocumentDetails() == null) {
-                log.error("DocumentDetails is null for share ID: {}", share.getId());
-                return;
-            }
-
-            String title = "Document Access Revoked";
-            String message = String.format(
-                    "%s revoked your access to document '%s'%s",
-                    share.getSharedBy().getName(),
-                    share.getDocumentDetails().getDocName(),
-                    reason != null ? String.format(" (Reason: %s)", reason) : ""
-            );
-
-            String detailedMessage = createDocumentShareRevokeMessage(share, reason);
-
-            Notification notification = Notification.builder()
-                    .employee(share.getSharedTo())
-                    .title(title)
-                    .message(message)
-                    .detailedMessage(detailedMessage)
-                    .type(NotificationType.DOCUMENT_SHARE_REVOKE)
-                    .isRead(false)
-                    .referenceId(share.getDocumentDetails().getId())
-                    .referenceType("DOCUMENT_DETAIL")
-                    .createdOn(new Timestamp(System.currentTimeMillis()))
-                    .build();
-
-            Notification savedNotification = notificationRepository.save(notification);
-            log.info("SUCCESS: Created revoke notification ID: {} for employee ID: {}",
-                    savedNotification.getId(), share.getSharedTo().getId());
-
-        } catch (Exception e) {
-            log.error("FAILED to create document share revoke notification: {}", e.getMessage(), e);
-        }
-    }
-
-    // Helper method for document share message
     private String createDocumentShareMessage(DocumentShare share) {
         return String.format("""
         <!DOCTYPE html>
@@ -900,7 +975,6 @@ public class NotificationServiceImpl implements NotificationService {
         );
     }
 
-    // Helper method for document share revoke message
     private String createDocumentShareRevokeMessage(DocumentShare share, String reason) {
         return String.format("""
         <!DOCTYPE html>

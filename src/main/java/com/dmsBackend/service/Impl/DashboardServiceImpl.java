@@ -8,12 +8,12 @@ import com.dmsBackend.service.DashboardService;
 import com.dmsBackend.service.DocumentDetailsService;
 import com.dmsBackend.service.DocumentHeaderService;
 import com.dmsBackend.service.EmployeeService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
-
 @Service
+@Slf4j
 public class DashboardServiceImpl implements DashboardService {
 
     @Autowired
@@ -66,13 +66,18 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     public DashboardResponse getAllUsers(String employeeId) {
+        log.info("API CALL → Get Dashboard Data | employeeId={}", employeeId);
+
         DashboardResponse dashboardResponse = new DashboardResponse();
 
         // Convert employeeId from String to Integer
         Integer empId = Integer.parseInt(employeeId);
 
         // Find employee
-        Employee employee = employeeRepository.findById(empId).orElseThrow(() -> new RuntimeException("Employee not found"));
+        Employee employee = employeeRepository.findById(empId).orElseThrow(() -> {
+            log.error("FAILED → Get Dashboard Data | employeeId={} reason=Employee Not Found", employeeId);
+            return new RuntimeException("Employee not found");
+        });
 
         // Extract branch and department IDs (nullable)
         Integer branchId = employee.getBranch() != null ? employee.getBranch().getId() : null;
@@ -81,6 +86,9 @@ public class DashboardServiceImpl implements DashboardService {
         System.out.println("========== DASHBOARD DEBUG START ==========");
         System.out.println("Employee ID: " + empId);
         System.out.println("Employee Name: " + employee.getName());
+
+        log.debug("Employee: {} | Branch ID: {} | Department ID: {}",
+                employee.getName(), branchId, departmentId);
 
         // Set general counts
         dashboardResponse.setTotalUser(employeeRepository.count());
@@ -136,10 +144,9 @@ public class DashboardServiceImpl implements DashboardService {
                 documentDetailRepository.countTrashByDepartment(departmentId)
         );
 
-
-
         // Branch-specific counts (if employee has branch)
         if (branchId != null) {
+            log.debug("Processing branch-specific counts | branchId={}", branchId);
             System.out.println("\n=== BRANCH-SPECIFIC COUNTS ===");
 
             // Branch user counts
@@ -156,6 +163,7 @@ public class DashboardServiceImpl implements DashboardService {
 
         // Department-specific counts (if employee has department)
         if (departmentId != null) {
+            log.debug("Processing department-specific counts | departmentId={}", departmentId);
             System.out.println("\n=== DEPARTMENT-SPECIFIC COUNTS ===");
 
             // Department user counts
@@ -171,6 +179,7 @@ public class DashboardServiceImpl implements DashboardService {
 
         // For SYSTEM ADMIN (no branch/department)
         if (branchId == null && departmentId == null) {
+            log.debug("Processing system admin counts");
             System.out.println("\n=== SYSTEM ADMIN COUNTS ===");
 
             // Admin counts
@@ -189,6 +198,9 @@ public class DashboardServiceImpl implements DashboardService {
             dashboardResponse.setTotalRejectedStatusDocById(documentHeaderService.countRejectedDocuments());
             dashboardResponse.setTotalRejectedStatusDocByDepartmentId(documentHeaderService.countRejectedDocuments());
         }
+
+        log.info("SUCCESS → Dashboard Data Retrieved | employeeId={} name={} totalUsers={} totalDocs={}",
+                employeeId, employee.getName(), dashboardResponse.getTotalUser(), dashboardResponse.getTotalDocument());
 
         return dashboardResponse;
     }

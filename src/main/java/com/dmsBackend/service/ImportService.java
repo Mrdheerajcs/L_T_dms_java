@@ -38,18 +38,19 @@ public class ImportService {
     private final Map<String, ImportStatus> ongoingImports = new ConcurrentHashMap<>();
     private static final long MAX_FILE_SIZE = 100L * 1024 * 1024 * 1024;
 
-    // NEW: Updated method signature with selectedFiles parameter
+    // ======================= IMPORT DMS EXPORT =======================
     public ImportResponse importDMSExport(MultipartFile file, boolean importDatabase,
                                           boolean importFiles, boolean overwriteExisting,
                                           Set<String> selectedTables, Set<String> selectedFiles) {
+
         String importId = UUID.randomUUID().toString();
-        log.info("Starting DMS import [ID: {}] - Database: {}, Files: {}, Overwrite: {}, Tables: {}, Files: {}",
+        log.info("API CALL → Import DMS Export | importId={} database={} files={} overwrite={} tables={} selectedFiles={}",
                 importId, importDatabase, importFiles, overwriteExisting,
                 selectedTables != null ? selectedTables.size() : 0,
                 selectedFiles != null ? selectedFiles.size() : 0);
 
-        // Validate that we have something to import
         if (!importDatabase && !importFiles) {
+            log.info("FAILED → Import DMS Export | importId={} reason=Nothing to import", importId);
             throw new IllegalArgumentException("Nothing to import - both database and files import are disabled");
         }
 
@@ -63,6 +64,7 @@ public class ImportService {
             response.setTimestamp(LocalDateTime.now());
 
             if (file.getSize() > MAX_FILE_SIZE) {
+                log.info("FAILED → Import DMS Export | importId={} reason=File size exceeds limit", importId);
                 throw new IllegalArgumentException("File size exceeds maximum limit of 100GB");
             }
 
@@ -86,12 +88,11 @@ public class ImportService {
 
             if (importDatabase) {
                 if (selectedTables == null || selectedTables.isEmpty()) {
-                    // If no tables selected but database import requested, check what's available
                     Set<String> availableTables = detectAvailableTables(extractedFiles);
                     if (availableTables.isEmpty()) {
+                        log.info("FAILED → Import DMS Export | importId={} reason=No tables found", importId);
                         throw new IllegalArgumentException("No tables selected for database import and no tables found in export");
                     } else {
-                        // Auto-select all available tables if none selected
                         selectedTables = availableTables;
                         log.info("Auto-selected all available tables: {}", selectedTables);
                     }
@@ -156,13 +157,14 @@ public class ImportService {
 
             cleanupTempDirectory(tempDir);
 
-            log.info("DMS import completed successfully [ID: {}] - Tables: {}, Records: {}, Added: {}, Updated: {}, Duplicates: {}",
+            log.info("SUCCESS → DMS Import Completed | importId={} tables={} records={} added={} updated={} duplicates={}",
                     importId, response.getDatabaseTables(), response.getDatabaseRecords(),
                     recordsAdded, recordsUpdated, duplicateRecords);
+
             return response;
 
         } catch (Exception e) {
-            log.error("DMS import failed [ID: {}]: {}", importId, e.getMessage(), e);
+            log.error("FAILED → Import DMS Export | importId={} error={}", importId, e.getMessage(), e);
             ImportResponse errorResponse = new ImportResponse();
             errorResponse.setImportId(importId);
             errorResponse.setSuccess(false);
@@ -174,8 +176,10 @@ public class ImportService {
         }
     }
 
-    // Helper method to detect available tables
+    // ======================= DETECT AVAILABLE TABLES =======================
     private Set<String> detectAvailableTables(Map<String, String> extractedFiles) {
+        log.debug("Detecting available tables from extracted files");
+
         Set<String> tables = new HashSet<>();
         for (String fileName : extractedFiles.keySet()) {
             if (fileName.toLowerCase().endsWith(".csv") &&
@@ -185,18 +189,27 @@ public class ImportService {
                 String tableName = extractTableNameFromFileName(fileName);
                 if (tableName != null && !tableName.isEmpty()) {
                     tables.add(tableName);
+                    log.debug("Detected table: {} from file: {}", tableName, fileName);
                 }
             }
         }
+
+        log.info("Detected {} available tables: {}", tables.size(), tables);
         return tables;
     }
+
+    // ======================= VALIDATE IMPORT NOT IN PROGRESS =======================
     private void validateImportNotInProgress(String importId) {
         if (!ongoingImports.isEmpty()) {
+            log.info("FAILED → Import Validation | importId={} reason=Another import in progress", importId);
             throw new IllegalStateException("Another import operation is already in progress. Please wait for it to complete.");
         }
     }
 
+    // ======================= EXTRACT ZIP FILE =======================
     private Map<String, String> extractZipFile(MultipartFile file, String tempDir) throws IOException {
+        log.info("Extracting ZIP file to: {}", tempDir);
+
         Map<String, String> extractedFiles = new HashMap<>();
 
         try (ZipInputStream zis = new ZipInputStream(file.getInputStream())) {
@@ -237,10 +250,14 @@ public class ImportService {
             }
         }
 
+        log.info("Extracted {} files from ZIP", extractedFiles.size());
         return extractedFiles;
     }
 
+    // ======================= READ PATH MAPPING =======================
     private Map<String, String> readPathMapping(Map<String, String> extractedFiles) {
+        log.debug("Reading path mapping from extracted files");
+
         Map<String, String> pathMapping = new HashMap<>();
 
         for (Map.Entry<String, String> entry : extractedFiles.entrySet()) {
@@ -270,13 +287,15 @@ public class ImportService {
         return pathMapping;
     }
 
+    // ======================= READ IMPORT METADATA =======================
     private ImportMetadata readImportMetadata(Map<String, String> extractedFiles, String zipFileName) {
+        log.debug("Reading import metadata from extracted files");
+
         ImportMetadata metadata = new ImportMetadata();
         boolean metadataFound = false;
         boolean hasDatabaseFiles = false;
         boolean hasFileSystemFiles = false;
 
-        // 🟢 STEP 1: Try to extract date range directly from ZIP filename
         if (zipFileName != null) {
             Pattern zipDatePattern = Pattern.compile(".*_(\\d{8})_to_(\\d{8}).*", Pattern.CASE_INSENSITIVE);
             Matcher matcher = zipDatePattern.matcher(zipFileName);
@@ -290,7 +309,7 @@ public class ImportService {
                             + " to " +
                             LocalDate.parse(toDate, inputFmt).format(outputFmt);
                     metadata.setDateRange(formattedRange);
-                    log.info("🟢 Date range extracted from ZIP filename: {}", formattedRange);
+                    log.info("Date range extracted from ZIP filename: {}", formattedRange);
                 } catch (Exception e) {
                     log.warn("Could not parse date range from ZIP filename '{}': {}", zipFileName, e.getMessage());
                 }
@@ -299,7 +318,6 @@ public class ImportService {
             }
         }
 
-        // 🟢 STEP 2: Analyze files to detect Database or File System content
         for (String fileName : extractedFiles.keySet()) {
             if (fileName.endsWith(".csv") && !fileName.contains("metadata")) {
                 hasDatabaseFiles = true;
@@ -309,7 +327,6 @@ public class ImportService {
                 hasFileSystemFiles = true;
             }
 
-            // Extract date from filenames if applicable (like table_2024-01-01.csv)
             if (fileName.endsWith(".csv") && fileName.contains("_")) {
                 extractDateFromFileName(fileName, metadata);
             }
@@ -318,7 +335,6 @@ public class ImportService {
         log.info("Content analysis - Database files: {}, File system files: {}",
                 hasDatabaseFiles, hasFileSystemFiles);
 
-        // 🟢 STEP 3: Read metadata text files (.txt)
         for (Map.Entry<String, String> entry : extractedFiles.entrySet()) {
             String fileName = entry.getKey();
 
@@ -380,7 +396,6 @@ public class ImportService {
             }
         }
 
-        // 🟢 STEP 4: Fallback for export time or file name-based range
         if (metadataFound && metadata.getDateRange() == null && metadata.getExportTime() != null) {
             String derivedRange = deriveDateRangeFromExportTime(metadata.getExportTime());
             if (derivedRange != null) {
@@ -395,7 +410,6 @@ public class ImportService {
             }
         }
 
-        // 🟢 STEP 5: Intelligent defaults
         if (metadata.getDatabaseName() == null) {
             if (hasDatabaseFiles && hasFileSystemFiles) {
                 metadata.setDatabaseName("DMS Complete System");
@@ -424,13 +438,13 @@ public class ImportService {
             metadata.setDateRange(metadata.getDateRange() + " - " + currentDate);
         }
 
-        log.info("✅ Final metadata - Source: '{}', Period: '{}', Export Time: '{}'",
+        log.info("Final metadata - Source: '{}', Period: '{}', Export Time: '{}'",
                 metadata.getDatabaseName(), metadata.getDateRange(), metadata.getExportTime());
 
         return metadata;
     }
 
-    // Helper method to extract value after colon
+    // ======================= EXTRACT VALUE AFTER COLON =======================
     private String extractValueAfterColon(String line) {
         if (line.contains(":")) {
             String value = line.split(":", 2)[1].trim();
@@ -439,12 +453,11 @@ public class ImportService {
         return null;
     }
 
-    // Helper method to derive date range from export time
+    // ======================= DERIVE DATE RANGE FROM EXPORT TIME =======================
     private String deriveDateRangeFromExportTime(String exportTime) {
         try {
-            // Try to extract date from export time
-            java.util.regex.Pattern pattern = java.util.regex.Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
-            java.util.regex.Matcher matcher = pattern.matcher(exportTime);
+            Pattern pattern = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+            Matcher matcher = pattern.matcher(exportTime);
             if (matcher.find()) {
                 String exportDate = matcher.group();
                 return "Export: " + exportDate;
@@ -455,17 +468,16 @@ public class ImportService {
         return null;
     }
 
-    // Helper method to infer date range from file names
+    // ======================= INFER DATE RANGE FROM FILE NAMES =======================
     private String inferDateRangeFromFileNames(Set<String> fileNames) {
         try {
             Set<String> dates = new TreeSet<>();
 
             for (String fileName : fileNames) {
-                // Look for date patterns in various formats
-                java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
-                        "\\d{4}[-_]\\d{2}[-_]\\d{2}" // YYYY-MM-DD or YYYY_MM_DD
+                Pattern pattern = Pattern.compile(
+                        "\\d{4}[-_]\\d{2}[-_]\\d{2}"
                 );
-                java.util.regex.Matcher matcher = pattern.matcher(fileName);
+                Matcher matcher = pattern.matcher(fileName);
                 if (matcher.find()) {
                     String date = matcher.group().replace("_", "-");
                     dates.add(date);
@@ -486,14 +498,13 @@ public class ImportService {
         return null;
     }
 
-    // Helper method to extract date from file name
+    // ======================= EXTRACT DATE FROM FILE NAME =======================
     private void extractDateFromFileName(String fileName, ImportMetadata metadata) {
         try {
-            java.util.regex.Pattern pattern = java.util.regex.Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
-            java.util.regex.Matcher matcher = pattern.matcher(fileName);
+            Pattern pattern = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+            Matcher matcher = pattern.matcher(fileName);
             if (matcher.find()) {
                 String date = matcher.group();
-                // If we find a date in file name, use it as fallback
                 if (metadata.getDateRange() == null) {
                     metadata.setDateRange("Data from " + date);
                 }
@@ -503,9 +514,13 @@ public class ImportService {
         }
     }
 
+    // ======================= IMPORT DATABASE FILES =======================
     private Map<String, Object> importDatabaseFiles(Map<String, String> extractedFiles,
                                                     boolean overwriteExisting,
                                                     Set<String> selectedTables) {
+        log.info("Starting database files import | overwrite={} tables={}",
+                overwriteExisting, selectedTables != null ? selectedTables.size() : 0);
+
         Map<String, Object> result = new HashMap<>();
         int tablesImported = 0;
         int totalRecords = 0;
@@ -515,20 +530,17 @@ public class ImportService {
         Set<String> importedTables = new HashSet<>();
 
         try {
-            // Get all available CSV files - FIXED: Better file detection
             List<String> csvFiles = new ArrayList<>();
             for (String fileName : extractedFiles.keySet()) {
-                // More flexible CSV detection
                 if (fileName.toLowerCase().endsWith(".csv") &&
                         !fileName.toLowerCase().contains("metadata") &&
                         !fileName.contains("__MACOSX") &&
                         !fileName.contains(".DS_Store")) {
 
-                    // Extract table name from file path
                     String tableName = extractTableNameFromFileName(fileName);
                     if (tableName != null && !tableName.isEmpty()) {
                         csvFiles.add(tableName);
-                        log.info("Found CSV file: {} -> Table: {}", fileName, tableName);
+                        log.debug("Found CSV file: {} -> Table: {}", fileName, tableName);
                     }
                 }
             }
@@ -541,7 +553,6 @@ public class ImportService {
                 throw new IllegalArgumentException("No database tables found in the export file");
             }
 
-            // Filter tables based on selection
             List<String> tablesToImport = new ArrayList<>();
             for (String table : csvFiles) {
                 if (selectedTables.contains(table)) {
@@ -557,7 +568,6 @@ public class ImportService {
 
             log.info("Importing {} selected tables: {}", tablesToImport.size(), tablesToImport);
 
-            // Import CSV files
             for (String tableName : tablesToImport) {
                 String csvFilePath = findCsvFilePath(extractedFiles, tableName);
                 if (csvFilePath != null) {
@@ -597,27 +607,25 @@ public class ImportService {
             result.put("overwrite", overwriteExisting);
             result.put("availableTables", csvFiles);
 
-            log.info("Database import completed - Tables: {}, Records: {}, Added: {}, Updated: {}, Duplicates: {}",
+            log.info("SUCCESS → Database Import Completed | tables={} records={} added={} updated={} duplicates={}",
                     tablesImported, totalRecords, recordsAdded, recordsUpdated, duplicateRecords);
 
         } catch (Exception e) {
-            log.error("Database import failed: {}", e.getMessage(), e);
+            log.error("FAILED → Database Import | error={}", e.getMessage(), e);
             throw new RuntimeException("Database import failed: " + e.getMessage(), e);
         }
 
         return result;
     }
 
-    // ADD this helper method to extract table name from file name
+    // ======================= EXTRACT TABLE NAME FROM FILE NAME =======================
     private String extractTableNameFromFileName(String fileName) {
         try {
-            // Handle different file path formats
             String simpleFileName = fileName;
             if (fileName.contains("/")) {
                 simpleFileName = fileName.substring(fileName.lastIndexOf("/") + 1);
             }
 
-            // Remove .csv extension
             if (simpleFileName.toLowerCase().endsWith(".csv")) {
                 return simpleFileName.substring(0, simpleFileName.length() - 4);
             }
@@ -629,8 +637,8 @@ public class ImportService {
         }
     }
 
+    // ======================= FIND CSV FILE PATH =======================
     private String findCsvFilePath(Map<String, String> extractedFiles, String tableName) {
-        // Try exact match first
         String csvFileName = tableName + ".csv";
         String filePath = extractedFiles.get(csvFileName);
 
@@ -639,7 +647,6 @@ public class ImportService {
             return filePath;
         }
 
-        // Try case-insensitive search
         for (Map.Entry<String, String> entry : extractedFiles.entrySet()) {
             String fileName = entry.getKey();
             if (fileName.toLowerCase().endsWith(".csv") &&
@@ -657,6 +664,7 @@ public class ImportService {
         return null;
     }
 
+    // ======================= TABLE EXISTS =======================
     private boolean tableExists(String tableName) {
         try {
             String sql = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?";
@@ -670,6 +678,7 @@ public class ImportService {
         }
     }
 
+    // ======================= IS MYSQL =======================
     private boolean isMySQL() {
         try {
             String url = dataSource.getConnection().getMetaData().getURL();
@@ -682,22 +691,22 @@ public class ImportService {
         }
     }
 
+    // ======================= IMPORT CSV TO TABLE =======================
     private TableImportResult importCsvToTable(String tableName, String csvFilePath, boolean overwriteExisting) {
-        log.info("Starting CSV import for table: {} from file: {}", tableName, csvFilePath);
+        log.info("Importing CSV to table: {} from file: {}", tableName, csvFilePath);
 
         int totalRecords = 0;
         int recordsAdded = 0;
         int recordsUpdated = 0;
         int duplicateCount = 0;
 
-        // First, check if table exists
         if (!tableExists(tableName)) {
             log.error("Table {} does not exist in the database", tableName);
             return new TableImportResult(0, 0, 0, 0);
         }
 
         try (CSVReader reader = new CSVReader(new FileReader(csvFilePath))) {
-            String[] headers = reader.readNext(); // Read header row
+            String[] headers = reader.readNext();
             if (headers == null || headers.length == 0) {
                 log.warn("Empty CSV file for table: {}", tableName);
                 return new TableImportResult(0, 0, 0, 0);
@@ -713,7 +722,6 @@ public class ImportService {
 
             log.info("Database columns for table {}: {}", tableName, actualColumns);
 
-            // Filter headers to only include existing columns and get their types
             List<String> validHeaders = new ArrayList<>();
             List<Integer> validIndexes = new ArrayList<>();
             List<Integer> columnTypes = new ArrayList<>();
@@ -739,27 +747,21 @@ public class ImportService {
 
             log.info("Valid columns for import: {}", validHeaders);
 
-            // Get primary key columns to detect duplicates
             List<String> primaryKeys = getPrimaryKeyColumns(tableName);
             boolean hasPrimaryKey = !primaryKeys.isEmpty();
             log.info("Primary keys for table {}: {}", tableName, primaryKeys);
 
-            // FIX: Build appropriate SQL based on duplicate handling preference
             String sql;
             if (overwriteExisting && hasPrimaryKey && isMySQL()) {
-                // Use INSERT ... ON DUPLICATE KEY UPDATE for MySQL
                 sql = buildUpsertStatement(tableName, validHeaders, primaryKeys);
                 log.info("Using UPSERT (ON DUPLICATE KEY UPDATE) for table: {}", tableName);
             } else if (!overwriteExisting && hasPrimaryKey && isMySQL()) {
-                // FIX: Use INSERT IGNORE to skip duplicates without errors
                 sql = buildInsertIgnoreStatement(tableName, validHeaders);
                 log.info("Using INSERT IGNORE to skip duplicates for table: {}", tableName);
             } else if (overwriteExisting && hasPrimaryKey) {
-                // Use MERGE or custom logic for other databases
                 sql = buildMergeStatement(tableName, validHeaders, primaryKeys);
                 log.info("Using MERGE for table: {}", tableName);
             } else {
-                // Simple INSERT (will fail on duplicates)
                 sql = buildInsertStatement(tableName, validHeaders);
                 log.info("Using simple INSERT for table: {} (may fail on duplicates)", tableName);
             }
@@ -782,7 +784,6 @@ public class ImportService {
                             successCount++;
                         }
 
-                        // Execute batch when size reaches batchSize
                         if (batchArgs.size() >= batchSize) {
                             BatchResult batchResult = processBatch(sql, batchArgs, overwriteExisting, hasPrimaryKey);
                             totalRecords += batchResult.getProcessedRecords();
@@ -806,7 +807,6 @@ public class ImportService {
                 }
             }
 
-            // Insert remaining records
             if (!batchArgs.isEmpty()) {
                 BatchResult batchResult = processBatch(sql, batchArgs, overwriteExisting, hasPrimaryKey);
                 totalRecords += batchResult.getProcessedRecords();
@@ -826,12 +826,14 @@ public class ImportService {
         return new TableImportResult(totalRecords, recordsAdded, recordsUpdated, duplicateCount);
     }
 
+    // ======================= BUILD INSERT IGNORE STATEMENT =======================
     private String buildInsertIgnoreStatement(String tableName, List<String> columns) {
         String placeholders = String.join(",", Collections.nCopies(columns.size(), "?"));
         String columnList = String.join(",", columns);
         return String.format("INSERT IGNORE INTO %s (%s) VALUES (%s)", tableName, columnList, placeholders);
     }
 
+    // ======================= PREPARE PARAMETERS =======================
     private Object[] prepareParameters(String[] nextLine, List<Integer> validIndexes, List<Integer> columnTypes) {
         Object[] params = new Object[validIndexes.size()];
 
@@ -842,11 +844,10 @@ public class ImportService {
             if (idx < nextLine.length && nextLine[idx] != null && !nextLine[idx].isEmpty()) {
                 String value = nextLine[idx].trim();
                 try {
-                    // Convert value based on column type to avoid data truncation
                     params[i] = convertValueForType(value, columnType);
                 } catch (Exception e) {
                     log.warn("Failed to convert value '{}' for column type {}: {}", value, columnType, e.getMessage());
-                    params[i] = null; // Set to null if conversion fails
+                    params[i] = null;
                 }
             } else {
                 params[i] = null;
@@ -855,6 +856,7 @@ public class ImportService {
         return params;
     }
 
+    // ======================= CONVERT VALUE FOR TYPE =======================
     private Object convertValueForType(String value, int columnType) {
         if (value == null || value.isEmpty()) {
             return null;
@@ -864,13 +866,11 @@ public class ImportService {
             switch (columnType) {
                 case Types.BIT:
                 case Types.BOOLEAN:
-                    // Handle boolean conversion for is_active column
                     if (value.equalsIgnoreCase("true") || value.equals("1") || value.equalsIgnoreCase("yes") || value.equalsIgnoreCase("y")) {
                         return true;
                     } else if (value.equalsIgnoreCase("false") || value.equals("0") || value.equalsIgnoreCase("no") || value.equalsIgnoreCase("n")) {
                         return false;
                     } else {
-                        // Try to parse as integer for compatibility
                         try {
                             return Integer.parseInt(value) != 0;
                         } catch (NumberFormatException e) {
@@ -884,7 +884,6 @@ public class ImportService {
                     try {
                         return Integer.parseInt(value);
                     } catch (NumberFormatException e) {
-                        // If it's a decimal string, convert to int
                         if (value.contains(".")) {
                             return (int) Double.parseDouble(value);
                         }
@@ -895,7 +894,6 @@ public class ImportService {
                     try {
                         return Long.parseLong(value);
                     } catch (NumberFormatException e) {
-                        // If it's a decimal string, convert to long
                         if (value.contains(".")) {
                             return (long) Double.parseDouble(value);
                         }
@@ -913,19 +911,18 @@ public class ImportService {
                 case Types.DATE:
                 case Types.TIME:
                 case Types.TIMESTAMP:
-                    // For datetime columns, return as string and let JDBC driver handle conversion
                     return value;
 
                 default:
-                    // For VARCHAR, TEXT, etc., return as string
                     return value;
             }
         } catch (Exception e) {
             log.warn("Conversion failed for value '{}' to type {}: {}", value, columnType, e.getMessage());
-            return value; // Return as string if conversion fails
+            return value;
         }
     }
 
+    // ======================= PROCESS BATCH =======================
     private BatchResult processBatch(String sql, List<Object[]> batchArgs, boolean overwriteExisting, boolean hasPrimaryKey) {
         int recordsAdded = 0;
         int recordsUpdated = 0;
@@ -934,9 +931,7 @@ public class ImportService {
         try {
             int[] batchResult = jdbcTemplate.batchUpdate(sql, batchArgs);
 
-            // Handle different batch result types
             if (overwriteExisting && hasPrimaryKey && isMySQL() && sql.toUpperCase().contains("ON DUPLICATE KEY UPDATE")) {
-                // MySQL ON DUPLICATE KEY UPDATE: 1=inserted, 2=updated
                 for (int result : batchResult) {
                     if (result == 1) {
                         recordsAdded++;
@@ -947,8 +942,6 @@ public class ImportService {
                     }
                 }
             } else if (!overwriteExisting && hasPrimaryKey && isMySQL() && sql.toUpperCase().contains("INSERT IGNORE")) {
-                // FIX: For INSERT IGNORE, count successful inserts
-                // In MySQL, INSERT IGNORE returns 1 for successful inserts, 0 for ignored duplicates
                 for (int result : batchResult) {
                     if (result == 1) {
                         recordsAdded++;
@@ -959,7 +952,6 @@ public class ImportService {
                     }
                 }
             } else {
-                // For simple INSERT, all are considered added
                 recordsAdded = batchArgs.size();
             }
 
@@ -971,32 +963,31 @@ public class ImportService {
         } catch (Exception e) {
             log.error("Error processing batch with SQL {}: {}", sql, e.getMessage());
 
-            // FIX: If it's a duplicate key error and we're not overwriting, count as duplicates
             if (e.getMessage().contains("Duplicate entry") && !overwriteExisting) {
                 log.info("Duplicate records found and skipped due to overwriteExisting=false");
                 return new BatchResult(0, 0, 0, batchArgs.size());
             }
 
-            // Log first few parameter sets to help debug
             for (int i = 0; i < Math.min(batchArgs.size(), 3); i++) {
                 log.error("Sample parameters [{}]: {}", i, Arrays.toString(batchArgs.get(i)));
             }
-            // If batch fails, consider all records as failed to process
+
             return new BatchResult(0, 0, 0, 0);
         }
     }
 
+    // ======================= BUILD INSERT STATEMENT =======================
     private String buildInsertStatement(String tableName, List<String> columns) {
         String placeholders = String.join(",", Collections.nCopies(columns.size(), "?"));
         String columnList = String.join(",", columns);
         return String.format("INSERT INTO %s (%s) VALUES (%s)", tableName, columnList, placeholders);
     }
 
+    // ======================= BUILD UPSERT STATEMENT =======================
     private String buildUpsertStatement(String tableName, List<String> columns, List<String> primaryKeys) {
         String placeholders = String.join(",", Collections.nCopies(columns.size(), "?"));
         String columnList = String.join(",", columns);
 
-        // Build UPDATE part for all non-primary key columns
         List<String> updateParts = new ArrayList<>();
         for (String column : columns) {
             if (!primaryKeys.contains(column.toLowerCase())) {
@@ -1005,7 +996,6 @@ public class ImportService {
         }
 
         if (updateParts.isEmpty()) {
-            // If all columns are primary keys, just skip duplicates
             return String.format("INSERT IGNORE INTO %s (%s) VALUES (%s)", tableName, columnList, placeholders);
         }
 
@@ -1014,16 +1004,16 @@ public class ImportService {
                 tableName, columnList, placeholders, updates);
     }
 
+    // ======================= BUILD MERGE STATEMENT =======================
     private String buildMergeStatement(String tableName, List<String> columns, List<String> primaryKeys) {
         if (isPostgreSQL()) {
-            // Use PostgreSQL UPSERT syntax
             return buildPostgreSQLUpsert(tableName, columns, primaryKeys);
         } else {
-            // Use simple INSERT for other databases
             return buildInsertStatement(tableName, columns);
         }
     }
 
+    // ======================= BUILD POSTGRESQL UPSERT =======================
     private String buildPostgreSQLUpsert(String tableName, List<String> columns, List<String> primaryKeys) {
         String placeholders = String.join(",", Collections.nCopies(columns.size(), "?"));
         String columnList = String.join(",", columns);
@@ -1050,6 +1040,7 @@ public class ImportService {
         );
     }
 
+    // ======================= IS POSTGRESQL =======================
     private boolean isPostgreSQL() {
         try {
             String url = dataSource.getConnection().getMetaData().getURL();
@@ -1059,6 +1050,7 @@ public class ImportService {
         }
     }
 
+    // ======================= GET TABLE COLUMN INFO =======================
     private List<ColumnInfo> getTableColumnInfo(String tableName) {
         List<ColumnInfo> columns = new ArrayList<>();
         try (Connection connection = dataSource.getConnection()) {
@@ -1078,14 +1070,7 @@ public class ImportService {
         return columns;
     }
 
-    private List<String> getTableColumns(String tableName) {
-        List<String> columns = new ArrayList<>();
-        for (ColumnInfo column : getTableColumnInfo(tableName)) {
-            columns.add(column.getName());
-        }
-        return columns;
-    }
-
+    // ======================= GET PRIMARY KEY COLUMNS =======================
     private List<String> getPrimaryKeyColumns(String tableName) {
         List<String> primaryKeys = new ArrayList<>();
         try (Connection connection = dataSource.getConnection()) {
@@ -1104,11 +1089,14 @@ public class ImportService {
         return primaryKeys;
     }
 
-    // NEW: Updated method with selectedFileCategories parameter
+    // ======================= IMPORT FILES FROM EXPORT =======================
     private Map<String, Object> importFilesFromExport(Map<String, String> extractedFiles,
                                                       Map<String, String> pathMapping,
                                                       boolean overwriteExisting,
                                                       Set<String> selectedFileCategories) {
+        log.info("Importing files from export | overwrite={} categories={}",
+                overwriteExisting, selectedFileCategories != null ? selectedFileCategories.size() : 0);
+
         Map<String, Object> result = new HashMap<>();
         int filesImported = 0;
         int filesSkipped = 0;
@@ -1126,17 +1114,14 @@ public class ImportService {
             log.info("File import path targets: {}", pathTargets);
             log.info("Selected file categories for import: {}", selectedFileCategories);
 
-            // If no specific categories selected but files import is requested, import all available
             if (selectedFileCategories == null || selectedFileCategories.isEmpty()) {
                 log.warn("No file categories selected, but file import requested. Will import all available files.");
-                // Continue with import but log warning
             }
 
             for (Map.Entry<String, String> entry : extractedFiles.entrySet()) {
                 String zipPath = entry.getKey();
                 String sourcePath = entry.getValue();
 
-                // Skip system files and database files
                 if (zipPath.equals("PATH_MAPPING.txt") ||
                         zipPath.endsWith("_metadata.txt") ||
                         zipPath.contains("__MACOSX") ||
@@ -1148,17 +1133,14 @@ public class ImportService {
                 String relativePath = null;
                 String fileCategory = extractCategoryFromPath(zipPath);
 
-                // Skip if file category is not selected (and we have specific selections)
                 if (selectedFileCategories != null && !selectedFileCategories.isEmpty() &&
                         fileCategory != null && !selectedFileCategories.contains(fileCategory)) {
                     log.debug("Skipping file from unselected category: {} - {}", fileCategory, zipPath);
                     continue;
                 }
 
-                // Determine target path based on category
                 if (fileCategory != null && pathTargets.containsKey(fileCategory)) {
                     String basePath = pathTargets.get(fileCategory);
-                    // Extract relative path after the category
                     if (zipPath.contains(fileCategory + "/")) {
                         relativePath = zipPath.substring(zipPath.indexOf(fileCategory + "/") + fileCategory.length() + 1);
                     } else {
@@ -1198,16 +1180,18 @@ public class ImportService {
             result.put("importedCategories", importedCategories);
             result.put("selectedCategories", selectedFileCategories);
 
-            log.info("File import completed - Imported: {}, Replaced: {}, Skipped: {}, Categories: {}",
+            log.info("SUCCESS → File Import Completed | imported={} replaced={} skipped={} categories={}",
                     filesImported, filesReplaced, filesSkipped, importedCategories);
 
         } catch (Exception e) {
-            log.error("Error importing files: {}", e.getMessage(), e);
+            log.error("FAILED → File Import | error={}", e.getMessage(), e);
             throw new RuntimeException("File import failed: " + e.getMessage(), e);
         }
 
         return result;
     }
+
+    // ======================= GET CURRENT PATH =======================
     private String getCurrentPath(String pathKey, Map<String, String> pathMapping) {
         String path = null;
 
@@ -1242,6 +1226,7 @@ public class ImportService {
         return path;
     }
 
+    // ======================= COPY FILE TO TARGET =======================
     private FileImportResult copyFileToTarget(String sourcePath, String targetPath, boolean overwrite) {
         try {
             Path source = Paths.get(sourcePath);
@@ -1275,6 +1260,7 @@ public class ImportService {
         }
     }
 
+    // ======================= UPDATE PATH CONFIGURATION =======================
     private boolean updatePathConfiguration(Map<String, String> pathMapping) {
         log.info("Path mapping recommendations for application.properties:");
         for (Map.Entry<String, String> entry : pathMapping.entrySet()) {
@@ -1284,6 +1270,7 @@ public class ImportService {
         return true;
     }
 
+    // ======================= CLEANUP TEMP DIRECTORY =======================
     private void cleanupTempDirectory(String tempDir) {
         try {
             Path path = Paths.get(tempDir);
@@ -1299,27 +1286,30 @@ public class ImportService {
         }
     }
 
-    // NEW: Updated validation method to return file structure information
-    // Add this method to your ImportService class - FIXED VERSION
+    // ======================= VALIDATE IMPORT FILE =======================
     public ImportResponse validateImportFile(MultipartFile file) {
+        log.info("API CALL → Validate Import File | fileName={} size={}",
+                file.getOriginalFilename(), file.getSize());
+
         ImportResponse response = new ImportResponse();
         response.setImportId(UUID.randomUUID().toString());
         response.setTimestamp(LocalDateTime.now());
 
         try {
             if (!file.getOriginalFilename().toLowerCase().endsWith(".zip")) {
+                log.info("FAILED → Validate Import File | fileName={} reason=Invalid file type", file.getOriginalFilename());
                 response.setSuccess(false);
                 response.setMessage("Invalid file type. Please upload a ZIP file.");
                 return response;
             }
 
             if (file.getSize() > MAX_FILE_SIZE) {
+                log.info("FAILED → Validate Import File | fileName={} reason=File too large", file.getOriginalFilename());
                 response.setSuccess(false);
                 response.setMessage("File too large. Maximum size is 100GB.");
                 return response;
             }
 
-            // Create temporary directory for extraction
             String tempDir = exportConfig.getTempDirectory() + "/validate_" + UUID.randomUUID();
             Files.createDirectories(Paths.get(tempDir));
 
@@ -1332,16 +1322,13 @@ public class ImportService {
                 Set<String> availableFiles = new HashSet<>();
                 Map<String, FileCategoryInfo> fileStructure = new HashMap<>();
 
-                // Analyze extracted files
                 for (String fileName : extractedFiles.keySet()) {
                     log.debug("Analyzing file: {}", fileName);
 
-                    // Skip system files
                     if (fileName.contains("__MACOSX") || fileName.contains(".DS_Store")) {
                         continue;
                     }
 
-                    // Check for CSV files (database)
                     if (fileName.toLowerCase().endsWith(".csv") &&
                             !fileName.toLowerCase().contains("metadata")) {
                         hasDatabase = true;
@@ -1352,7 +1339,6 @@ public class ImportService {
                         }
                     }
 
-                    // Check for file system content
                     if ((fileName.startsWith("documents/") || fileName.contains("/documents/") ||
                             fileName.startsWith("waiting_room/") || fileName.contains("/waiting_room/") ||
                             fileName.startsWith("profiles/") || fileName.contains("/profiles/") ||
@@ -1369,7 +1355,6 @@ public class ImportService {
                         log.info("Found file system content: {} -> {}", fileName, category);
                     }
 
-                    // Also check for files in root directories without slashes
                     if ((fileName.startsWith("documents") || fileName.startsWith("waiting_room") ||
                             fileName.startsWith("profiles") || fileName.startsWith("archive")) &&
                             !fileName.contains("/") && !fileName.contains("\\") &&
@@ -1395,7 +1380,6 @@ public class ImportService {
                 details.put("fileStructure", fileStructure);
                 details.put("totalFilesFound", extractedFiles.size());
 
-                // Enhanced logging for debugging
                 log.info("=== FILE VALIDATION RESULTS ===");
                 log.info("File: {}, Size: {}", file.getOriginalFilename(), file.getSize());
                 log.info("Total files in ZIP: {}", extractedFiles.size());
@@ -1409,13 +1393,15 @@ public class ImportService {
                         (hasDatabase ? "Database found (" + availableTables.size() + " tables) " : "") +
                         (hasFiles ? "Files found (" + availableFiles.size() + " categories)" : ""));
 
+                log.info("SUCCESS → File Validation Completed | fileName={} database={} files={} tables={} categories={}",
+                        file.getOriginalFilename(), hasDatabase, hasFiles, availableTables.size(), availableFiles.size());
+
             } finally {
-                // Clean up temporary directory
                 cleanupTempDirectory(tempDir);
             }
 
         } catch (Exception e) {
-            log.error("File validation failed: {}", e.getMessage(), e);
+            log.error("FAILED → File Validation | fileName={} error={}", file.getOriginalFilename(), e.getMessage(), e);
             response.setSuccess(false);
             response.setMessage("File validation failed: " + e.getMessage());
             response.setError(e.getMessage());
@@ -1424,7 +1410,7 @@ public class ImportService {
         return response;
     }
 
-    // Add this helper method for file category info
+    // ======================= UPDATE FILE CATEGORY INFO =======================
     private void updateFileCategoryInfo(Map<String, FileCategoryInfo> fileStructure, String category, String fileName, String filePath) {
         FileCategoryInfo info = fileStructure.getOrDefault(category, new FileCategoryInfo());
         info.setFileCount(info.getFileCount() + 1);
@@ -1441,7 +1427,7 @@ public class ImportService {
         fileStructure.put(category, info);
     }
 
-    // Add this helper method to ImportService class
+    // ======================= EXTRACT CATEGORY FROM PATH =======================
     private String extractCategoryFromPath(String entryName) {
         if (entryName.contains("documents")) return "documents";
         if (entryName.contains("waiting_room")) return "waiting_room";
@@ -1450,8 +1436,7 @@ public class ImportService {
         return null;
     }
 
-
-    // Helper classes
+    // ======================= HELPER CLASSES =======================
     private static class ImportStatus {
         private final boolean importDatabase;
         private final boolean importFiles;
@@ -1534,7 +1519,6 @@ public class ImportService {
         public void setTotalTables(int totalTables) { this.totalTables = totalTables; }
     }
 
-    // New helper class for column information
     private static class ColumnInfo {
         private final String name;
         private final int dataType;
@@ -1553,7 +1537,6 @@ public class ImportService {
         }
     }
 
-    // NEW: Helper class for file category information
     public static class FileCategoryInfo {
         private int fileCount;
         private long totalSize;

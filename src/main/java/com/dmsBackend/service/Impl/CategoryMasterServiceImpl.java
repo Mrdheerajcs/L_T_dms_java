@@ -1,7 +1,6 @@
 package com.dmsBackend.service.Impl;
 
 import com.dmsBackend.entity.CategoryMaster;
-import com.dmsBackend.entity.RoleMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.repository.CategoryMasterRepository;
@@ -9,6 +8,7 @@ import com.dmsBackend.service.CategoryMasterService;
 import com.dmsBackend.utils.AuditLogUtil;
 import com.dmsBackend.utils.CurrentUser;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -17,130 +17,186 @@ import java.util.Map;
 import java.util.Optional;
 
 @Service
+@Slf4j
 public class CategoryMasterServiceImpl implements CategoryMasterService {
+
     @Autowired
     CategoryMasterRepository categoryMasterRepository;
+
     @Autowired
     CurrentUser currentUser;
+
     @Autowired
     AuditLogUtil auditLogUtil;
 
+    // ======================= SAVE =======================
     @Override
     public CategoryMaster savecategoryMaster(CategoryMaster categoryMaster, HttpServletRequest request) {
+
+        log.info("API CALL → Save Category | name={}", categoryMaster.getName());
+
         categoryMaster.setActive(true);
         categoryMaster.setCreatedOn(Helper.getCurrentTimeStamp());
         categoryMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
 
-
         try {
-            CategoryMaster categoryMaster1=categoryMasterRepository.save(categoryMaster);
+            CategoryMaster savedCategory = categoryMasterRepository.save(categoryMaster);
+
+            log.info("SUCCESS → Category Saved | id={} name={}",
+                    savedCategory.getId(), savedCategory.getName());
 
             auditLogUtil.logAction(
                     currentUser.getCurrentEmployeeOrThrow(),
                     "Categories",
                     "Create",
                     "Success",
-                    categoryMaster1 .getId(),                  // mapped to documentId
-                    categoryMaster1 .getName(),
-                    categoryMaster1 .getId(),
-                    Map.of("Categories", categoryMaster1.getName()),
+                    savedCategory.getId(),
+                    savedCategory.getName(),
+                    savedCategory.getId(),
+                    Map.of("name", savedCategory.getName()),
                     request
             );
 
-            return categoryMaster1;
+            return savedCategory;
         } catch (Exception ex) {
-            // Audit log for Failure
+
+            log.info("FAILED → Save Category | name={} reason={}",
+                    categoryMaster.getName(), ex.getMessage());
+
             auditLogUtil.logAction(
                     currentUser.getCurrentEmployeeOrThrow(),
                     "Categories",
                     "Create",
                     "Failure",
-                    null,                                 // ID not available if save failed
-                    categoryMaster.getName(),// use original name
                     null,
-                    Map.of("error", ex.getMessage()),     // log error message
+                    categoryMaster.getName(),
+                    null,
+                    Map.of("error", ex.getMessage()),
                     request
             );
-
-            throw ex; // rethrow so caller knows it failed
+            throw ex;
         }
     }
 
+    // ======================= UPDATE =======================
     @Override
     public CategoryMaster updateCategoryMaster(CategoryMaster categoryMaster, Integer id, HttpServletRequest request) {
+
+        log.info("API CALL → Update Category | id={}", id);
+
         Optional<CategoryMaster> categoryMasterOptional = categoryMasterRepository.findById(id);
 
         if (categoryMasterOptional.isPresent()) {
+            CategoryMaster existing = categoryMasterOptional.get();
 
-            CategoryMaster categoryMaster1 = categoryMasterOptional.get();
+            log.info("Updating Category | id={} oldName={} newName={}",
+                    id, existing.getName(), categoryMaster.getName());
+
             Map<String, Object> previousData = Map.of(
-                    "Category", categoryMaster1.getName()
-            );
-            categoryMaster1.setName(categoryMaster.getName());
-            categoryMaster1.setUpdatedOn(Helper.getCurrentTimeStamp());
-            CategoryMaster categoryMaster2= categoryMasterRepository.save(categoryMaster1);
-            auditLogUtil.logAction(
-                    currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
-                    "Categories",                              // form/page name
-                    "Update",                                  // activity
-                    "Success",                                 // status
-                    categoryMaster2.getId(),                     // entityId
-                    categoryMaster2.getName(),                   // entityName
-                    categoryMaster2.getId(),                     // uniqueId (you can also pass null if not needed)
-                    previousData,                              // previous branch data
-                    request
+                    "name", existing.getName()
             );
 
-            return categoryMaster2;
+            existing.setName(categoryMaster.getName());
+            existing.setUpdatedOn(Helper.getCurrentTimeStamp());
 
+            CategoryMaster updatedCategory = categoryMasterRepository.save(existing);
 
-        } else {
-            // ❌ Failure case
+            log.info("SUCCESS → Category Updated | id={} name={}",
+                    updatedCategory.getId(), updatedCategory.getName());
+
             auditLogUtil.logAction(
                     currentUser.getCurrentEmployeeOrThrow(),
                     "Categories",
                     "Update",
-                    "Failure",
-                    id,
-                    null,
-                    id,
-                    Map.of("error", "CategoryMaster not found"),
+                    "Success",
+                    updatedCategory.getId(),
+                    updatedCategory.getName(),
+                    updatedCategory.getId(),
+                    previousData,
                     request
             );
-            throw new ResourceNotFoundException("CategoryMaster not found for ", "Id", id);
+
+            return updatedCategory;
         }
+
+        log.info("FAILED → Update Category | id={} reason=Not Found", id);
+
+        auditLogUtil.logAction(
+                currentUser.getCurrentEmployeeOrThrow(),
+                "Categories",
+                "Update",
+                "Failure",
+                id,
+                null,
+                id,
+                Map.of("error", "CategoryMaster not found"),
+                request
+        );
+
+        throw new ResourceNotFoundException("CategoryMaster not found for ", "Id", id);
     }
 
+    // ======================= DELETE =======================
     @Override
     public void deleteByIdCategoryMaster(Integer id) {
-        this.categoryMasterRepository.deleteById(id);
+
+        log.info("API CALL → Delete Category | id={}", id);
+
+        categoryMasterRepository.deleteById(id);
+
+        log.info("SUCCESS → Category Deleted | id={}", id);
     }
 
+    // ======================= FIND ALL =======================
     @Override
     public List<CategoryMaster> findAllCategoryMaster() {
+
+        log.info("API CALL → Get All Categories");
+
         return categoryMasterRepository.findAllCategoryMasterOrdered();
     }
 
-
+    // ======================= FIND ACTIVE =======================
     @Override
     public List<CategoryMaster> findAllActiveCategoryMaster(boolean active) {
-        return categoryMasterRepository.findByActive(active); // Use 'active'
+
+        log.info("API CALL → Get Active Categories | active={}", active);
+
+        return categoryMasterRepository.findByActive(active);
     }
 
+    // ======================= FIND BY ID =======================
     @Override
     public Optional<CategoryMaster> findCategoryMasterById(Integer id) {
+
+        log.info("API CALL → Get Category By ID | id={}", id);
+
         return categoryMasterRepository.findById(id);
     }
 
     @Override
     public CategoryMaster findByIdCate(Integer id) {
-        return categoryMasterRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("CategoryMaster not found", "Id", id));
+
+        log.info("API CALL → Get Category (Strict) | id={}", id);
+
+        return categoryMasterRepository.findById(id)
+                .orElseThrow(() -> {
+                    log.info("FAILED → Get Category | id={} reason=Not Found", id);
+                    return new ResourceNotFoundException("CategoryMaster not found", "Id", id);
+                });
     }
 
+    // ======================= STATUS UPDATE =======================
     @Override
     public CategoryMaster updateStatus(Integer id, boolean isActive, HttpServletRequest request) {
+
+        log.info("API CALL → Category Status Update | id={} newStatus={}", id, isActive);
+
         CategoryMaster categoryMaster = categoryMasterRepository.findById(id)
                 .orElseThrow(() -> {
+
+                    log.info("FAILED → Status Update | id={} reason=Not Found", id);
+
                     auditLogUtil.logAction(
                             currentUser.getCurrentEmployeeOrThrow(),
                             "Categories",
@@ -152,29 +208,32 @@ public class CategoryMasterServiceImpl implements CategoryMasterService {
                             Map.of("error", "CategoryMaster not found"),
                             request
                     );
+
                     return new ResourceNotFoundException("CategoryMaster not found", "id", id);
-
                 });
-        Map<String, Object> previousData = Map.of(
 
-                "isActive", categoryMaster.isActive()
-        );
+        boolean oldStatus = categoryMaster.isActive();
 
+        categoryMaster.setActive(isActive);
         categoryMaster.setUpdatedOn(Helper.getCurrentTimeStamp());
-        categoryMaster.setActive(isActive); // Accepts a boolean
-        CategoryMaster categoryMaster1= categoryMasterRepository.save(categoryMaster);
+
+        CategoryMaster updatedCategory = categoryMasterRepository.save(categoryMaster);
+
+        log.info("SUCCESS → Category Status Updated | id={} oldStatus={} newStatus={}",
+                id, oldStatus, isActive);
+
         auditLogUtil.logAction(
-                currentUser.getCurrentEmployeeOrThrow(),   // employee performing action
-                "Categories",                              // form/page
-                "StatusUpdate",                            // activity
-                "Success",                                 // status
-                categoryMaster1.getId(),                     // entityId
-                categoryMaster1.getName(),                   // entityName
-                categoryMaster1.getId(),                     // uniqueId (or null if not needed)
-                previousData,                              // previous data
+                currentUser.getCurrentEmployeeOrThrow(),
+                "Categories",
+                "StatusUpdate",
+                "Success",
+                updatedCategory.getId(),
+                updatedCategory.getName(),
+                updatedCategory.getId(),
+                Map.of("isActive", oldStatus),
                 request
         );
-        return categoryMasterRepository.save(categoryMaster1);
-    }
 
+        return updatedCategory;
+    }
 }
