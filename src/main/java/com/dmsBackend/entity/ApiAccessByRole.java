@@ -23,11 +23,11 @@ public class ApiAccessByRole {
     @Column(name = "created_by", nullable = false, length = 100)
     private String createdBy;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "role_id", nullable = false)
     private RoleMaster role;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "api_id", nullable = false)
     private ApiEndpoint api;
 
