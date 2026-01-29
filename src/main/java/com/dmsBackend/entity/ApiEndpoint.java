@@ -42,7 +42,7 @@ public class ApiEndpoint {
     @Column(name = "working", length = 255)
     private String working;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "endpoint_type_id", nullable = false)
     private ApiEndpointType endpointType;
 }
