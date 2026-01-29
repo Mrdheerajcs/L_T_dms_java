@@ -64,7 +64,7 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
         document_details d
     JOIN 
         file_type_master f 
-        ON LOWER(SUBSTRING_INDEX(d.doc_name, '.', -1)) = LOWER(SUBSTRING_INDEX(f.extension, '.', -1))
+        ON LOWER(SUBSTRING_INDEX(d.file_name, '.', -1)) = LOWER(SUBSTRING_INDEX(f.extension, '.', -1))
     GROUP BY 
         year, fileType
     ORDER BY 

@@ -2,6 +2,7 @@ package com.dmsBackend.config;
 
 import com.dmsBackend.security.CustomUserDetailService;
 import com.dmsBackend.security.JwtFilter;
+import com.dmsBackend.security.RoleApiAuthorizationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -20,12 +21,19 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @EnableWebSecurity
 public class SecurityConfig {
 
+
     private final JwtFilter jwtFilter;
     private final CustomUserDetailService userDetailsService;
+    private final RoleApiAuthorizationFilter roleApiAuthorizationFilter;
 
-    public SecurityConfig(JwtFilter jwtFilter, CustomUserDetailService userDetailsService) {
+    public SecurityConfig(
+            JwtFilter jwtFilter,
+            CustomUserDetailService userDetailsService,
+            RoleApiAuthorizationFilter roleApiAuthorizationFilter
+    ) {
         this.jwtFilter = jwtFilter;
         this.userDetailsService = userDetailsService;
+        this.roleApiAuthorizationFilter = roleApiAuthorizationFilter;
     }
 
     private static final String[] AUTH_WHITELIST = {
@@ -44,25 +52,23 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(AUTH_WHITELIST).permitAll()
-                        .requestMatchers("/", "/auth/login", "/auth/verifyOtp", "/register/newRegister","/auth/dms-login-outside" , "/register/save",
-                                "/auth/forgot-password", "/auth/reset-password", "/auth/verify-forgot-password-otp").permitAll()
-                        .requestMatchers("/api/change-password", "/api/send-otp").permitAll()
-                        .requestMatchers("/api/upload/**").permitAll()
-                        .requestMatchers("/error").permitAll()
-
-                                .requestMatchers("/languageMaster/getAll/**").permitAll()
-
-
-
+                        .requestMatchers(
+                                "/", "/auth/**", "/register/**",
+                                "/api/change-password", "/api/send-otp",
+                                "/api/upload/**", "/error",
+                                "/languageMaster/getAll/**"
+                        ).permitAll()
                         .anyRequest().authenticated()
                 )
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(roleApiAuthorizationFilter, JwtFilter.class)
                 .userDetailsService(userDetailsService);
 
         return http.build();
     }
-
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration authenticationConfiguration) throws Exception {
         return authenticationConfiguration.getAuthenticationManager();
