@@ -30,7 +30,7 @@ import java.time.LocalDateTime;
                 @Index(name = "idx_doc_archived", columnList = "archived"),
                 @Index(name = "idx_doc_request_id", columnList = "archive_requestId"),
                 @Index(name = "idx_doc_archival_status", columnList = "archival_status"),
-                @Index(name = "idx_doc_failure_reason", columnList = "archive_failure_reason"),
+//                @Index(name = "idx_doc_failure_reason", columnList = "archive_failure_reason"),
                 @Index(name = "idx_doc_approved_on", columnList = "approved_on"),
                 @Index(name = "idx_doc_approved_by", columnList = "approved_by"),
                 @Index(name = "idx_doc_rejection_reason", columnList = "rejection_reason"),
