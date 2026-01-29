@@ -85,7 +85,7 @@ public class DocumentHeader {
     @JoinColumn(name = "employee_id", referencedColumnName = "id", nullable = false)
     private Employee employee;
 
-    @OneToMany(mappedBy = "documentHeader", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "documentHeader", fetch = FetchType.EAGER, cascade = CascadeType.ALL)
     @JsonManagedReference
     private List<DocumentDetails> documentDetails;
 
