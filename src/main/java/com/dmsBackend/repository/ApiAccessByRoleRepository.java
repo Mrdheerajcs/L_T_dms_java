@@ -1,6 +1,8 @@
 package com.dmsBackend.repository;
 
 import com.dmsBackend.entity.ApiAccessByRole;
+import com.dmsBackend.entity.ApiEndpoint;
+import com.dmsBackend.entity.RoleMaster;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -44,4 +46,6 @@ public interface ApiAccessByRoleRepository extends JpaRepository<ApiAccessByRole
             Integer roleId,
             Integer apiId
     );
+
+    boolean existsByRoleAndApi(RoleMaster role, ApiEndpoint api);
 }
