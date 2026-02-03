@@ -1,14 +1,19 @@
 package com.dmsBackend.P5Archive;
 
 import com.dmsBackend.ArchiveWithLTO9.LtoRetentionJob;
+import com.dmsBackend.entity.ActionTypeForReport;
 import com.dmsBackend.entity.DocumentDetails;
+import com.dmsBackend.entity.DocumentHeader;
 import com.dmsBackend.entity.RetentionPolicy;
 import com.dmsBackend.repository.DocumentDetailsRepository;
 import com.dmsBackend.repository.RetentionPolicyRepository;
+import com.dmsBackend.service.DocumentActivityReportService;
+import com.dmsBackend.utils.CurrentUser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.scheduling.annotation.Async;
@@ -38,6 +43,11 @@ public class P5RestoreApiService {
     private final ObjectMapper objectMapper;
     private final RestTemplate restTemplate;
     private final P5ApiTransactionLogger txLogger;
+
+    private final CurrentUser currentUser;
+
+    @Autowired
+    private DocumentActivityReportService documentActivityReportService;
 
     @Value("${p5.username}") private String username;
     @Value("${p5.password}") private String password;
@@ -118,6 +128,23 @@ public class P5RestoreApiService {
                 );
                 doc.setRestoredStatus(LtoRetentionJob.JobStatus.IN_PROGRESS.name());
                 doc.setRestoreJobId(jobId);
+
+
+                String hlpLog = "Server:";
+                String retriveLocation = hlpLog + "/" + doc.getPath();
+                documentActivityReportService.logAction(
+                        doc.getDocumentHeader(),
+                        doc,
+                        ActionTypeForReport.RETRIEVE,
+                        "REQUESTED",
+                        currentUser.getCurrentEmployeeOrThrow(),
+                        null,
+                        Map.of(
+                                "jobId", jobId,
+                                "location", retriveLocation
+                        )
+                );
+
             }
             else {
                 // Safety (should not normally happen)
@@ -239,6 +266,23 @@ public class P5RestoreApiService {
                     LtoRetentionJob.JobStatus.COMPLETED.name()
             );
             doc.setLtoRestoredOn(LocalDateTime.now());
+
+            String hlpLog = "Server:";
+            String retriveLocation = hlpLog + "/" + doc.getPath();
+            String jobId = doc.getRestoreJobId();
+            documentActivityReportService.logAction(
+                    doc.getDocumentHeader(),
+                    doc,
+                    ActionTypeForReport.RETRIEVE,
+                    "SUCCESS",
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    null,
+                    Map.of(
+                            "jobId", jobId,
+                            "location", retriveLocation
+                    )
+            );
+
             log.info("✅ File is ready to view for docname=\"{}\" path={}",
                     doc.getDocName(), restoredFile);
 
@@ -447,6 +491,21 @@ public class P5RestoreApiService {
                             LtoRetentionJob.JobStatus.IN_PROGRESS.name()
                     );
                     doc.setRestoreJobId(jobId);
+
+                    String hlpLog = "Server:";
+                    String retriveLocation = hlpLog + "/" + doc.getPath();
+                    documentActivityReportService.logAction(
+                            doc.getDocumentHeader(),
+                            doc,
+                            ActionTypeForReport.RETRIEVE,
+                            "REQUESTED",
+                            currentUser.getCurrentEmployeeOrThrow(),
+                            null,
+                            Map.of(
+                                    "jobId", jobId,
+                                    "location", retriveLocation
+                            )
+                    );
                 }
 
                 documentRepo.saveAll(documents);
@@ -630,6 +689,21 @@ public class P5RestoreApiService {
                             doc.getRestoredCount() == null
                                     ? 1
                                     : doc.getRestoredCount() + 1
+                    );
+
+                    String hlpLog = "Server:";
+                    String retriveLocation = hlpLog + "/" + doc.getPath();
+                    documentActivityReportService.logAction(
+                            doc.getDocumentHeader(),
+                            doc,
+                            ActionTypeForReport.RETRIEVE,
+                            "REQUESTED",
+                            currentUser.getCurrentEmployeeOrThrow(),
+                            null,
+                            Map.of(
+                                    "jobId", jobId,
+                                    "location", retriveLocation
+                            )
                     );
                 }
 

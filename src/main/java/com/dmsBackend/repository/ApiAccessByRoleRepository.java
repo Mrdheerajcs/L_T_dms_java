@@ -48,4 +48,24 @@ public interface ApiAccessByRoleRepository extends JpaRepository<ApiAccessByRole
     );
 
     boolean existsByRoleAndApi(RoleMaster role, ApiEndpoint api);
+
+
+
+    @Query("""
+SELECT aar
+FROM ApiAccessByRole aar
+JOIN aar.api api
+WHERE aar.role.id = :roleId
+AND (
+     api.method = :method
+     OR api.method LIKE %:method%
+)
+""")
+    List<ApiAccessByRole> findByRoleAndMethodFlexible(
+            @Param("roleId") Integer roleId,
+            @Param("method") String method
+    );
+
+    Optional<ApiAccessByRole> findByRoleIdAndApiId(Integer roleId, Integer apiId);
+
 }

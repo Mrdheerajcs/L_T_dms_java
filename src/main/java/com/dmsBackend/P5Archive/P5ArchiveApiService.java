@@ -1,11 +1,16 @@
 package com.dmsBackend.P5Archive;
 
+import com.dmsBackend.entity.ActionTypeForReport;
 import com.dmsBackend.entity.DocumentDetails;
+import com.dmsBackend.entity.DocumentHeader;
 import com.dmsBackend.entity.RetentionPolicy;
+import com.dmsBackend.service.DocumentActivityReportService;
+import com.dmsBackend.utils.CurrentUser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
@@ -26,6 +31,11 @@ public class P5ArchiveApiService {
     private final P5RequestResponceRepository requestRepo;
     private final P5ApiTransactionLogger txLogger;
 
+    @Autowired
+    private CurrentUser currentUser;
+
+    @Autowired
+    private DocumentActivityReportService documentActivityReportService;
     @Value("${p5.username}") private String username;
     @Value("${p5.password}") private String password;
     @Value("${p5.client}") private String client;
@@ -112,6 +122,26 @@ public class P5ArchiveApiService {
             handleMap.put(
                     e.path("path").asText(),
                     e.path("handle").asText()
+            );
+        }
+
+
+        for (DocumentDetails detail : documents) {
+            String archiveRoot = "lto:";
+            DocumentHeader header = detail.getDocumentHeader();
+            String archivalLocation = archiveRoot + "/" + detail.getPath();
+
+            documentActivityReportService.logAction(
+                    header,
+                    detail,
+                    ActionTypeForReport.ARCHIVE,
+                    "REQUESTED",
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    null,
+                    Map.of(
+                            "jobId", jobId,
+                            "location", archivalLocation
+                    )
             );
         }
 

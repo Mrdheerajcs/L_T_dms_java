@@ -5,10 +5,7 @@ import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
-import com.dmsBackend.service.DocumentDetailsService;
-import com.dmsBackend.service.DocumentsAuditLogService;
-import com.dmsBackend.service.NotificationService;
-import com.dmsBackend.service.WaitingRoomScheduler;
+import com.dmsBackend.service.*;
 import com.dmsBackend.utils.*;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,6 +42,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     private final DocumentDetailsRepository documentDetailsRepository;
     private final DocumentHeaderRepository documentHeaderRepository;
+
+    @Autowired
+    private  DocumentActivityReportService documentActivityReportService;
 
     private final CurrentUser currentUser;
     @Autowired
@@ -796,9 +796,22 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                         });
                 d.setYearMaster(ym);
 
-                documentDetailsRepository.save(d);
+                DocumentDetails newDoc = documentDetailsRepository.save(d);
                 log.debug("Saved file detail | fileName={} year={} version={}",
                         fileName, ym.getName(), fpv.getVersion());
+
+                documentActivityReportService.logAction(
+                        header,
+                        newDoc,
+                        ActionTypeForReport.UPLOAD,
+                        "SUCCESS",
+                        currentUser.getCurrentEmployeeOrThrow(),
+                        null,
+                        Map.of(
+                                "version", newDoc.getVersion(),
+                                "fileSize", newDoc.getFileSizeBytes()
+                        )
+                );
 
             } catch (Exception e) {
                 log.error("FAILED → Save file detail | path={} reason={}",
@@ -852,7 +865,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 d.setRejectionReason(null);
             }
 
-            documentDetailsRepository.save(d);
+            DocumentDetails newDoc = documentDetailsRepository.save(d);
 
             // Create a notification
             notificationService.createDocumentNotification(d);
@@ -902,6 +915,22 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
             log.info("SUCCESS → Updated detail status | detailId={} oldStatus={} newStatus={}",
                     detailId, old, newStatus);
+
+
+            documentActivityReportService.logAction(
+                    header,
+                    newDoc,
+                    newStatus == DocApprovalStatus.APPROVED
+                            ? ActionTypeForReport.APPROVE
+                            : ActionTypeForReport.REJECT,
+                    "SUCCESS",
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    null,
+                    Map.of(
+                            "version", newDoc.getVersion(),
+                            "fileSize", newDoc.getFileSizeBytes()
+                    )
+            );
 
         } catch (Exception ex) {
             log.error("FAILED → Update detail status | detailId={} reason={}",
@@ -1270,6 +1299,19 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
                 documentDetailsRepository.save(documentDetails);
                 updatedFiles.add(documentDetails);
+
+                documentActivityReportService.logAction(
+                        documentHeader,
+                        documentDetails,
+                        ActionTypeForReport.UPLOAD,
+                        "SUCCESS",
+                        currentUser.getCurrentEmployeeOrThrow(),
+                        null, // request not available here
+                        Map.of(
+                                "version", documentDetails.getVersion(),
+                                "fileSize", documentDetails.getFileSizeBytes()
+                        )
+                );
 
                 log.info("➕ Added new file entry (DB only): {}", newFile.getPath());
             }
@@ -1771,6 +1813,19 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 documentDetailsRepository.save(detail);
                 log.debug("Saved file detail | fileName={} detailId={}", fileName, detail.getId());
 
+                documentActivityReportService.logAction(
+                        header,
+                        detail,
+                        ActionTypeForReport.UPLOAD,
+                        "SUCCESS",
+                        currentUser.getCurrentEmployeeOrThrow(), // actor
+                        null, // HttpServletRequest not available here
+                        Map.of(
+                                "source", Boolean.TRUE.equals(fp.getIsWaitingRoomFile()) ? "WAITING_ROOM" : "DIRECT",
+                                "version", detail.getVersion(),
+                                "fileSize", detail.getFileSizeBytes()
+                        )
+                );
             } catch (Exception e) {
                 log.error("FAILED → Save file detail with waiting room | path={} reason={}",
                         fp.getPath(), e.getMessage(), e);
@@ -1843,6 +1898,20 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
             log.info("SUCCESS → Updated delete status | detailId={} action={}",
                     detailId, isDeleted ? "Trash" : "Restore");
+
+            documentActivityReportService.logAction(
+                    documentDetail.getDocumentHeader(),
+                    documentDetail,
+                    isDeleted ? ActionTypeForReport.TRASH : ActionTypeForReport.UNTRASH,
+                    "SUCCESS",
+                    empObj,
+                    request,
+                    Map.of(
+                            "oldIsDeleted", oldStatus,
+                            "newIsDeleted", isDeleted
+                    )
+            );
+
 
             return updatedDetail;
 

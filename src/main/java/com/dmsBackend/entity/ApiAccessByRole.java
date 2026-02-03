@@ -9,7 +9,12 @@ import java.sql.Timestamp;
 
 @Entity
 @Data
-@Table(name = "api_access_by_role")
+@Table(
+        name = "api_access_by_role",
+        uniqueConstraints = {
+                @UniqueConstraint(columnNames = {"role_id", "api_id"})
+        }
+)
 public class ApiAccessByRole {
 
     @Id

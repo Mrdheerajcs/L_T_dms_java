@@ -2,12 +2,16 @@ package com.dmsBackend.P5Archive;
 
 import com.dmsBackend.ArchiveWithLTO9.LtoRetentionJob;
 import com.dmsBackend.ArchiveWithLTO9.LtoRetentionJobRepository;
+import com.dmsBackend.entity.ActionTypeForReport;
 import com.dmsBackend.entity.DocumentDetails;
 import com.dmsBackend.entity.RetentionPolicy;
 import com.dmsBackend.repository.DocumentDetailsRepository;
 import com.dmsBackend.repository.RetentionPolicyRepository;
+import com.dmsBackend.service.DocumentActivityReportService;
+import com.dmsBackend.utils.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -17,6 +21,7 @@ import java.io.File;
 import java.nio.file.*;
 import java.time.*;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -33,6 +38,12 @@ public class P5ArchiveStatusScheduler {
     private final P5OverviewApiService overviewApi;
 
     private final P5RestoreApiService statusService;
+
+    @Autowired
+    private CurrentUser currentUser;
+
+    @Autowired
+    private DocumentActivityReportService documentActivityReportService;
 
     @Value("${p5.client}")
     private String client;
@@ -203,6 +214,22 @@ public class P5ArchiveStatusScheduler {
             d.setLtoArchivedOn(LocalDateTime.now());
             d.setLtoStatus(LtoRetentionJob.JobStatus.COMPLETED.name());
             d.setLtoFailureReason(null);
+
+            String hlpLog = "lto:";
+            String archiveLocation = hlpLog + "/" + d.getPath();
+            String jobId = d.getLtoJobId();
+            documentActivityReportService.logAction(
+                    d.getDocumentHeader(),
+                    d,
+                    ActionTypeForReport.ARCHIVE,
+                    "SUCCESS",
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    null,
+                    Map.of(
+                            "jobId", jobId,
+                            "location", archiveLocation
+                    )
+            );
         }
 
         String result = clearStorageWhenP5success(docs);
@@ -257,6 +284,22 @@ public class P5ArchiveStatusScheduler {
             d.setLtoStatus(LtoRetentionJob.JobStatus.FAILED.name());
             d.setLtoFailureReason("P5 status: " + reason);
             d.setLtoArchived(false);
+
+            String hlpLog = "lto:";
+            String archiveLocation = hlpLog + "/" + d.getPath();
+            String jobId = d.getLtoJobId();
+            documentActivityReportService.logAction(
+                    d.getDocumentHeader(),
+                    d,
+                    ActionTypeForReport.ARCHIVE,
+                    "FAILED",
+                    currentUser.getCurrentEmployeeOrThrow(),
+                    null,
+                    Map.of(
+                            "jobId", jobId,
+                            "location", archiveLocation
+                    )
+            );
         }
 
         detailRepo.saveAll(docs);

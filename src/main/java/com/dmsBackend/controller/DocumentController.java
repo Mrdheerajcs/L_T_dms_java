@@ -77,6 +77,8 @@ public class DocumentController {
     private QRCodeGenerator qrCodeGenerator;
 
     @Autowired
+    private  DocumentActivityReportService documentActivityReportService;
+    @Autowired
     private DocumentDetailsService documentDetailsService;
 
     @Autowired
@@ -723,6 +725,25 @@ public class DocumentController {
         if (doc == null) return;
 
         Employee employee = currentUser.getCurrentEmployeeOrThrow();
+
+        ActionTypeForReport actionType =
+                action.equalsIgnoreCase("view")
+                        ? ActionTypeForReport.VIEW
+                        : ActionTypeForReport.DOWNLOAD;
+
+        documentActivityReportService.logAction(
+                doc.getDocumentHeader(),
+                doc,
+                actionType,
+                "SUCCESS",
+                employee,
+                request,
+                Map.of(
+                        "version", doc.getVersion(),
+                        "fileSize", doc.getFileSizeHuman()
+                )
+        );
+
 
         DocumentDetailsResponse file = new DocumentDetailsResponse();
         file.setId(doc.getId());

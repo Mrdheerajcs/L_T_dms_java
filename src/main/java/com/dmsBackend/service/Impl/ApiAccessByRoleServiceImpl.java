@@ -68,39 +68,31 @@ public class ApiAccessByRoleServiceImpl implements ApiAccessByRoleService {
     }
 
     @Override
-    public ApiAccessByRole save(
-            Integer roleId,
-            Integer apiId
-    ) {
-        log.info("API CALL → Save Role API Access | roleId={} apiId={}", roleId, apiId);
+    public ApiAccessByRole save(Integer roleId, Integer apiId) {
+
+        if (repository.findByRoleIdAndApiId(roleId, apiId).isPresent()) {
+            log.error("DUPLICATE ENTRY → Role API already exists | roleId={} apiId={}",
+                    roleId, apiId);
+            throw new IllegalStateException("Functionality already assigned to this role");
+        }
+
+
 
         RoleMaster role = roleRepo.findById(roleId)
-                .orElseThrow(() -> {
-                    log.error("Role not found | roleId={}", roleId);
-                    return new RuntimeException("Role not found");
-                });
+                .orElseThrow(() -> new RuntimeException("Role not found"));
 
         ApiEndpoint api = apiRepo.findById(apiId)
-                .orElseThrow(() -> {
-                    log.error("API not found | apiId={}", apiId);
-                    return new RuntimeException("API not found");
-                });
-
-        log.debug("Creating API access for role | roleId={} roleName={} apiId={} apiName={}",
-                roleId, role.getRole(), apiId, api.getEndpoint());
+                .orElseThrow(() -> new RuntimeException("API not found"));
 
         ApiAccessByRole entity = new ApiAccessByRole();
         entity.setRole(role);
         entity.setApi(api);
         entity.setStatus(true);
-        entity.setCreatedBy(String.valueOf(currentUser.getCurrentEmployeeOrThrow().getId()));
-        entity.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+        entity.setCreatedBy(
+                currentUser.getCurrentEmployeeOrThrow().getId().toString()
+        );
 
-        ApiAccessByRole savedEntity = repository.save(entity);
-
-        log.info("SUCCESS → Saved Role API Access | id={} roleId={} apiId={}",
-                savedEntity.getId(), roleId, apiId);
-        return savedEntity;
+        return repository.save(entity);
     }
 
     @Override
