@@ -282,6 +282,19 @@
             <artifactId>spring-boot-starter-quartz</artifactId>
         </dependency>
 
+        <!--Dependency for Jasper Reports-->
+        <dependency>
+            <groupId>net.sf.jasperreports</groupId>
+            <artifactId>jasperreports</artifactId>
+            <version>6.20.1</version>
+        </dependency>
+
+        <dependency>
+            <groupId>net.sf.jasperreports</groupId>
+            <artifactId>jasperreports-fonts</artifactId>
+            <version>6.20.1</version>
+        </dependency>
+
     </dependencies>
 
     <build>
