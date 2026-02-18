@@ -1,7 +1,10 @@
 package com.dmsBackend.service.Impl;
 
+import com.dmsBackend.constants.DocumentActivityReportSpecification;
 import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.DocumentActivityReportRopository;
+import com.dmsBackend.response.DocumentActivityReportRequest;
+import com.dmsBackend.response.DocumentActivityReportResponse;
 import com.dmsBackend.service.DocumentActivityReportService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -12,7 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -90,5 +95,49 @@ public class DocumentActivityReportServiceImpl
         }
 
         repository.save(r);
+    }
+
+    @Override
+    public List<DocumentActivityReportResponse> search(DocumentActivityReportRequest request) {
+        if (request.getActionTypes() == null || request.getActionTypes().isEmpty()) {
+            throw new IllegalArgumentException("ActionType is required");
+        }
+
+        List<DocumentActivityReport> reports =
+                repository.findAll(DocumentActivityReportSpecification.search(request));
+
+        return reports.stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    private DocumentActivityReportResponse mapToResponse(DocumentActivityReport r) {
+        return DocumentActivityReportResponse.builder()
+                .reportId(r.getReportId())
+                .documentHdId(r.getDocumentHdId())
+                .documentDtId(r.getDocumentDtId())
+                .departmentId(r.getDepartmentId())
+                .branchId(r.getBranchId())
+                .categoryId(r.getCategoryId())
+                .empId(r.getEmpId())
+                .documentName(r.getDocumentName())
+                .title(r.getTitle())
+                .subject(r.getSubject())
+                .category(r.getCategory())
+                .fileName(r.getFileName())
+                .version(r.getVersion())
+                .fileSize(r.getFileSize())
+                .actionType(r.getActionType())
+                .actionDate(r.getActionDate())
+                .actionBy(r.getActionBy())
+                .userRole(r.getUserRole())
+                .ipAddress(r.getIpAddress())
+                .location(r.getLocation())
+                .jobId(r.getJobId())
+                .remarks(r.getRemarks())
+                .status(r.getStatus())
+                .retentionUntil(r.getRetentionUntil())
+                .createdAt(r.getCreatedAt())
+                .build();
     }
 }

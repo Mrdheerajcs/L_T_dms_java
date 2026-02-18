@@ -31,6 +31,10 @@ public class RoleMaster {
     @Column(name = "updatedOn")
     private Timestamp updatedOn;
 
+    @Column(name = "max_devices")
+    private Integer maxDevices;
+
+
     // Default no-argument constructor (required by JPA)
     public RoleMaster() {
     }

@@ -2,7 +2,10 @@ package com.dmsBackend.controller;
 
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.LanguageMaster;
+import com.dmsBackend.entity.RoleMaster;
+import com.dmsBackend.entity.UserSession;
 import com.dmsBackend.repository.LanguageMasterRepository;
+import com.dmsBackend.repository.UserSessionRepository;
 import com.dmsBackend.response.DocumentsAuditLogRequest;
 import com.dmsBackend.response.SimpleLoginRequest;
 import com.dmsBackend.security.JwtUtil;
@@ -12,6 +15,7 @@ import com.dmsBackend.service.EmployeeService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import kong.unirest.HttpResponse;
 import kong.unirest.Unirest;
 import lombok.Data;
@@ -30,8 +34,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 
 @RestController
@@ -43,6 +46,8 @@ public class AuthController {
     @Autowired
     private AuthenticationManager authenticationManager;
 
+    @Autowired
+    private UserSessionRepository userSessionRepository;
     @Autowired
     private JwtUtil jwtUtil;
 
@@ -162,12 +167,14 @@ public class AuthController {
     }
 
     @PostMapping("/verifyOtp")
-    public ResponseEntity<?> verifyOtp(@RequestBody @Valid OtpRequest otpRequest) {
+    public ResponseEntity<?> verifyOtp(@RequestBody @Valid OtpRequest otpRequest,
+                                       HttpServletRequest httpRequest) {
         logger.info("OTP Verification attempt for email: {}", otpRequest.getEmail());
 
         try {
             String email = otpRequest.getEmail();
             String otp = otpRequest.getOtp();
+            String deviceId = otpRequest.getDeviceId();
             String sessionId = otpService.getSessionId(email);
 
             if (sessionId == null) {
@@ -199,71 +206,140 @@ public class AuthController {
                 return createErrorResponse("Employee not found.");
             }
 
-            String roles = employee.getRole().getRole();
+            RoleMaster currentRole = employee.getRole();
 
-            String token = jwtUtil.generateToken(employee.getEmail(), roles, employee.getName(), employee.getId());
+            // Check role max devices
+            if (currentRole.getMaxDevices() == null) {
+                currentRole.setMaxDevices(1); // Default to 1 if not set
+            }
 
+            int maxDevices = currentRole.getMaxDevices();
+
+            // Get active sessions for this employee and role
+            List<UserSession> activeSessionsForRole = userSessionRepository
+                    .findByEmployeeIdAndRoleAndActiveTrue(employee.getId(), currentRole);
+
+            logger.info("Active sessions for role {}: {} (max: {})",
+                    currentRole.getRole(), activeSessionsForRole.size(), maxDevices);
+
+            // If limit exceeded, deactivate oldest session for this role
+            if (activeSessionsForRole.size() >= maxDevices) {
+                logger.info("Device limit ({}) exceeded for role: {}. Deactivating oldest session.",
+                        maxDevices, currentRole.getRole());
+
+                int deactivated = userSessionRepository.deactivateOldestSession(
+                        employee.getId(), currentRole.getId());
+
+                logger.info("Deactivated {} oldest session(s)", deactivated);
+            }
+
+            // Generate unique IDs for tokens
+            String accessJti = UUID.randomUUID().toString();
+            String refreshJti = UUID.randomUUID().toString();
+
+            // Generate tokens
+            String accessToken = jwtUtil.generateAccessToken(employee, deviceId, accessJti);
+            String refreshToken = jwtUtil.generateRefreshToken(employee, deviceId, refreshJti);
+
+            // Create new session
+            UserSession newSession = new UserSession();
+            newSession.setEmployee(employee);
+            newSession.setRole(currentRole);
+            newSession.setDeviceId(deviceId);
+            newSession.setAccessTokenJti(accessJti);
+            newSession.setRefreshTokenJti(refreshJti);
+            newSession.setActive(true);
+            newSession.setIpAddress(getClientIp(httpRequest));
+            newSession.setUserAgent(httpRequest.getHeader("User-Agent"));
+            newSession.setAccessTokenExpiry(new Date(System.currentTimeMillis() + 10 * 60 * 1000));
+            newSession.setRefreshTokenExpiry(new Date(System.currentTimeMillis() + 30 * 60 * 1000));
+
+            userSessionRepository.save(newSession);
+
+            // Get language
             String languageCode = "en";
             if (employee.getLanguage() != null && employee.getLanguage().getCode() != null) {
                 languageCode = employee.getLanguage().getCode();
             }
 
-            logger.info("Returning AuthResponse with token and languageCode: {}", languageCode);
+            logger.info("✅ Login successful for user: {} on device: {} with role: {}",
+                    employee.getEmail(), deviceId, currentRole.getRole());
+
+            // Return response with both tokens
             return ResponseEntity.ok(new AuthResponse(
-                    token,
+                    accessToken,
+                    refreshToken,
                     "OTP verified successfully.",
-                    roles,
-                    employee.getRole().getId(),
+                    currentRole.getRole(),
+                    currentRole.getId(),
                     employee.getName(),
                     employee.getId(),
                     languageCode
             ));
+
         } catch (Exception e) {
             logger.error("Error during OTP verification: {}", e.getMessage(), e);
             return createErrorResponse("Unable to verify OTP. Please try again.");
         }
     }
-
-    @PostMapping("/dms-login-outside")
-    public ResponseEntity<?> simpleLogin(@RequestBody @Valid SimpleLoginRequest loginRequest) {
-        String identifier = loginRequest.getIdentifier(); // email or mobile
-        String password = loginRequest.getPassword();
-
-        logger.info("Simple login attempt for identifier: {}", identifier);
-
-        if (identifier == null || identifier.trim().isEmpty()) {
-            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email or mobile cannot be empty");
-        }
-        if (password == null || password.trim().isEmpty()) {
-            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password cannot be empty");
-        }
-
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refreshToken(@RequestBody RefreshRequest refreshRequest, HttpServletRequest httpRequest) {
         try {
-            Employee employee = employeeService.findByEmailOrMobile(identifier).get();
+            String refreshToken = refreshRequest.getRefreshToken();
+            String deviceId = refreshRequest.getDeviceId();
+
+            if (!jwtUtil.validateTokenStructure(refreshToken)) {
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid refresh token");
+            }
+
+            // Extract claims
+            String username = jwtUtil.extractUsername(refreshToken);
+            String jti = jwtUtil.extractJti(refreshToken);
+            String tokenDeviceId = jwtUtil.extractDeviceId(refreshToken);
+            String tokenType = jwtUtil.extractClaim(refreshToken, claims -> claims.get("type", String.class));
+
+            if (!"REFRESH".equals(tokenType)) {
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid token type");
+            }
+
+            if (!deviceId.equals(tokenDeviceId)) {
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Device mismatch");
+            }
+
+            // Check if refresh token is valid in database
+            UserSession session = userSessionRepository.findByRefreshTokenJtiAndActiveTrue(jti)
+                    .orElse(null);
+
+            if (session == null) {
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Session expired");
+            }
+
+            if (jwtUtil.isTokenExpired(refreshToken)) {
+                // Refresh token expired, log out the session
+                session.setActive(false);
+                userSessionRepository.save(session);
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Refresh token expired");
+            }
+
+            Employee employee = employeeService.findByEmail(username);
             if (employee == null) {
-                logger.warn("User not found for identifier: {}", identifier);
-                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+                return buildErrorResponse(HttpStatus.NOT_FOUND, "User not found");
             }
 
-            if (!employee.isActive()) {
-                return buildErrorResponse(HttpStatus.FORBIDDEN, "Your account is inactive. Contact the administrator.");
-            }
+            // Generate new access token
+            String newAccessJti = UUID.randomUUID().toString();
+            String newAccessToken = jwtUtil.generateAccessToken(employee, deviceId, newAccessJti);
 
-            String role = employee.getRole() != null ? employee.getRole().getRole() : null;
-            if (role == null || role.isEmpty() || "Unknown".equalsIgnoreCase(role)) {
-                return buildErrorResponse(HttpStatus.FORBIDDEN, "Role not valid. Contact the administrator.");
-            }
-
-            if (!passwordEncoder.matches(password, employee.getPassword())) {
-                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
-            }
-
-            String token = jwtUtil.generateToken(employee.getEmail(), role, employee.getName(), employee.getId());
+            // Update session with new access token JTI
+            session.setAccessTokenJti(newAccessJti);
+            session.setAccessTokenExpiry(new Date(System.currentTimeMillis() + 10 * 60 * 1000));
+            userSessionRepository.save(session);
 
             return ResponseEntity.ok(new AuthResponse(
-                    token,
-                    "Login successful",
-                    role,
+                    newAccessToken,
+                    refreshToken, // Return same refresh token (or rotate if you want)
+                    "Token refreshed successfully",
+                    employee.getRole().getRole(),
                     employee.getRole().getId(),
                     employee.getName(),
                     employee.getId(),
@@ -271,10 +347,106 @@ public class AuthController {
             ));
 
         } catch (Exception e) {
-            logger.error("Error during simple login: {}", e.getMessage(), e);
-            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred. Please try again.");
+            logger.error("Error refreshing token: {}", e.getMessage(), e);
+            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Error refreshing token");
         }
     }
+
+    // Add this DTO class inside AuthController
+    public static class RefreshRequest {
+        @NotBlank
+        private String refreshToken;
+
+        @NotBlank
+        private String deviceId;
+
+        // Getters and setters
+        public String getRefreshToken() { return refreshToken; }
+        public void setRefreshToken(String refreshToken) { this.refreshToken = refreshToken; }
+        public String getDeviceId() { return deviceId; }
+        public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<?> logout(@RequestHeader("Authorization") String authHeader,
+                                    @RequestParam String deviceId) {
+        try {
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                return buildErrorResponse(HttpStatus.BAD_REQUEST, "Invalid authorization header");
+            }
+
+            String token = authHeader.substring(7);
+            String jti = jwtUtil.extractJti(token);
+
+            // Find and deactivate the session
+            UserSession session = userSessionRepository.findByAccessTokenJtiAndActiveTrue(jti)
+                    .orElse(null);
+
+            if (session != null && session.getDeviceId().equals(deviceId)) {
+                session.setActive(false);
+                userSessionRepository.save(session);
+                logger.info("User logged out from device: {}", deviceId);
+            }
+
+            return ResponseEntity.ok(new ApiResponse("success", "Logged out successfully", null));
+
+        } catch (Exception e) {
+            logger.error("Error during logout: {}", e.getMessage());
+            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Error during logout");
+        }
+    }
+
+//    @PostMapping("/dms-login-outside")
+//    public ResponseEntity<?> simpleLogin(@RequestBody @Valid SimpleLoginRequest loginRequest) {
+//        String identifier = loginRequest.getIdentifier(); // email or mobile
+//        String password = loginRequest.getPassword();
+//
+//        logger.info("Simple login attempt for identifier: {}", identifier);
+//
+//        if (identifier == null || identifier.trim().isEmpty()) {
+//            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email or mobile cannot be empty");
+//        }
+//        if (password == null || password.trim().isEmpty()) {
+//            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password cannot be empty");
+//        }
+//
+//        try {
+//            Employee employee = employeeService.findByEmailOrMobile(identifier).get();
+//            if (employee == null) {
+//                logger.warn("User not found for identifier: {}", identifier);
+//                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+//            }
+//
+//            if (!employee.isActive()) {
+//                return buildErrorResponse(HttpStatus.FORBIDDEN, "Your account is inactive. Contact the administrator.");
+//            }
+//
+//            String role = employee.getRole() != null ? employee.getRole().getRole() : null;
+//            if (role == null || role.isEmpty() || "Unknown".equalsIgnoreCase(role)) {
+//                return buildErrorResponse(HttpStatus.FORBIDDEN, "Role not valid. Contact the administrator.");
+//            }
+//
+//            if (!passwordEncoder.matches(password, employee.getPassword())) {
+//                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+//            }
+//
+//            String token = jwtUtil.generateToken(employee.getEmail(), role, employee.getName(), employee.getId());
+//
+//            return ResponseEntity.ok(new AuthResponse(
+//                    token,
+//                    "Login successful",
+//                    role,
+//                    employee.getRole().getId(),
+//                    employee.getName(),
+//                    employee.getId(),
+//                    employee.getLanguage() != null ? employee.getLanguage().getCode() : "en"
+//            ));
+//
+//        } catch (Exception e) {
+//            logger.error("Error during simple login: {}", e.getMessage(), e);
+//            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred. Please try again.");
+//        }
+//    }
 
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@RequestBody @Valid ForgotPasswordRequest request) {
@@ -626,6 +798,17 @@ public class AuthController {
         @jakarta.validation.constraints.NotBlank
         private String otp;
 
+        public String getDeviceId() {
+            return deviceId;
+        }
+
+        public void setDeviceId(String deviceId) {
+            this.deviceId = deviceId;
+        }
+
+        private String deviceId;
+
+
         public String getEmail() { return email; }
         public void setEmail(String email) { this.email = email; }
         public String getOtp() { return otp; }
@@ -634,7 +817,9 @@ public class AuthController {
 
     @Data
     public static class AuthResponse {
-        private String token;
+
+        private String token;          // access token
+        private String refreshToken;   // refresh token
         private String message;
         private String roles;
         private Integer currRoleId;
@@ -642,8 +827,19 @@ public class AuthController {
         private Integer id;
         private String languageCode;
 
-        public AuthResponse(String token, String message, String roles, Integer currRoleId, String name, Integer id, String languageCode) {
+        // ✅ LOGIN SUCCESS (ACCESS + REFRESH)
+        public AuthResponse(
+                String token,
+                String refreshToken,
+                String message,
+                String roles,
+                Integer currRoleId,
+                String name,
+                Integer id,
+                String languageCode
+        ) {
             this.token = token;
+            this.refreshToken = refreshToken;
             this.message = message;
             this.roles = roles;
             this.currRoleId = currRoleId;
@@ -652,20 +848,24 @@ public class AuthController {
             this.languageCode = languageCode;
         }
 
-        public String getToken() { return token; }
-        public void setToken(String token) { this.token = token; }
-        public String getMessage() { return message; }
-        public void setMessage(String message) { this.message = message; }
-        public String getRoles() { return roles; }
-        public void setRoles(String roles) { this.roles = roles; }
-        public Integer getCurrRoleId() { return currRoleId; }
-        public void setCurrRoleId(Integer currRoleId) { this.currRoleId = currRoleId; }
-        public String getName() { return name; }
-        public void setName(String name) { this.name = name; }
-        public Integer getId() { return id; }
-        public void setId(Integer id) { this.id = id; }
-        public String getLanguageCode() { return languageCode; }
-        public void setLanguageCode(String languageCode) { this.languageCode = languageCode; }
+        // ✅ SIMPLE RESPONSE (OTP SENT / RESET PASSWORD ETC)
+        public AuthResponse(
+                String token,
+                String message,
+                String roles,
+                Integer currRoleId,
+                String name,
+                Integer id,
+                String languageCode
+        ) {
+            this.token = token;
+            this.message = message;
+            this.roles = roles;
+            this.currRoleId = currRoleId;
+            this.name = name;
+            this.id = id;
+            this.languageCode = languageCode;
+        }
     }
 
     public static class ErrorResponse {

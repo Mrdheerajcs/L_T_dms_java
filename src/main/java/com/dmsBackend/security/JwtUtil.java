@@ -1,5 +1,6 @@
 package com.dmsBackend.security;
 
+import com.dmsBackend.entity.Employee;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -18,15 +19,9 @@ public class JwtUtil {
     @Value("${jwt.secret}")
     private String secret;
 
-    @Value("${jwt.expiration}")
-    private Long expiration;
-
+    // ==================== OLD METHODS (Keep for backward compatibility) ====================
     public String extractUsername(String token) {
         return extractClaim(token, Claims::getSubject);
-    }
-
-    public String extractEmployeeType(String token) {
-        return extractClaim(token, claims -> claims.get("employeeType", String.class)); // Extract employeeType
     }
 
     public Date extractExpiration(String token) {
@@ -45,28 +40,8 @@ public class JwtUtil {
                 .getBody();
     }
 
-    private Boolean isTokenExpired(String token) {
+    public Boolean isTokenExpired(String token) {
         return extractExpiration(token).before(new Date());
-    }
-
-    public String generateToken(String username, String employeeType, String name, Integer id) {
-        Map<String, Object> claims = new HashMap<>();
-        claims.put("employeeType", employeeType);
-        claims.put("name", name); // Add employee name to claims
-        claims.put("id", id); // Add employee ID to claims
-        return createToken(claims, username);
-    }
-
-
-
-    private String createToken(Map<String, Object> claims, String subject) {
-        return Jwts.builder()
-                .setClaims(claims)
-                .setSubject(subject)
-                .setIssuedAt(new Date(System.currentTimeMillis()))
-                .setExpiration(new Date(System.currentTimeMillis() + expiration)) // Use the expiration value from properties
-                .signWith(SignatureAlgorithm.HS256, secret)
-                .compact();
     }
 
     public Boolean validateToken(String token, UserDetails userDetails) {
@@ -74,10 +49,65 @@ public class JwtUtil {
         return (username.equals(userDetails.getUsername()) && !isTokenExpired(token));
     }
 
-    public String validateTokenAndRetrieveSubject(String token) {
-        if (isTokenExpired(token)) {
-            return null;
+    // ==================== NEW METHODS FOR DEVICE-BOUND TOKENS ====================
+
+    // Extract deviceId from token
+    public String extractDeviceId(String token) {
+        return extractClaim(token, claims -> claims.get("deviceId", String.class));
+    }
+
+    // Extract JTI from token
+    public String extractJti(String token) {
+        return extractClaim(token, Claims::getId);
+    }
+
+    // Extract role from token
+    public String extractRole(String token) {
+        return extractClaim(token, claims -> claims.get("role", String.class));
+    }
+
+    // Generate Access Token (10 minutes)
+    public String generateAccessToken(Employee emp, String deviceId, String jti) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("deviceId", deviceId);
+        claims.put("role", emp.getRole().getRole());
+        claims.put("name", emp.getName());
+        claims.put("employeeId", emp.getId());
+        claims.put("type", "ACCESS");
+
+        return Jwts.builder()
+                .setClaims(claims)
+                .setId(jti) // JTI (JWT ID) - unique identifier
+                .setSubject(emp.getEmail())
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + 10 * 60 * 1000)) // 10 minutes
+                .signWith(SignatureAlgorithm.HS256, secret)
+                .compact();
+    }
+
+    // Generate Refresh Token (30 minutes)
+    public String generateRefreshToken(Employee emp, String deviceId, String jti) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("deviceId", deviceId);
+        claims.put("type", "REFRESH");
+
+        return Jwts.builder()
+                .setClaims(claims)
+                .setId(jti) // JTI (JWT ID) - unique identifier
+                .setSubject(emp.getEmail())
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + 30 * 60 * 1000)) // 30 minutes
+                .signWith(SignatureAlgorithm.HS256, secret)
+                .compact();
+    }
+
+    // Validate token structure (not just expiration)
+    public boolean validateTokenStructure(String token) {
+        try {
+            extractAllClaims(token);
+            return true;
+        } catch (Exception e) {
+            return false;
         }
-        return extractUsername(token);
     }
 }

@@ -1,6 +1,9 @@
 package com.dmsBackend.controller;
 
 import com.dmsBackend.constants.ReportConstants;
+import com.dmsBackend.response.DocumentActivityReportRequest;
+import com.dmsBackend.response.DocumentActivityReportResponse;
+import com.dmsBackend.service.DocumentActivityReportService;
 import com.dmsBackend.utils.JasperReportUtil;
 import com.dmsBackend.utils.ResponseUtils;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -12,16 +15,14 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 
@@ -34,8 +35,17 @@ public class JasperReportController {
     @Autowired
     private DataSource dataSource;
 
+    @Autowired
+    private DocumentActivityReportService darService;
+
     private Connection getConnection() throws SQLException {
         return dataSource.getConnection();
+    }
+
+    @PostMapping("/search")
+    public List<DocumentActivityReportResponse> search(
+            @RequestBody DocumentActivityReportRequest request) {
+        return darService.search(request);
     }
 
     @GetMapping(value = "/archived-files", produces = MediaType.APPLICATION_PDF_VALUE)
