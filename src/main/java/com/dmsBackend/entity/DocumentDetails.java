@@ -63,7 +63,7 @@ public class DocumentDetails {
     private DocApprovalStatus status = DocApprovalStatus.PENDING;
 
     // ───── Relations ─────
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "document_header_id", nullable = false)
     @JsonBackReference
     private DocumentHeader documentHeader;
@@ -193,5 +193,8 @@ public class DocumentDetails {
 
     @Column(name = "lto_restore_jobid")
     private String restoreJobId;
+
+    @Column(name = "cartridge_id")
+    private String cartridgeId;
 
 }

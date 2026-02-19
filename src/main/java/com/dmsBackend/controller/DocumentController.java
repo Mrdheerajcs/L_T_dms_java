@@ -1,6 +1,7 @@
 package com.dmsBackend.controller;
 
 import com.dmsBackend.ArchiveCodes.ArchiveServicesImpl;
+import com.dmsBackend.ArchiveWithLTO9.LtfsRetrieveFiles;
 import com.dmsBackend.P5Archive.P5RestoreApiService;
 import com.dmsBackend.entity.*;
 
@@ -75,6 +76,9 @@ public class DocumentController {
 
     @Autowired
     private QRCodeGenerator qrCodeGenerator;
+
+    @Autowired
+    private LtfsRetrieveFiles ltfsRetrieveFiles;
 
     @Autowired
     private  DocumentActivityReportService documentActivityReportService;
@@ -689,8 +693,11 @@ public class DocumentController {
 
                 if (isArchived && !isRestored) {
                     log.info("File is archived, initiating restore | fileName={}", fileName);
-                    restoreApiService.restoreFile(doc.getId(), documentStoragePath);
-
+                    String resp=ltfsRetrieveFiles.restoreFile(doc.getId());
+                    if(resp.length()>0){
+                       return ResponseEntity.status(HttpStatus.ACCEPTED)
+                                .body(resp);
+                    }
                     return ResponseEntity.status(HttpStatus.ACCEPTED)
                             .body("Restore request is accepted, please wait, it may take some time.");
                 }

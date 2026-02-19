@@ -80,7 +80,7 @@ public class JwtUtil {
                 .setId(jti) // JTI (JWT ID) - unique identifier
                 .setSubject(emp.getEmail())
                 .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + 10 * 60 * 1000)) // 10 minutes
+                .setExpiration(new Date(System.currentTimeMillis() + 120 * 60 * 1000)) // 10 minutes
                 .signWith(SignatureAlgorithm.HS256, secret)
                 .compact();
     }
@@ -96,7 +96,7 @@ public class JwtUtil {
                 .setId(jti) // JTI (JWT ID) - unique identifier
                 .setSubject(emp.getEmail())
                 .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + 30 * 60 * 1000)) // 30 minutes
+                .setExpiration(new Date(System.currentTimeMillis() + 180 * 60 * 1000)) // 30 minutes
                 .signWith(SignatureAlgorithm.HS256, secret)
                 .compact();
     }

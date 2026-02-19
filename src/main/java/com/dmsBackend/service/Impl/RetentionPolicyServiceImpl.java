@@ -10,6 +10,7 @@ import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.NewRetentionPolicyRequest;
 import com.dmsBackend.service.RetentionPolicyService;
+import com.dmsBackend.utils.CurrentUser;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,8 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
     private final RetentionPolicyRepository retentionPolicyRepository;
     private final ArchiveJobRepository archiveJobRepository;
 
+    @Autowired
+    private CurrentUser currentUser;
     @Autowired
     private  LtoRetentionJobRepository jobRepository;
 
@@ -240,6 +243,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         existing.setIsActive(req.getIsActive());
         existing.setPolicyType(req.getPolicyType());
         existing.setUpdatedOn(LocalDateTime.now());
+        existing.setCreatedBy(currentUser.getCurrentEmployeeOrThrow().getId());
 
         return retentionPolicyRepository.save(existing);
     }
@@ -308,6 +312,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
         policy.setIsActive(req.getIsActive());
         policy.setPolicyType(req.getPolicyType());
         policy.setArchiveStatus("WAITING");
+        policy.setCreatedBy(currentUser.getCurrentEmployeeOrThrow().getId());
 
         if (req.getBranchId() != null) {
             BranchMaster branchObj = branchMasterRepository.findById(Math.toIntExact(req.getBranchId()))

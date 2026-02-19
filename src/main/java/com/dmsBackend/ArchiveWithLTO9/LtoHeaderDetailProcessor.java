@@ -25,7 +25,7 @@ public class LtoHeaderDetailProcessor {
     private final DocumentDetailsRepository detailRepo;
     private final DocumentHeaderRepository headerRepo;
     private final LtoRetentionJobRepository jobRepo;
-//    private final LocalFileTransferService fileService;
+    private final LocalFileTransferService fileService;
     private final RetentionPolicyRepository retentionPolicyRepository;
 
 //    for p5
@@ -37,103 +37,103 @@ public class LtoHeaderDetailProcessor {
 
 //    For Local Transfer
 
-//    @Transactional
-//    public void processHeader(
-//            DocumentHeader header,
-//            List<DocumentDetails> details,
-//            LtoRetentionJob job
-//    ) {
-//
-//        boolean headerFailed = false;
-//
-//        for (DocumentDetails detail : details) {
-//            try {
-//                fileService.archive(detail);
-//                detailRepo.save(detail);
-//
-//                job.setArchivedFiles(job.getArchivedFiles() + 1);
-//
-//            } catch (Exception ex) {
-//                headerFailed = true;
-//                job.setFailedFiles(job.getFailedFiles() + 1);
-//                detailRepo.save(detail);
-//            }
-//        }
-//
-//        if (headerFailed) {
-//            job.setFailedHeaders(job.getFailedHeaders() + 1);
-//        } else {
-//            header.setLtoArchived(true);
-//            header.setLtoArchivedOn(LocalDateTime.now());
-//            job.setArchivedHeaders(job.getArchivedHeaders() + 1);
-//        }
-//
-//        headerRepo.save(header);
-//    }
+    @Transactional
+    public void processHeader(
+            DocumentHeader header,
+            List<DocumentDetails> details,
+            LtoRetentionJob job
+    ) {
+
+        boolean headerFailed = false;
+
+        for (DocumentDetails detail : details) {
+            try {
+                fileService.archive(detail,job.getRetentionPolicy().getId());
+                detailRepo.save(detail);
+
+                job.setArchivedFiles(job.getArchivedFiles() + 1);
+
+            } catch (Exception ex) {
+                headerFailed = true;
+                job.setFailedFiles(job.getFailedFiles() + 1);
+                detailRepo.save(detail);
+            }
+        }
+
+        if (headerFailed) {
+            job.setFailedHeaders(job.getFailedHeaders() + 1);
+        } else {
+            header.setLtoArchived(true);
+            header.setLtoArchivedOn(LocalDateTime.now());
+            job.setArchivedHeaders(job.getArchivedHeaders() + 1);
+        }
+
+        headerRepo.save(header);
+    }
 
 
 //    For P5 Transfer
 
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void processHeader(
-            DocumentHeader header,
-            List<DocumentDetails> details,
-            LtoRetentionJob job,
-            RetentionPolicy policy
-    ) {
-
-        P5RequestResponce request = new P5RequestResponce();
-        request.setLtoRetentionJob(job);
-        request.setRetentionPolicy(policy);
-        requestResponceRepo.saveAndFlush(request);
-
-        try {
-            P5AttachResult result =
-                    p5ArchiveApiService.archiveViaApi(details, request, policy);
-
-            for (DocumentDetails d : details) {
-
-                String absPath = Paths.get(
-                        policy.getArchiveName(), d.getPath()
-                ).toString().replace("\\", "/");
-
-                d.setLtoArchived(false);
-                d.setLtoArchivedOn(null);
-                d.setLtoTapePath(result.getPathToHandle().get(absPath));
-                d.setLtoStatus(LtoRetentionJob.JobStatus.IN_PROGRESS.name());
-                d.setLtoJobId(result.getJobId());
-                d.setLtoError(null);
-                d.setLtoFailureReason(null);
-
-                detailRepo.save(d);
-
-                job.setTotalFiles(job.getTotalFiles() + 1);
-            }
-
-            job.setStatus(LtoRetentionJob.JobStatus.IN_PROGRESS);
-            policy.setArchiveStatus(LtoRetentionJob.JobStatus.IN_PROGRESS.name());
-
-        } catch (Exception ex) {
-
-            log.error("❌ P5 attach failed", ex);
-
-            for (DocumentDetails d : details) {
-                d.setLtoArchived(false);
-                d.setLtoStatus(LtoRetentionJob.JobStatus.FAILED.name());
-                d.setLtoError("P5_ATTACH_FAILED");
-                d.setLtoFailureReason(ex.getMessage());
-                detailRepo.save(d);
-
-                job.setFailedFiles(job.getFailedFiles() + 1);
-            }
-
-            job.setStatus(LtoRetentionJob.JobStatus.FAILED);
-            policy.setArchiveStatus(LtoRetentionJob.JobStatus.FAILED.name());
-            job.setFailureReason(ex.getMessage());
-        }
-
-        jobRepo.save(job);
-        retentionPolicyRepository.save(policy);
-    }
+//    @Transactional(propagation = Propagation.REQUIRES_NEW)
+//    public void processHeader(
+//            DocumentHeader header,
+//            List<DocumentDetails> details,
+//            LtoRetentionJob job,
+//            RetentionPolicy policy
+//    ) {
+//
+//        P5RequestResponce request = new P5RequestResponce();
+//        request.setLtoRetentionJob(job);
+//        request.setRetentionPolicy(policy);
+//        requestResponceRepo.saveAndFlush(request);
+//
+//        try {
+//            P5AttachResult result =
+//                    p5ArchiveApiService.archiveViaApi(details, request, policy);
+//
+//            for (DocumentDetails d : details) {
+//
+//                String absPath = Paths.get(
+//                        policy.getArchiveName(), d.getPath()
+//                ).toString().replace("\\", "/");
+//
+//                d.setLtoArchived(false);
+//                d.setLtoArchivedOn(null);
+//                d.setLtoTapePath(result.getPathToHandle().get(absPath));
+//                d.setLtoStatus(LtoRetentionJob.JobStatus.IN_PROGRESS.name());
+//                d.setLtoJobId(result.getJobId());
+//                d.setLtoError(null);
+//                d.setLtoFailureReason(null);
+//
+//                detailRepo.save(d);
+//
+//                job.setTotalFiles(job.getTotalFiles() + 1);
+//            }
+//
+//            job.setStatus(LtoRetentionJob.JobStatus.IN_PROGRESS);
+//            policy.setArchiveStatus(LtoRetentionJob.JobStatus.IN_PROGRESS.name());
+//
+//        } catch (Exception ex) {
+//
+//            log.error("❌ P5 attach failed", ex);
+//
+//            for (DocumentDetails d : details) {
+//                d.setLtoArchived(false);
+//                d.setLtoStatus(LtoRetentionJob.JobStatus.FAILED.name());
+//                d.setLtoError("P5_ATTACH_FAILED");
+//                d.setLtoFailureReason(ex.getMessage());
+//                detailRepo.save(d);
+//
+//                job.setFailedFiles(job.getFailedFiles() + 1);
+//            }
+//
+//            job.setStatus(LtoRetentionJob.JobStatus.FAILED);
+//            policy.setArchiveStatus(LtoRetentionJob.JobStatus.FAILED.name());
+//            job.setFailureReason(ex.getMessage());
+//        }
+//
+//        jobRepo.save(job);
+//        retentionPolicyRepository.save(policy);
+//    }
 }

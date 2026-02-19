@@ -1,7 +1,10 @@
 package com.dmsBackend.controller;
 
 
+import com.dmsBackend.ArchiveWithLTO9.LtfsRetrieveFiles;
 import com.dmsBackend.P5Archive.*;
+import com.dmsBackend.response.CartridgeInfo;
+import com.dmsBackend.utils.DetectCurrCartridge;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +22,8 @@ public class P5Controller {
     private final P5RestoreApiService restoreApiService;
     private final ArchiveDashboardP5Service dashboardService;
 
+    private final LtfsRetrieveFiles ltfsRetrieveFiles;
+
     @Value("${document.storage.path}")
     private String restoreBasePath;
 
@@ -27,17 +32,17 @@ public class P5Controller {
             @PathVariable Integer documentId
     ) {
 
-        restoreApiService.restoreFile(documentId, restoreBasePath);
+        ltfsRetrieveFiles.restoreFile(documentId);
 
         return ResponseEntity.ok("Restore request submitted successfully");
     }
 
     @PostMapping("/restoreBulk/{policyId}")
     public ResponseEntity<String> restoreDocumentsBulk(
-            @PathVariable Long policyId
+            @PathVariable Integer policyId
     ) {
 
-        restoreApiService.restoreFilesBulk(policyId, restoreBasePath);
+        ltfsRetrieveFiles.restoreBulk(policyId);
 
         return ResponseEntity
                 .accepted()
@@ -76,6 +81,14 @@ public class P5Controller {
 
         List<P5DashboardRes4> documents = dashboardService.getDocumentDetailsByIds(idsCsv);
         return ResponseEntity.ok(documents);
+    }
+
+
+    @GetMapping("/cartridge/current")
+    public CartridgeInfo getInfoCurrCartage(
+            @RequestParam(defaultValue = "E:") String drive) {
+
+        return DetectCurrCartridge.detect(drive);
     }
 
 }

@@ -89,6 +89,13 @@ public class RetentionPolicy {
     @Column(name = "updated_on")
     private LocalDateTime updatedOn;
 
+    @Column(name = "created_by")
+    private Integer createdBy;
+
+    @Column(name = "updated_by")
+    private Integer updatedBy;
+
+
     // ---------- Enum ----------
     public enum PolicyType {
         FILE_RETENTION,

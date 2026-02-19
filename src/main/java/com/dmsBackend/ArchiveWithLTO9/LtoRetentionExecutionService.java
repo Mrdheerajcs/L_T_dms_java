@@ -1,8 +1,11 @@
 package com.dmsBackend.ArchiveWithLTO9;
 
 import com.dmsBackend.entity.RetentionPolicy;
+import com.dmsBackend.response.CartridgeInfo;
+import com.dmsBackend.utils.DetectCurrCartridge;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -20,8 +23,9 @@ public class LtoRetentionExecutionService {
 
     private final LtoCleanupService cleanupService;
 
-//    @Scheduled(cron = "*/30 * * * * *")
-@Scheduled(cron = "0 0 0 * * *")
+
+    @Scheduled(cron = "*/30 * * * * *")
+//@Scheduled(cron = "0 0 0 * * *")
     public void executeRetentionJobs() {
 
         log.info("🔄 Retention scheduler triggered");
@@ -38,7 +42,6 @@ public class LtoRetentionExecutionService {
                         log.warn("⚠️ Job {} has no retention datetime, skipping", job.getId());
                         return;
                     }
-
                     if (now.isBefore(retentionDateTime)) {
                         log.info(
                                 "⏳ Job {} scheduled for {}, current time {} — skipping",
