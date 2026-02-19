@@ -186,4 +186,5 @@ public class JwtFilter extends OncePerRequestFilter {
 
         return DigestUtils.md5DigestAsHex(fingerprint.toString().getBytes());
     }
+    @Override protected boolean shouldNotFilter(HttpServletRequest request) { String path = request.getServletPath(); return path.startsWith("/swagger-ui") || path.startsWith("/v3/api-docs") || path.startsWith("/swagger-resources") || path.startsWith("/auth"); }
 }
