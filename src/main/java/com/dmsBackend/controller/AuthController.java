@@ -8,6 +8,7 @@ import com.dmsBackend.repository.LanguageMasterRepository;
 import com.dmsBackend.repository.UserSessionRepository;
 import com.dmsBackend.response.DocumentsAuditLogRequest;
 import com.dmsBackend.response.SimpleLoginRequest;
+import com.dmsBackend.security.EmailService;
 import com.dmsBackend.security.JwtUtil;
 import com.dmsBackend.security.OtpService;
 import com.dmsBackend.service.DocumentsAuditLogService;
@@ -46,6 +47,9 @@ public class AuthController {
 
     @Autowired
     private AuthenticationManager authenticationManager;
+
+    @Autowired
+    private EmailService emailService;
 
     @Autowired
     private UserSessionRepository userSessionRepository;
@@ -466,14 +470,14 @@ public class AuthController {
 
         try {
             if (request.getIdentifier() == null || request.getIdentifier().trim().isEmpty()) {
-                return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email or mobile number is required");
+                return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email is required");
             }
 
             Optional<Employee> optionalEmployee = employeeService.findByEmailOrMobile(request.getIdentifier());
 
             if (optionalEmployee.isEmpty()) {
                 logger.warn("No user found for identifier: {}", request.getIdentifier());
-                return buildErrorResponse(HttpStatus.NOT_FOUND, "You are not registered with this email or mobile.");
+                return buildErrorResponse(HttpStatus.NOT_FOUND, "You are not registered with this email.");
             }
 
             Employee employee = optionalEmployee.get();
@@ -487,15 +491,20 @@ public class AuthController {
 
             if (isEmail) {
                 return sendOtpViaEmail(employee, request.getIdentifier());
-            } else {
-                return sendOtpViaSms(employee, request.getIdentifier());
             }
+            // else {
+            //     return sendOtpViaSms(employee, request.getIdentifier());
+            // }
+
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Only email is supported for password reset.");
 
         } catch (Exception e) {
             logger.error("Error in forgot password: {}", e.getMessage(), e);
             return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An error occurred. Please try again.");
         }
     }
+
+
 
     private ResponseEntity<?> sendOtpViaSms(Employee employee, String identifier) {
         try {
@@ -526,48 +535,76 @@ public class AuthController {
     }
 
     private ResponseEntity<?> sendOtpViaEmail(Employee employee, String identifier) {
-        return sendOtpViaSms(employee, identifier);
+        try {
+            logger.info("Sending OTP via EMAIL to: {}", employee.getEmail());
+
+            // Generate 6 digit OTP
+            String otp = String.valueOf(new Random().nextInt(900000) + 100000);
+
+            // Store OTP in memory (use identifier as key)
+            otpService.storeForgotPasswordSession(identifier, otp, employee.getEmail());
+
+            // Send OTP via email
+            emailService.sendOtp(employee.getEmail(), otp, employee);
+
+            logger.info("✅ Email OTP sent successfully to {}", employee.getEmail());
+
+            return ResponseEntity.ok(
+                    new AuthResponse(
+                            null,
+                            "OTP sent to your registered email.",
+                            null, null, null, null, null
+                    )
+            );
+
+        } catch (Exception e) {
+            logger.error("Error sending email OTP: {}", e.getMessage(), e);
+            return buildErrorResponse(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Unable to send OTP."
+            );
+        }
     }
 
     @PostMapping("/verify-forgot-password-otp")
     public ResponseEntity<?> verifyForgotPasswordOtp(@RequestBody @Valid VerifyResetOtpRequest request) {
+
         logger.info("Verifying forgot password OTP for identifier: {}", request.getIdentifier());
 
         try {
             String identifier = request.getIdentifier();
             String otp = request.getOtp();
-            String sessionId = otpService.getForgotPasswordSessionId(identifier);
 
-            if (sessionId == null) {
+            String storedOtp = otpService.getForgotPasswordSessionId(identifier);
+
+            if (storedOtp == null) {
                 logger.warn("Forgot password OTP session expired for: {}", identifier);
-                return createErrorResponse("OTP session expired or not found.");
+                return createErrorResponse("OTP session expired. Please request again.");
             }
 
-            String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/VERIFY/"
-                    + sessionId + "/" + otp;
-
-            HttpResponse<String> response = Unirest.post(uri)
-                    .header("content-type", "application/x-www-form-urlencoded").asString();
-
-            JSONObject json = new JSONObject(response.getBody());
-            String status = json.getString("Status");
-
-            if (!status.equalsIgnoreCase("Success")) {
-                logger.warn("Forgot password OTP verification failed");
+            if (!storedOtp.equals(otp)) {
+                logger.warn("Invalid OTP entered for: {}", identifier);
                 return createErrorResponse("Invalid OTP.");
             }
 
             logger.info("✅ Forgot password OTP verified successfully!");
-            return ResponseEntity.ok(new AuthResponse(null, "OTP verified successfully. You can now reset your password.", null, null, null, null, null));
+
+            return ResponseEntity.ok(
+                    new AuthResponse(
+                            null,
+                            "OTP verified successfully. You can now reset your password.",
+                            null, null, null, null, null
+                    )
+            );
 
         } catch (Exception e) {
             logger.error("Error verifying forgot password OTP: {}", e.getMessage(), e);
             return createErrorResponse("Unable to verify OTP. Please try again.");
         }
     }
-
     @PostMapping("/reset-password")
     public ResponseEntity<?> resetPassword(@RequestBody @Valid ResetPasswordRequest request) {
+
         logger.info("Password reset request for identifier: {}", request.getIdentifier());
 
         try {
@@ -577,48 +614,45 @@ public class AuthController {
             String confirmPassword = request.getConfirmPassword();
 
             if (!newPassword.equals(confirmPassword)) {
-                logger.warn("Password mismatch in reset request");
                 return buildErrorResponse(HttpStatus.BAD_REQUEST, "Passwords do not match.");
             }
 
             if (newPassword.length() < 6) {
-                logger.warn("Password too short in reset request");
                 return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password must be at least 6 characters long.");
             }
 
-            String sessionId = otpService.getForgotPasswordSessionId(identifier);
-            if (sessionId == null) {
-                logger.warn("Reset password session expired");
+            String storedOtp = otpService.getForgotPasswordSessionId(identifier);
+
+            if (storedOtp == null) {
                 return createErrorResponse("Session expired. Please request a new OTP.");
             }
 
-            String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/VERIFY/"
-                    + sessionId + "/" + otp;
-
-            HttpResponse<String> response = Unirest.post(uri)
-                    .header("content-type", "application/x-www-form-urlencoded").asString();
-
-            JSONObject json = new JSONObject(response.getBody());
-            String status = json.getString("Status");
-
-            if (!status.equalsIgnoreCase("Success")) {
-                logger.warn("OTP verification failed during password reset");
+            if (!storedOtp.equals(otp)) {
                 return createErrorResponse("Invalid OTP.");
             }
 
             String userEmail = otpService.getForgotPasswordUserEmail(identifier);
+
             employeeService.resetPassword(userEmail, newPassword);
+
+            // Clear OTP after success
             otpService.clearForgotPasswordSession(identifier);
 
             logger.info("✅ Password reset successful for: {}", userEmail);
-            return ResponseEntity.ok(new AuthResponse(null, "Password reset successfully.", null, null, null, null, null));
+
+            return ResponseEntity.ok(
+                    new AuthResponse(
+                            null,
+                            "Password reset successfully.",
+                            null, null, null, null, null
+                    )
+            );
 
         } catch (Exception e) {
             logger.error("Error resetting password: {}", e.getMessage(), e);
             return createErrorResponse("Unable to reset password. Please try again.");
         }
     }
-
 
     private void saveAuditLog(Employee employee,
                               String formName,
