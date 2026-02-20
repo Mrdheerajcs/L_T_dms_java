@@ -23,6 +23,7 @@ import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -66,9 +67,11 @@ public class AuthController {
     @Autowired(required = false)
     private PasswordEncoder passwordEncoder;
 
-
+    @Value("${verifyOtp}")
+    private boolean verifyOtp;
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody @Valid AuthRequest authRequest, HttpServletRequest request) {
+
         String email = authRequest.getEmail();
         String password = authRequest.getPassword();
 
@@ -154,9 +157,16 @@ public class AuthController {
             // Step 6: Save audit log and send OTP
             logger.info("Step 6: Saving audit log and sending OTP...");
             saveAuditLog(employee, "LoginPage", "User Login", "Success - OTP sent", authRequest, request);
-
+            if (verifyOtp) {
             logger.info("========== LOGIN ATTEMPT SUCCESS ==========");
-            return sendOtpForLogin(employee, email, role);
+            return sendOtpForLogin(employee, email, role);}
+            else{
+                OtpRequest req=new OtpRequest();
+                req.setEmail(authRequest.getEmail());
+                req.setDeviceId(authRequest.getDeviceId());
+                return verifyOtp(req,request);
+            }
+
 
         } catch (Exception e) {
             logger.error("========== UNEXPECTED ERROR DURING LOGIN ==========", e);
@@ -164,6 +174,8 @@ public class AuthController {
             logger.error("Exception message: {}", e.getMessage());
             return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred. Please try again.");
         }
+
+
     }
 
     @PostMapping("/verifyOtp")
@@ -176,30 +188,30 @@ public class AuthController {
             String otp = otpRequest.getOtp();
             String deviceId = otpRequest.getDeviceId();
             String sessionId = otpService.getSessionId(email);
+            if (verifyOtp) {
+                if (sessionId == null) {
+                    logger.warn("OTP session not found or expired for: {}", email);
+                    return createErrorResponse("OTP session expired or not found.");
+                }
 
-            if (sessionId == null) {
-                logger.warn("OTP session not found or expired for: {}", email);
-                return createErrorResponse("OTP session expired or not found.");
+                logger.info("Verifying OTP for session: {}", sessionId);
+                String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/VERIFY/"
+                        + sessionId + "/" + otp;
+
+                HttpResponse<String> response = Unirest.post(uri)
+                        .header("content-type", "application/x-www-form-urlencoded").asString();
+
+                JSONObject json = new JSONObject(response.getBody());
+                String status = json.getString("Status");
+
+                if (!status.equalsIgnoreCase("Success")) {
+                    logger.warn("OTP verification failed. Status: {}", status);
+                    return createErrorResponse("Invalid OTP.");
+                }
+
+                logger.info("✅ OTP verified successfully!");
+                otpService.clearSessionId(email);
             }
-
-            logger.info("Verifying OTP for session: {}", sessionId);
-            String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/VERIFY/"
-                    + sessionId + "/" + otp;
-
-            HttpResponse<String> response = Unirest.post(uri)
-                    .header("content-type", "application/x-www-form-urlencoded").asString();
-
-            JSONObject json = new JSONObject(response.getBody());
-            String status = json.getString("Status");
-
-            if (!status.equalsIgnoreCase("Success")) {
-                logger.warn("OTP verification failed. Status: {}", status);
-                return createErrorResponse("Invalid OTP.");
-            }
-
-            logger.info("✅ OTP verified successfully!");
-            otpService.clearSessionId(email);
-
             Employee employee = employeeService.findByEmail(email);
             if (employee == null) {
                 logger.error("Employee not found after OTP verification: {}", email);
@@ -779,14 +791,16 @@ public class AuthController {
 
         @jakarta.validation.constraints.NotBlank
         private String password;
-
         private Long languageId;
-
+        private String deviceId;
         public String getEmail() { return email; }
         public void setEmail(String email) { this.email = email; }
         public String getPassword() { return password; }
         public void setPassword(String password) { this.password = password; }
         public Long getLanguageId() { return languageId; }
+        public String getDeviceId() {
+            return deviceId;
+        }
         public void setLanguageId(Long languageId) { this.languageId = languageId; }
     }
 
