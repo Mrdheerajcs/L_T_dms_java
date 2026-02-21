@@ -71,8 +71,25 @@ public class AuthController {
     @Autowired(required = false)
     private PasswordEncoder passwordEncoder;
 
+
     @Value("${verifyOtp}")
     private boolean verifyOtp;
+
+    @Value("verify")
+    private String verifyOtpUrl;
+
+    @Value("afterMobile")
+    private String afterMobileUrl;
+
+    @Value("beforeMobile")
+    private String beforeMobileUrl;
+
+    @GetMapping("/is-otp-enabled")
+    public ResponseEntity<Boolean> getVerifyOtpFlag() {
+        return ResponseEntity.ok(verifyOtp);
+    }
+
+
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody @Valid AuthRequest authRequest, HttpServletRequest request) {
 
@@ -199,7 +216,7 @@ public class AuthController {
                 }
 
                 logger.info("Verifying OTP for session: {}", sessionId);
-                String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/VERIFY/"
+                String uri = verifyOtpUrl
                         + sessionId + "/" + otp;
 
                 HttpResponse<String> response = Unirest.post(uri)
@@ -511,8 +528,8 @@ public class AuthController {
             String mobile = employee.getMobile();
             logger.info("Sending OTP to mobile: {}", mobile);
 
-            String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/"
-                    + mobile + "/AUTOGEN/DMSLOGIN";
+            String uri = beforeMobileUrl
+                    + mobile + afterMobileUrl;
 
             HttpResponse<String> response = Unirest.post(uri).asString();
             JSONObject jsonObject = new JSONObject(response.getBody());
@@ -728,8 +745,8 @@ public class AuthController {
         try {
             logger.info("Sending OTP for login to mobile: {}", mobile);
 
-            String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/"
-                    + mobile + "/AUTOGEN/DMSLOGIN";
+            String uri = beforeMobileUrl
+                    + mobile + afterMobileUrl;
 
             HttpResponse<String> response = Unirest.post(uri).asString();
             JSONObject jsonObject = new JSONObject(response.getBody());
