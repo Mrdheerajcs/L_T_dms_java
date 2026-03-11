@@ -11,7 +11,6 @@ import java.net.URLEncoder;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @Service
 public class TranslationService {
@@ -22,16 +21,24 @@ public class TranslationService {
     public String translate(String text, String lang) {
         System.out.println("🔵 [BACKEND] translate called: text='" + text + "' lang='" + lang + "'");
 
-        Optional<Translation> result =
-                repository.findBySourceTextAndLanguageCode(text, lang);
+        // Use List to avoid NonUniqueResultException on duplicate rows
+        List<Translation> results =
+                repository.findAllBySourceTextAndLanguageCode(text, lang);
 
-        System.out.println("🔵 [BACKEND] DB result present: " + result.isPresent());
+        System.out.println("🔵 [BACKEND] DB results count: " + results.size());
 
-        if (result.isPresent()) {
-            String stored = result.get().getTranslatedText();
-            System.out.println("🔵 [BACKEND] Stored value: '" + stored + "'");
+        if (!results.isEmpty()) {
+            // Pick best row: non-empty translated_text that differs from source
+            Translation best = results.stream()
+                    .filter(t -> t.getTranslatedText() != null
+                            && !t.getTranslatedText().trim().isEmpty()
+                            && !t.getTranslatedText().equalsIgnoreCase(text))
+                    .findFirst()
+                    .orElse(null);
 
-            if (stored != null && !stored.trim().isEmpty()) {
+            if (best != null) {
+                String stored = best.getTranslatedText();
+                System.out.println("🔵 [BACKEND] Stored value: '" + stored + "'");
                 try {
                     String decoded = URLDecoder.decode(stored, "UTF-8");
                     System.out.println("✅ [BACKEND] Returning decoded: '" + decoded + "'");
@@ -41,7 +48,7 @@ public class TranslationService {
                     return stored;
                 }
             } else {
-                System.out.println("❌ [BACKEND] Stored value is empty!");
+                System.out.println("❌ [BACKEND] All stored values are empty or same as source");
             }
         } else {
             System.out.println("❌ [BACKEND] NOT FOUND in DB");
@@ -55,7 +62,12 @@ public class TranslationService {
                 && !translated.trim().isEmpty()
                 && !translated.equalsIgnoreCase(text)) {
 
-            Translation t = result.isPresent() ? result.get() : new Translation();
+            // Delete all duplicate rows first, then save one clean row
+            if (!results.isEmpty()) {
+                repository.deleteAll(results);
+            }
+
+            Translation t = new Translation();
             t.setSourceText(text);
             t.setLanguageCode(lang);
             t.setTranslatedText(translated);
@@ -83,29 +95,68 @@ public class TranslationService {
                 return null;
             }
 
-            return URLDecoder.decode(translated, "UTF-8");
+            // Decode URL encoding (%26 → &, etc.)
+            try {
+                return URLDecoder.decode(translated, "UTF-8");
+            } catch (Exception e) {
+                return translated;
+            }
 
         } catch (Exception e) {
+            System.out.println("❌ [BACKEND] API call failed: " + e.getMessage());
             return null;
         }
     }
 
     public void saveFallback(Translation translation) {
-        if (translation.getTranslatedText() == null
-                || translation.getTranslatedText().trim().isEmpty()) {
+        System.out.println("💾 [saveFallback] sourceText='" + translation.getSourceText()
+                + "' lang='" + translation.getLanguageCode()
+                + "' translated='" + translation.getTranslatedText() + "'");
+
+        if (translation.getSourceText() == null
+                || translation.getSourceText().trim().isEmpty()) {
+            System.out.println("❌ [saveFallback] Skipped — empty sourceText");
             return;
         }
 
-        Optional<Translation> existing =
-                repository.findBySourceTextAndLanguageCode(
+        if (translation.getTranslatedText() == null
+                || translation.getTranslatedText().trim().isEmpty()) {
+            System.out.println("❌ [saveFallback] Skipped — empty translatedText");
+            return;
+        }
+
+        if (translation.getTranslatedText().equalsIgnoreCase(translation.getSourceText())) {
+            System.out.println("❌ [saveFallback] Skipped — translated same as source");
+            return;
+        }
+
+        // Use List to avoid NonUniqueResultException
+        List<Translation> existing =
+                repository.findAllBySourceTextAndLanguageCode(
                         translation.getSourceText(),
                         translation.getLanguageCode());
 
         if (existing.isEmpty()) {
+            // No row exists — save new
             repository.save(translation);
+            System.out.println("✅ [saveFallback] Saved new translation");
+        } else if (existing.size() == 1) {
+            // One row exists — update it with latest value
+            Translation t = existing.get(0);
+            t.setTranslatedText(translation.getTranslatedText());
+            repository.save(t);
+            System.out.println("✅ [saveFallback] Updated existing translation");
+        } else {
+            // Multiple duplicate rows — delete all, save one clean row
+            repository.deleteAll(existing);
+            Translation t = new Translation();
+            t.setSourceText(translation.getSourceText());
+            t.setLanguageCode(translation.getLanguageCode());
+            t.setTranslatedText(translation.getTranslatedText());
+            repository.save(t);
+            System.out.println("✅ [saveFallback] Replaced " + existing.size() + " duplicates with one clean row");
         }
     }
-
 
     public Map<String, String> getAllTranslations(String languageCode) {
         List<Translation> all = repository.findAllByLanguageCode(languageCode);
@@ -125,5 +176,4 @@ public class TranslationService {
         }
         return map;
     }
-
 }
