@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.crypto.CipherInputStream;
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -1455,12 +1456,11 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                         "One or both file paths are invalid", HttpStatus.BAD_REQUEST.value());
             }
 
-            String mime1 = tika.detect(p1);
-            String mime2 = tika.detect(p2);
+            // ✅ Detect MIME type from DECRYPTED stream (not encrypted path)
+            String mime1 = detectMimeFromEncryptedFile(p1, file1.getDocName());
+            String mime2 = detectMimeFromEncryptedFile(p2, file2.getDocName());
 
             log.debug("Detected MIME types -> file1: {} | file2: {}", mime1, mime2);
-            log.debug("File1 name: '{}'", file1.getDocName());
-            log.debug("File2 name: '{}'", file2.getDocName());
 
             String fileType1 = getFileTypeFromName(file1.getDocName());
             String fileType2 = getFileTypeFromName(file2.getDocName());
@@ -1480,7 +1480,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             if (isImage(mime1) && isImage(mime2)) {
                 log.debug("Comparing image files");
 
-                ImageCompareResult imgResult = compareImagesAndGenerateDiff(
+                // ✅ Read images from decrypted streams
+                ImageCompareResult imgResult = compareEncryptedImagesAndGenerateDiff(
                         p1, p2, Paths.get(documentStoragePath).normalize());
 
                 identical = imgResult.identical;
@@ -1513,8 +1514,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             else {
                 log.debug("Comparing document files");
 
-                String content1 = tika.parseToString(p1);
-                String content2 = tika.parseToString(p2);
+                // ✅ Decrypt then extract text
+                String content1 = extractTextFromEncryptedFile(p1);
+                String content2 = extractTextFromEncryptedFile(p2);
 
                 List<String> lines1 = Arrays.asList(content1.split("\\R"));
                 List<String> lines2 = Arrays.asList(content2.split("\\R"));
@@ -1553,6 +1555,93 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     "Error comparing files: " + e.getMessage(),
                     HttpStatus.INTERNAL_SERVER_ERROR.value());
         }
+    }
+
+    // ✅ NEW: Detect MIME from decrypted stream with filename hint fallback
+    private String detectMimeFromEncryptedFile(Path filePath, String docName) {
+        try (InputStream fileStream = Files.newInputStream(filePath);
+             CipherInputStream decryptedStream = fileEncryptionUtil.decrypt(fileStream)) {
+            return tika.detect(decryptedStream, docName);
+        } catch (Exception e) {
+            log.warn("Could not detect MIME from decrypted stream for {}, falling back to name detection", docName);
+            // Fallback: detect from filename only
+            return tika.detect(docName);
+        }
+    }
+
+    // ✅ NEW: Extract text from encrypted file by decrypting first
+    private String extractTextFromEncryptedFile(Path filePath) throws Exception {
+        try (InputStream fileStream = Files.newInputStream(filePath);
+             CipherInputStream decryptedStream = fileEncryptionUtil.decrypt(fileStream)) {
+            org.apache.tika.metadata.Metadata metadata = new org.apache.tika.metadata.Metadata();
+            metadata.set(
+                    org.apache.tika.metadata.TikaCoreProperties.RESOURCE_NAME_KEY,
+                    filePath.getFileName().toString()
+            );
+            return tika.parseToString(decryptedStream, metadata);
+        }
+    }
+
+    // ✅ NEW: Compare images by decrypting both first
+    private ImageCompareResult compareEncryptedImagesAndGenerateDiff(Path p1, Path p2, Path base) throws Exception {
+        log.debug("Starting encrypted image comparison: {} vs {}", p1, p2);
+
+        BufferedImage img1;
+        BufferedImage img2;
+
+        try (InputStream s1 = Files.newInputStream(p1);
+             CipherInputStream d1 = fileEncryptionUtil.decrypt(s1)) {
+            img1 = ImageIO.read(d1);
+        }
+
+        try (InputStream s2 = Files.newInputStream(p2);
+             CipherInputStream d2 = fileEncryptionUtil.decrypt(s2)) {
+            img2 = ImageIO.read(d2);
+        }
+
+        if (img1 == null || img2 == null) {
+            throw new IOException("Failed to read one or both decrypted images.");
+        }
+
+        if (img1.getWidth() != img2.getWidth() || img1.getHeight() != img2.getHeight()) {
+            log.debug("Resizing image2 to match image1 dimensions");
+            img2 = scale(img2, img1.getWidth(), img1.getHeight());
+        }
+
+        double same = 0, total = (double) img1.getWidth() * img1.getHeight();
+        BufferedImage diffImg = new BufferedImage(img1.getWidth(), img1.getHeight(), BufferedImage.TYPE_INT_RGB);
+
+        for (int y = 0; y < img1.getHeight(); y++) {
+            for (int x = 0; x < img1.getWidth(); x++) {
+                int rgb1 = img1.getRGB(x, y);
+                int rgb2 = img2.getRGB(x, y);
+                if (rgb1 == rgb2) {
+                    diffImg.setRGB(x, y, rgb1);
+                    same++;
+                } else {
+                    diffImg.setRGB(x, y, Color.RED.getRGB());
+                }
+            }
+        }
+
+        double similarity = (same / total) * 100.0;
+
+        String diffsDirRel = "_diffs";
+        Path diffsDir = base.resolve(diffsDirRel).normalize();
+        Files.createDirectories(diffsDir);
+        String outName = "imgdiff_" + System.currentTimeMillis() + ".png";
+        Path out = diffsDir.resolve(outName);
+        ImageIO.write(diffImg, "png", out.toFile());
+
+        ImageCompareResult r = new ImageCompareResult();
+        r.identical = similarity == 100.0;
+        r.similarityPercent = similarity;
+        r.visualDiffRelativePath = diffsDirRel + "/" + outName;
+
+        log.debug("Image comparison done | identical={} similarity={}% diffPath={}",
+                r.identical, r.similarityPercent, r.visualDiffRelativePath);
+
+        return r;
     }
 
     private String sanitizeStoredPath(String p) {
