@@ -44,6 +44,7 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
 
     void deleteByDocumentHeader(DocumentHeader documentHeader);
 
+    Optional<DocumentDetails> findById(Integer id);
 
     @Modifying
     @Query("DELETE FROM DocumentDetails d WHERE d.documentHeader = :headerId")

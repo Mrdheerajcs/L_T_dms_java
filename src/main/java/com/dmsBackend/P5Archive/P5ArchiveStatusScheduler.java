@@ -413,7 +413,7 @@ public class P5ArchiveStatusScheduler {
 
     // restore clean
 
-    @Scheduled(cron = "0 0 0 * * ?")
+    @Scheduled(cron = "${scheduled.clean.time}")
     public void scheduleCleanup() {
         LocalDateTime cutoffDate = LocalDateTime.now().minusDays(retentionDays);
         statusService.cleanRestoredFilesOlderThan(cutoffDate);

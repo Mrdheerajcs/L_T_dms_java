@@ -616,7 +616,7 @@ public class ArchiveServicesImpl implements ArchiveService {
     /**
      * Run every night at midnight also need to change according to ltfs
      */
-    @Scheduled(cron = "0 0 0 * * ?")
+    @Scheduled(cron = "${scheduled.clean.time}")
     @Transactional
     public void reconcileInProgressJobs() {
         log.info("🔔 Starting nightly reconciliation...");
@@ -860,7 +860,7 @@ public class ArchiveServicesImpl implements ArchiveService {
         return false;
     }
 
-    @Scheduled(cron = "0 0 0 * * ?")
+    @Scheduled(cron = "${scheduled.clean.time}")
     @Transactional
     public void cleanRestoredFiles() {
         List<DocumentDetails> restoredFiles = documentDetailsRepository.findByRestoredTrue();

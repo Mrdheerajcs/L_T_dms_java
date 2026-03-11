@@ -24,7 +24,7 @@ public class LtoRetentionExecutionService {
     private final LtoCleanupService cleanupService;
 
 
-    @Scheduled(cron = "*/30 * * * * *")
+    @Scheduled(cron = "${scheduled.archive.time}")
 //@Scheduled(cron = "0 0 0 * * *")
     public void executeRetentionJobs() {
 

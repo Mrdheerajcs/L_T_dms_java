@@ -10,6 +10,7 @@ import java.io.*;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.service.*;
 import com.dmsBackend.utils.*;
+import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
@@ -1227,6 +1228,7 @@ public class DocumentController {
     }
 
 
+
     @GetMapping("/top-file-types")
     public List<FileTypeCountDTO> getTopFileTypesYearWise() {
         log.info("API CALL → Get Top File Types Year Wise");
@@ -1398,5 +1400,30 @@ public class DocumentController {
         log.info("SUCCESS → All duplicates deleted for original document | originalId={}", originalId);
 
         return ResponseEntity.status(response.getStatus()).body(response);
+    }
+
+
+    @GetMapping("/findByDetailsId/{detailsId}")
+    public ResponseEntity<ApiResponse<DocumentHeader>> findDocumentHeaderByDetailsId(@PathVariable Integer detailsId) {
+        log.info("API CALL → Find Document Header By Details ID | detailsId={}", detailsId);
+
+        Optional<DocumentDetails> documentDetails = documentDetailsRepository.findById(detailsId);
+
+        if (documentDetails.isPresent()) {
+            DocumentHeader documentHeader = documentDetails.get().getDocumentHeader();
+            log.info("SUCCESS → Found document header for details ID: {}", detailsId);
+            ApiResponse<DocumentHeader> response = ResponseUtils.createSuccessResponse(
+                    documentHeader,
+                    new TypeReference<DocumentHeader>() {}
+            );
+            return new ResponseEntity<>(response, HttpStatus.OK);
+        } else {
+            log.warn("Document details not found with ID: {}", detailsId);
+            ApiResponse<DocumentHeader> response = ResponseUtils.createNotFoundResponse(
+                    "Document details not found with ID: " + detailsId,
+                    HttpStatus.NOT_FOUND.value()
+            );
+            return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
+        }
     }
 }
