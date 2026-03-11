@@ -99,7 +99,7 @@ public class AuthController {
         logger.info("========== LOGIN ATTEMPT START ==========");
         logger.info("Email: {}", email);
         logger.info("Password length: {}", password != null ? password.length() : "null");
-        logger.info("LanguageId: {}", authRequest.getLanguageId());
+//        logger.info("LanguageId: {}", authRequest.getLanguageId());
 
         // Validation
         if (email == null || email.trim().isEmpty()) {
@@ -171,9 +171,9 @@ public class AuthController {
             }
 
             // Step 5: Update language preference
-            if (authRequest.getLanguageId() != null) {
-                employeeService.updateLanguageOnly(employee.getId(), authRequest.getLanguageId());
-            }
+//            if (authRequest.getLanguageId() != null) {
+//                employeeService.updateLanguageOnly(employee.getId(), authRequest.getLanguageId());
+//            }
 
             // Step 6: Save audit log and send OTP
             logger.info("Step 6: Saving audit log and sending OTP...");
@@ -842,17 +842,17 @@ public class AuthController {
 
         @jakarta.validation.constraints.NotBlank
         private String password;
-        private Long languageId;
+//        private Long languageId;
         private String deviceId;
         public String getEmail() { return email; }
         public void setEmail(String email) { this.email = email; }
         public String getPassword() { return password; }
         public void setPassword(String password) { this.password = password; }
-        public Long getLanguageId() { return languageId; }
+//        public Long getLanguageId() { return languageId; }
         public String getDeviceId() {
             return deviceId;
         }
-        public void setLanguageId(Long languageId) { this.languageId = languageId; }
+//        public void setLanguageId(Long languageId) { this.languageId = languageId; }
     }
 
     public static class OtpRequest {
