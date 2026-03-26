@@ -28,6 +28,6 @@ public class JasperReportCompiler {
     }
 
     public static void main(String[] args) {
-        compileAllReports("/Users/rozaltheric/Office Work/dms_project/dms-java/src/main/resources/jasperReport");
+        compileAllReports("D:\\Arigen\\Backend\\Dms\\dms\\src\\main\\resources\\jasperReport");
     }
 }

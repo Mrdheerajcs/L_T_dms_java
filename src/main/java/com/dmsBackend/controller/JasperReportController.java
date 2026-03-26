@@ -42,255 +42,330 @@ public class JasperReportController {
         return dataSource.getConnection();
     }
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // SEARCH
+    // ─────────────────────────────────────────────────────────────────────────
+
     @PostMapping("/search")
     public List<DocumentActivityReportResponse> search(
             @RequestBody DocumentActivityReportRequest request) {
         return darService.search(request);
     }
 
-    @GetMapping(value = "/archived-files", produces = MediaType.APPLICATION_PDF_VALUE)
+    // ─────────────────────────────────────────────────────────────────────────
+    // ARCHIVED FILES  (flag: D = view PDF, P = print, E = export Excel)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @GetMapping(value = "/archived-files")
     public ResponseEntity<?> viewDownloadArchiveFile(
-            @RequestParam (required = false) Integer branchId,
-            @RequestParam (required = false) Integer departmentId,
-            @RequestParam (required = false) Integer employeeId,
-            @RequestParam (required = false) Integer categoryId,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
+            @RequestParam(required = false) Integer branchId,
+            @RequestParam(required = false) Integer departmentId,
+            @RequestParam(required = false) Integer employeeId,
+            @RequestParam(required = false) Integer categoryId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
             @RequestParam String actionType,
-            @RequestParam String flag){
-        Map<String, Object> params = new HashMap<>();
-        params.put("branch_id", branchId);
-        params.put("department_id", departmentId);
-        params.put("employee_id", employeeId);
-        params.put("category_id", categoryId);
-        params.put("from_date", fromDate);
-        params.put("to_date", toDate);
-        params.put("action_type", actionType);
-        params.put("path", getClass()
-                .getResource(ReportConstants.ASSET_LOGO)
-                .toString());
-        try{
+            @RequestParam String flag) {
+
+        Map<String, Object> params = buildParams(branchId, departmentId, employeeId,
+                categoryId, fromDate, toDate, actionType);
+        try {
             if ("D".equalsIgnoreCase(flag)) {
-                byte[] viewPdf = JasperReportUtil.generateAndViewPdfReport(ReportConstants.BASE_PATH, ReportConstants.ARCHIVED_FILES_JASPER, params, getConnection());
-                return buildPdfResponse(viewPdf, ReportConstants.ARCHIVED_FILES_REPORT);
+                byte[] pdf = JasperReportUtil.generateAndViewPdfReport(
+                        ReportConstants.BASE_PATH, ReportConstants.ARCHIVED_FILES_JASPER,
+                        params, getConnection());
+                return buildPdfResponse(pdf, ReportConstants.ARCHIVED_FILES_REPORT);
+
             } else if ("P".equalsIgnoreCase(flag)) {
-                JasperPrint jasperPrint = JasperReportUtil.getJasperPrintObject(ReportConstants.BASE_PATH, ReportConstants.ARCHIVED_FILES_JASPER, params, getConnection());
-                JasperReportUtil.printJasperReport(jasperPrint);
+                JasperPrint jp = JasperReportUtil.getJasperPrintObject(
+                        ReportConstants.BASE_PATH, ReportConstants.ARCHIVED_FILES_JASPER,
+                        params, getConnection());
+                JasperReportUtil.printJasperReport(jp);
                 return ResponseEntity.ok().build();
+
+            } else if ("E".equalsIgnoreCase(flag)) {
+                return JasperReportUtil.generateExcelReport(
+                        ReportConstants.BASE_PATH, ReportConstants.ARCHIVED_FILES_JASPER,
+                        ReportConstants.ARCHIVED_FILES_REPORT, params, getConnection());
+
             } else {
                 return ResponseEntity.badRequest()
                         .body(ResponseUtils.createNotFoundResponse(
-                                "Invalid flag value. Use D or P", 400));
+                                "Invalid flag value. Use D, P, or E", 400));
             }
         } catch (Exception e) {
+            log.error("Failed to generate Archived files report", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Failed to generate Archived files report: " + e.getMessage());
         }
     }
 
-    @GetMapping(value = "/audit-files", produces = MediaType.APPLICATION_PDF_VALUE)
+    // ─────────────────────────────────────────────────────────────────────────
+    // AUDIT FILES
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @GetMapping(value = "/audit-files")
     public ResponseEntity<?> viewDownloadAuditFile(
-            @RequestParam (required = false) Integer branchId,
-            @RequestParam (required = false) Integer departmentId,
-            @RequestParam (required = false) Integer employeeId,
-            @RequestParam (required = false) Integer categoryId,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
+            @RequestParam(required = false) Integer branchId,
+            @RequestParam(required = false) Integer departmentId,
+            @RequestParam(required = false) Integer employeeId,
+            @RequestParam(required = false) Integer categoryId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
             @RequestParam String actionType,
-            @RequestParam String flag){
-        Map<String, Object> params = new HashMap<>();
-        params.put("branch_id", branchId);
-        params.put("department_id", departmentId);
-        params.put("employee_id", employeeId);
-        params.put("category_id", categoryId);
-        params.put("from_date", fromDate);
-        params.put("to_date", toDate);
-        params.put("action_type", actionType);
-        params.put("path", getClass()
-                .getResource(ReportConstants.ASSET_LOGO)
-                .toString());
-        try{
+            @RequestParam String flag) {
+
+        Map<String, Object> params = buildParams(branchId, departmentId, employeeId,
+                categoryId, fromDate, toDate, actionType);
+        try {
             if ("D".equalsIgnoreCase(flag)) {
-                byte[] viewPdf = JasperReportUtil.generateAndViewPdfReport(ReportConstants.BASE_PATH, ReportConstants.AUDIT_FILES_JASPER, params, getConnection());
-                return buildPdfResponse(viewPdf, ReportConstants.AUDIT_FILES_REPORTS);
+                byte[] pdf = JasperReportUtil.generateAndViewPdfReport(
+                        ReportConstants.BASE_PATH, ReportConstants.AUDIT_FILES_JASPER,
+                        params, getConnection());
+                return buildPdfResponse(pdf, ReportConstants.AUDIT_FILES_REPORTS);
+
             } else if ("P".equalsIgnoreCase(flag)) {
-                JasperPrint jasperPrint = JasperReportUtil.getJasperPrintObject(ReportConstants.BASE_PATH, ReportConstants.AUDIT_FILES_JASPER, params, getConnection());
-                JasperReportUtil.printJasperReport(jasperPrint);
+                JasperPrint jp = JasperReportUtil.getJasperPrintObject(
+                        ReportConstants.BASE_PATH, ReportConstants.AUDIT_FILES_JASPER,
+                        params, getConnection());
+                JasperReportUtil.printJasperReport(jp);
                 return ResponseEntity.ok().build();
+
+            } else if ("E".equalsIgnoreCase(flag)) {
+                return JasperReportUtil.generateExcelReport(
+                        ReportConstants.BASE_PATH, ReportConstants.AUDIT_FILES_JASPER,
+                        ReportConstants.AUDIT_FILES_REPORTS, params, getConnection());
+
             } else {
                 return ResponseEntity.badRequest()
                         .body(ResponseUtils.createNotFoundResponse(
-                                "Invalid flag value. Use D or P", 400));
+                                "Invalid flag value. Use D, P, or E", 400));
             }
         } catch (Exception e) {
+            log.error("Failed to generate Audit files report", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Failed to generate Audit files report: " + e.getMessage());
         }
     }
 
-    @GetMapping(value = "/downloaded-files", produces = MediaType.APPLICATION_PDF_VALUE)
+    // ─────────────────────────────────────────────────────────────────────────
+    // DOWNLOADED FILES
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @GetMapping(value = "/downloaded-files")
     public ResponseEntity<?> viewDownloadDownloadedFile(
-            @RequestParam (required = false) Integer branchId,
-            @RequestParam (required = false) Integer departmentId,
-            @RequestParam (required = false) Integer employeeId,
-            @RequestParam (required = false) Integer categoryId,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
+            @RequestParam(required = false) Integer branchId,
+            @RequestParam(required = false) Integer departmentId,
+            @RequestParam(required = false) Integer employeeId,
+            @RequestParam(required = false) Integer categoryId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
             @RequestParam String actionType,
-            @RequestParam String flag){
-        Map<String, Object> params = new HashMap<>();
-        params.put("branch_id", branchId);
-        params.put("department_id", departmentId);
-        params.put("employee_id", employeeId);
-        params.put("category_id", categoryId);
-        params.put("from_date", fromDate);
-        params.put("to_date", toDate);
-        params.put("action_type", actionType);
-        params.put("path", getClass()
-                .getResource(ReportConstants.ASSET_LOGO)
-                .toString());
-        try{
+            @RequestParam String flag) {
+
+        Map<String, Object> params = buildParams(branchId, departmentId, employeeId,
+                categoryId, fromDate, toDate, actionType);
+        try {
             if ("D".equalsIgnoreCase(flag)) {
-                byte[] viewPdf = JasperReportUtil.generateAndViewPdfReport(ReportConstants.BASE_PATH, ReportConstants.DOWNLOAD_FILES_JASPER, params, getConnection());
-                return buildPdfResponse(viewPdf, ReportConstants.DOWNLOAD_FILES_REPORT);
+                byte[] pdf = JasperReportUtil.generateAndViewPdfReport(
+                        ReportConstants.BASE_PATH, ReportConstants.DOWNLOAD_FILES_JASPER,
+                        params, getConnection());
+                return buildPdfResponse(pdf, ReportConstants.DOWNLOAD_FILES_REPORT);
+
             } else if ("P".equalsIgnoreCase(flag)) {
-                JasperPrint jasperPrint = JasperReportUtil.getJasperPrintObject(ReportConstants.BASE_PATH, ReportConstants.DOWNLOAD_FILES_JASPER, params, getConnection());
-                JasperReportUtil.printJasperReport(jasperPrint);
+                JasperPrint jp = JasperReportUtil.getJasperPrintObject(
+                        ReportConstants.BASE_PATH, ReportConstants.DOWNLOAD_FILES_JASPER,
+                        params, getConnection());
+                JasperReportUtil.printJasperReport(jp);
                 return ResponseEntity.ok().build();
+
+            } else if ("E".equalsIgnoreCase(flag)) {
+                return JasperReportUtil.generateExcelReport(
+                        ReportConstants.BASE_PATH, ReportConstants.DOWNLOAD_FILES_JASPER,
+                        ReportConstants.DOWNLOAD_FILES_REPORT, params, getConnection());
+
             } else {
                 return ResponseEntity.badRequest()
                         .body(ResponseUtils.createNotFoundResponse(
-                                "Invalid flag value. Use D or P", 400));
+                                "Invalid flag value. Use D, P, or E", 400));
             }
         } catch (Exception e) {
+            log.error("Failed to generate Downloaded files report", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Failed to generate Downloaded files report: " + e.getMessage());
         }
     }
 
-    @GetMapping(value = "/retrieved-files", produces = MediaType.APPLICATION_PDF_VALUE)
+    // ─────────────────────────────────────────────────────────────────────────
+    // RETRIEVED FILES
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @GetMapping(value = "/retrieved-files")
     public ResponseEntity<?> viewDownloadRetrieveFile(
-            @RequestParam (required = false) Integer branchId,
-            @RequestParam (required = false) Integer departmentId,
-            @RequestParam (required = false) Integer employeeId,
-            @RequestParam (required = false) Integer categoryId,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
+            @RequestParam(required = false) Integer branchId,
+            @RequestParam(required = false) Integer departmentId,
+            @RequestParam(required = false) Integer employeeId,
+            @RequestParam(required = false) Integer categoryId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
             @RequestParam String actionType,
-            @RequestParam String flag){
-        Map<String, Object> params = new HashMap<>();
-        params.put("branch_id", branchId);
-        params.put("department_id", departmentId);
-        params.put("employee_id", employeeId);
-        params.put("category_id", categoryId);
-        params.put("from_date", fromDate);
-        params.put("to_date", toDate);
-        params.put("action_type", actionType);
-        params.put("path", getClass()
-                .getResource(ReportConstants.ASSET_LOGO)
-                .toString());
-        try{
+            @RequestParam String flag) {
+
+        Map<String, Object> params = buildParams(branchId, departmentId, employeeId,
+                categoryId, fromDate, toDate, actionType);
+        try {
             if ("D".equalsIgnoreCase(flag)) {
-                byte[] viewPdf = JasperReportUtil.generateAndViewPdfReport(ReportConstants.BASE_PATH, ReportConstants.RETRIEVE_FILES_JASPER, params, getConnection());
-                return buildPdfResponse(viewPdf, ReportConstants.RETRIEVE_FILES_REPORT);
+                byte[] pdf = JasperReportUtil.generateAndViewPdfReport(
+                        ReportConstants.BASE_PATH, ReportConstants.RETRIEVE_FILES_JASPER,
+                        params, getConnection());
+                return buildPdfResponse(pdf, ReportConstants.RETRIEVE_FILES_REPORT);
+
             } else if ("P".equalsIgnoreCase(flag)) {
-                JasperPrint jasperPrint = JasperReportUtil.getJasperPrintObject(ReportConstants.BASE_PATH, ReportConstants.RETRIEVE_FILES_JASPER, params, getConnection());
-                JasperReportUtil.printJasperReport(jasperPrint);
+                JasperPrint jp = JasperReportUtil.getJasperPrintObject(
+                        ReportConstants.BASE_PATH, ReportConstants.RETRIEVE_FILES_JASPER,
+                        params, getConnection());
+                JasperReportUtil.printJasperReport(jp);
                 return ResponseEntity.ok().build();
+
+            } else if ("E".equalsIgnoreCase(flag)) {
+                return JasperReportUtil.generateExcelReport(
+                        ReportConstants.BASE_PATH, ReportConstants.RETRIEVE_FILES_JASPER,
+                        ReportConstants.RETRIEVE_FILES_REPORT, params, getConnection());
+
             } else {
                 return ResponseEntity.badRequest()
                         .body(ResponseUtils.createNotFoundResponse(
-                                "Invalid flag value. Use D or P", 400));
+                                "Invalid flag value. Use D, P, or E", 400));
             }
         } catch (Exception e) {
+            log.error("Failed to generate Retrieved files report", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Failed to generate Retrieve files report: " + e.getMessage());
+                    .body("Failed to generate Retrieved files report: " + e.getMessage());
         }
     }
 
-    @GetMapping(value = "/trashed-files", produces = MediaType.APPLICATION_PDF_VALUE)
+    // ─────────────────────────────────────────────────────────────────────────
+    // TRASHED FILES
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @GetMapping(value = "/trashed-files")
     public ResponseEntity<?> viewDownloadTrashFile(
-            @RequestParam (required = false) Integer branchId,
-            @RequestParam (required = false) Integer departmentId,
-            @RequestParam (required = false) Integer employeeId,
-            @RequestParam (required = false) Integer categoryId,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
+            @RequestParam(required = false) Integer branchId,
+            @RequestParam(required = false) Integer departmentId,
+            @RequestParam(required = false) Integer employeeId,
+            @RequestParam(required = false) Integer categoryId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
             @RequestParam String actionType,
-            @RequestParam String flag){
-        Map<String, Object> params = new HashMap<>();
-        params.put("branch_id", branchId);
-        params.put("department_id", departmentId);
-        params.put("employee_id", employeeId);
-        params.put("category_id", categoryId);
-        params.put("from_date", fromDate);
-        params.put("to_date", toDate);
-        params.put("action_type", actionType);
-        params.put("path", getClass()
-                .getResource(ReportConstants.ASSET_LOGO)
-                .toString());
-        try{
+            @RequestParam String flag) {
+
+        Map<String, Object> params = buildParams(branchId, departmentId, employeeId,
+                categoryId, fromDate, toDate, actionType);
+        try {
             if ("D".equalsIgnoreCase(flag)) {
-                byte[] viewPdf = JasperReportUtil.generateAndViewPdfReport(ReportConstants.BASE_PATH, ReportConstants.TRASH_FILES_JASPER, params, getConnection());
-                return buildPdfResponse(viewPdf, ReportConstants.TRASH_FILES_REPORT);
+                byte[] pdf = JasperReportUtil.generateAndViewPdfReport(
+                        ReportConstants.BASE_PATH, ReportConstants.TRASH_FILES_JASPER,
+                        params, getConnection());
+                return buildPdfResponse(pdf, ReportConstants.TRASH_FILES_REPORT);
+
             } else if ("P".equalsIgnoreCase(flag)) {
-                JasperPrint jasperPrint = JasperReportUtil.getJasperPrintObject(ReportConstants.BASE_PATH, ReportConstants.TRASH_FILES_JASPER, params, getConnection());
-                JasperReportUtil.printJasperReport(jasperPrint);
+                JasperPrint jp = JasperReportUtil.getJasperPrintObject(
+                        ReportConstants.BASE_PATH, ReportConstants.TRASH_FILES_JASPER,
+                        params, getConnection());
+                JasperReportUtil.printJasperReport(jp);
                 return ResponseEntity.ok().build();
+
+            } else if ("E".equalsIgnoreCase(flag)) {
+                return JasperReportUtil.generateExcelReport(
+                        ReportConstants.BASE_PATH, ReportConstants.TRASH_FILES_JASPER,
+                        ReportConstants.TRASH_FILES_REPORT, params, getConnection());
+
             } else {
                 return ResponseEntity.badRequest()
                         .body(ResponseUtils.createNotFoundResponse(
-                                "Invalid flag value. Use D or P", 400));
+                                "Invalid flag value. Use D, P, or E", 400));
             }
         } catch (Exception e) {
+            log.error("Failed to generate Trash files report", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Failed to generate Archived files report: " + e.getMessage());
+                    .body("Failed to generate Trash files report: " + e.getMessage());
         }
     }
 
-    @GetMapping(value = "/uploaded-files", produces = MediaType.APPLICATION_PDF_VALUE)
+    // ─────────────────────────────────────────────────────────────────────────
+    // UPLOADED FILES
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @GetMapping(value = "/uploaded-files")
     public ResponseEntity<?> viewDownloadUploadFile(
-            @RequestParam (required = false) Integer branchId,
-            @RequestParam (required = false) Integer departmentId,
-            @RequestParam (required = false) Integer employeeId,
-            @RequestParam (required = false) Integer categoryId,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
-            @RequestParam (required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
+            @RequestParam(required = false) Integer branchId,
+            @RequestParam(required = false) Integer departmentId,
+            @RequestParam(required = false) Integer employeeId,
+            @RequestParam(required = false) Integer categoryId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date toDate,
             @RequestParam String actionType,
-            @RequestParam String flag){
-        Map<String, Object> params = new HashMap<>();
-        params.put("branch_id", branchId);
-        params.put("department_id", departmentId);
-        params.put("employee_id", employeeId);
-        params.put("category_id", categoryId);
-        params.put("from_date", fromDate);
-        params.put("to_date", toDate);
-        params.put("action_type", actionType);
-        params.put("path", getClass()
-                .getResource(ReportConstants.ASSET_LOGO)
-                .toString());
-        try{
+            @RequestParam String flag) {
+
+        Map<String, Object> params = buildParams(branchId, departmentId, employeeId,
+                categoryId, fromDate, toDate, actionType);
+        try {
             if ("D".equalsIgnoreCase(flag)) {
-                byte[] viewPdf = JasperReportUtil.generateAndViewPdfReport(ReportConstants.BASE_PATH, ReportConstants.UPLOAD_FILES_JASPER, params, getConnection());
-                return buildPdfResponse(viewPdf, ReportConstants.UPLOAD_FILES_REPORT);
+                byte[] pdf = JasperReportUtil.generateAndViewPdfReport(
+                        ReportConstants.BASE_PATH, ReportConstants.UPLOAD_FILES_JASPER,
+                        params, getConnection());
+                return buildPdfResponse(pdf, ReportConstants.UPLOAD_FILES_REPORT);
+
             } else if ("P".equalsIgnoreCase(flag)) {
-                JasperPrint jasperPrint = JasperReportUtil.getJasperPrintObject(ReportConstants.BASE_PATH, ReportConstants.UPLOAD_FILES_JASPER, params, getConnection());
-                JasperReportUtil.printJasperReport(jasperPrint);
+                JasperPrint jp = JasperReportUtil.getJasperPrintObject(
+                        ReportConstants.BASE_PATH, ReportConstants.UPLOAD_FILES_JASPER,
+                        params, getConnection());
+                JasperReportUtil.printJasperReport(jp);
                 return ResponseEntity.ok().build();
+
+            } else if ("E".equalsIgnoreCase(flag)) {
+                return JasperReportUtil.generateExcelReport(
+                        ReportConstants.BASE_PATH, ReportConstants.UPLOAD_FILES_JASPER,
+                        ReportConstants.UPLOAD_FILES_REPORT, params, getConnection());
+
             } else {
                 return ResponseEntity.badRequest()
                         .body(ResponseUtils.createNotFoundResponse(
-                                "Invalid flag value. Use D or P", 400));
+                                "Invalid flag value. Use D, P, or E", 400));
             }
         } catch (Exception e) {
+            log.error("Failed to generate Uploaded files report", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Failed to generate Archived files report: " + e.getMessage());
+                    .body("Failed to generate Uploaded files report: " + e.getMessage());
         }
     }
 
-    private ResponseEntity<byte[]> buildPdfResponse(
-            byte[] pdfData,
-            String fileName) {
+    // ─────────────────────────────────────────────────────────────────────────
+    // HELPERS
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Builds the common parameter map shared by all report endpoints.
+     */
+    private Map<String, Object> buildParams(
+            Integer branchId, Integer departmentId, Integer employeeId,
+            Integer categoryId, Date fromDate, Date toDate, String actionType) {
+
+        Map<String, Object> params = new HashMap<>();
+        params.put("branch_id",     branchId);
+        params.put("department_id", departmentId);
+        params.put("employee_id",   employeeId);
+        params.put("category_id",   categoryId);
+        params.put("from_date",     fromDate);
+        params.put("to_date",       toDate);
+        params.put("action_type",   actionType);
+        params.put("path", getClass()
+                .getResource(ReportConstants.ASSET_LOGO)
+                .toString());
+        return params;
+    }
+
+    private ResponseEntity<byte[]> buildPdfResponse(byte[] pdfData, String fileName) {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
@@ -298,15 +373,10 @@ public class JasperReportController {
                 .body(pdfData);
     }
 
-    private ResponseEntity<byte[]> buildExcelResponse(
-            byte[] excelData,
-            String fileName) {
+    private ResponseEntity<byte[]> buildExcelResponse(byte[] excelData, String fileName) {
         return ResponseEntity.ok()
-                .contentType(
-                        MediaType.parseMediaType(
-                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                        )
-                )
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + fileName + ".xlsx\"")
                 .body(excelData);
