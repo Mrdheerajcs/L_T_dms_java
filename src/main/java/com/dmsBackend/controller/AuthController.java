@@ -429,58 +429,137 @@ public class AuthController {
         }
     }
 
-//    @PostMapping("/dms-login-outside")
-//    public ResponseEntity<?> simpleLogin(@RequestBody @Valid SimpleLoginRequest loginRequest) {
-//        String identifier = loginRequest.getIdentifier(); // email or mobile
-//        String password = loginRequest.getPassword();
-//
-//        logger.info("Simple login attempt for identifier: {}", identifier);
-//
-//        if (identifier == null || identifier.trim().isEmpty()) {
-//            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email or mobile cannot be empty");
-//        }
-//        if (password == null || password.trim().isEmpty()) {
-//            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password cannot be empty");
-//        }
-//
-//        try {
-//            Employee employee = employeeService.findByEmailOrMobile(identifier).get();
-//            if (employee == null) {
-//                logger.warn("User not found for identifier: {}", identifier);
-//                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
-//            }
-//
-//            if (!employee.isActive()) {
-//                return buildErrorResponse(HttpStatus.FORBIDDEN, "Your account is inactive. Contact the administrator.");
-//            }
-//
-//            String role = employee.getRole() != null ? employee.getRole().getRole() : null;
-//            if (role == null || role.isEmpty() || "Unknown".equalsIgnoreCase(role)) {
-//                return buildErrorResponse(HttpStatus.FORBIDDEN, "Role not valid. Contact the administrator.");
-//            }
-//
-//            if (!passwordEncoder.matches(password, employee.getPassword())) {
-//                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
-//            }
-//
-//            String token = jwtUtil.generateToken(employee.getEmail(), role, employee.getName(), employee.getId());
-//
-//            return ResponseEntity.ok(new AuthResponse(
-//                    token,
-//                    "Login successful",
-//                    role,
-//                    employee.getRole().getId(),
-//                    employee.getName(),
-//                    employee.getId(),
-//                    employee.getLanguage() != null ? employee.getLanguage().getCode() : "en"
-//            ));
-//
-//        } catch (Exception e) {
-//            logger.error("Error during simple login: {}", e.getMessage(), e);
-//            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred. Please try again.");
-//        }
-//    }
+    @PostMapping("/dms-login-outside")
+    public ResponseEntity<?> simpleLogin(@RequestBody @Valid SimpleLoginRequest loginRequest,
+                                         HttpServletRequest httpRequest) {
 
+        String identifier = loginRequest.getIdentifier();
+        String password = loginRequest.getPassword();
+        String deviceId = "asdf!@12";
+
+        logger.info("========== DMS LOGIN ATTEMPT START ==========");
+        logger.info("Identifier: {}", identifier);
+
+        if (identifier == null || identifier.trim().isEmpty()) {
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email or mobile cannot be empty");
+        }
+
+        if (password == null || password.trim().isEmpty()) {
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password cannot be empty");
+        }
+
+        try {
+
+            Optional<Employee> optionalEmployee = employeeService.findByEmailOrMobile(identifier);
+
+            AuthRequest auditRequest = new AuthRequest();
+            auditRequest.setEmail(identifier);
+            auditRequest.setPassword(password);
+            auditRequest.setDeviceId(deviceId);
+
+            if (optionalEmployee.isEmpty()) {
+                saveAuditLog(null, "DmsLogin", "User Login", "Failed - User not found", auditRequest, httpRequest);
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+            }
+
+            Employee employee = optionalEmployee.get();
+
+            if (!employee.isActive()) {
+                saveAuditLog(employee, "DmsLogin", "User Login", "Failed - Account inactive", auditRequest, httpRequest);
+                return buildErrorResponse(HttpStatus.FORBIDDEN,
+                        "Your account is inactive. Contact the administrator.");
+            }
+
+            String role = employee.getRole() != null ? employee.getRole().getRole() : null;
+
+            if (role == null || role.isEmpty() || "Unknown".equalsIgnoreCase(role)) {
+                saveAuditLog(employee, "DmsLogin", "User Login", "Failed - Invalid role", auditRequest, httpRequest);
+                return buildErrorResponse(HttpStatus.FORBIDDEN,
+                        "Role not valid. Contact the administrator.");
+            }
+
+            if (!passwordEncoder.matches(password, employee.getPassword())) {
+                saveAuditLog(employee, "DmsLogin", "User Login", "Failed - Bad credentials", auditRequest, httpRequest);
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+            }
+
+            // Spring Security authentication
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(employee.getEmail(), password)
+            );
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+
+            RoleMaster currentRole = employee.getRole();
+
+            if (currentRole.getMaxDevices() == null) {
+                currentRole.setMaxDevices(1);
+            }
+
+            int maxDevices = currentRole.getMaxDevices();
+
+            List<UserSession> activeSessionsForRole =
+                    userSessionRepository.findByEmployeeIdAndRoleAndActiveTrue(employee.getId(), currentRole);
+
+            logger.info("Active sessions for role {}: {} (max: {})",
+                    currentRole.getRole(), activeSessionsForRole.size(), maxDevices);
+
+            if (activeSessionsForRole.size() >= maxDevices) {
+
+                logger.info("Device limit exceeded for role {}, deactivating oldest session",
+                        currentRole.getRole());
+
+                userSessionRepository.deactivateOldestSession(employee.getId(), currentRole.getId());
+            }
+
+            // Generate token IDs
+            String accessJti = UUID.randomUUID().toString();
+            String refreshJti = UUID.randomUUID().toString();
+
+            // Generate tokens
+            String accessToken = jwtUtil.generateAccessToken(employee, deviceId, accessJti);
+            String refreshToken = jwtUtil.generateRefreshToken(employee, deviceId, refreshJti);
+
+            // Save session
+            UserSession newSession = new UserSession();
+            newSession.setEmployee(employee);
+            newSession.setRole(currentRole);
+            newSession.setDeviceId(deviceId);
+            newSession.setAccessTokenJti(accessJti);
+            newSession.setRefreshTokenJti(refreshJti);
+            newSession.setActive(true);
+            newSession.setIpAddress(getClientIp(httpRequest));
+            newSession.setUserAgent(httpRequest.getHeader("User-Agent"));
+            newSession.setAccessTokenExpiry(new Date(System.currentTimeMillis() + 10 * 60 * 1000));
+            newSession.setRefreshTokenExpiry(new Date(System.currentTimeMillis() + 30 * 60 * 1000));
+
+            userSessionRepository.save(newSession);
+
+            saveAuditLog(employee, "DmsLogin", "User Login", "Success - Login successful", auditRequest, httpRequest);
+
+            String languageCode = "en";
+            if (employee.getLanguage() != null && employee.getLanguage().getCode() != null) {
+                languageCode = employee.getLanguage().getCode();
+            }
+
+            logger.info("✅ DMS login successful for {}", employee.getEmail());
+
+            return ResponseEntity.ok(new AuthResponse(
+                    accessToken,
+                    refreshToken,
+                    "Login successful",
+                    currentRole.getRole(),
+                    currentRole.getId(),
+                    employee.getName(),
+                    employee.getId(),
+                    languageCode
+            ));
+
+        } catch (Exception e) {
+            logger.error("Error during DMS login", e);
+            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "An unexpected error occurred. Please try again.");
+        }
+    }
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@RequestBody @Valid ForgotPasswordRequest request) {
         logger.info("Forgot password request for identifier: {}", request.getIdentifier());

@@ -35,7 +35,7 @@ public class LtoHeaderDetailProcessor {
 
 
 
-//    For Local Transfer
+//    For Local TransferF
 
     @Transactional
     public void processHeader(
