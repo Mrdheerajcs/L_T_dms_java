@@ -77,6 +77,7 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     @Query("SELECT d FROM DocumentDetails d " +
             "WHERE d.status = 'APPROVED' " +
             "AND d.archive = false " +
+            "AND (d.ltoStatus <> 'ARCHIVED') " +
             "AND d.approvedOn BETWEEN :fromDate AND :toDate " +
             "AND (:branchId IS NULL OR d.documentHeader.employee.branch.id = :branchId) " +
             "AND (:deptId IS NULL OR d.documentHeader.employee.department.id = :deptId) " +

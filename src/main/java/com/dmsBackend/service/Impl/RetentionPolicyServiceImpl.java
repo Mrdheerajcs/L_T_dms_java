@@ -151,8 +151,11 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public List<P5DashboardRes1> findAll(Long branchId, Long departmentId) {
-        List<RetentionPolicy> policies = retentionPolicyRepository.findByBranchAndDepartment(branchId, departmentId);
+
+        List<RetentionPolicy> policies =
+                retentionPolicyRepository.findByBranchAndDepartment(branchId, departmentId);
 
         LocalDateTime now = LocalDateTime.now();
 
@@ -164,13 +167,11 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                             return dt == null
                                     ? Long.MAX_VALUE
                                     : Math.abs(Duration.between(now, dt).toMillis());
-                        })
-                )
+                        }))
                 .toList();
 
         return mapToDashboardRes(sortedPolicies);
     }
-
     // ---------------- UPDATE POLICY ----------------
 
 //    surbhi media
@@ -385,7 +386,6 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                 .map(r -> {
                     P5DashboardRes1 dto = new P5DashboardRes1();
 
-                    // Basic policy info
                     dto.setId(r.getId());
                     dto.setPolicyType(r.getPolicyType() != null ? r.getPolicyType().name() : null);
                     dto.setArchivalDateTime(r.getRetentionDateTime());
@@ -397,29 +397,28 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                     dto.setDescription(r.getDescription());
                     dto.setArchiveStatus(r.getArchiveStatus());
 
-                    // Fetch related job info safely
                     Optional<LtoRetentionJob> ltoObj = jobRepository.findByRetentionPolicyId(r.getId());
+
                     ltoObj.ifPresent(job -> {
                         if (job.getCompletedOn() != null) {
                             dto.setArchivedDate(job.getCompletedOn());
                         }
-                    });
 
-                    P5RequestResponce p5rrObj = p5RequestResponceRepository.findByRetentionPolicyId(r.getId());
-                    if (p5rrObj != null && p5rrObj.getP5JobId() != null) {
-                        List<DocumentDetails> docList = documentDetailsRepository.findByLtoJobId(p5rrObj.getP5JobId());
+                        List<DocumentDetails> docList =
+                                documentDetailsRepository.findByLtoJobId(String.valueOf(job.getId()));
 
-                        // Total files (all DocumentDetails)
                         dto.setTotalFiles(docList.size());
 
-                        // Total documents (distinct non-null headers)
                         long totalDocuments = docList.stream()
                                 .map(DocumentDetails::getDocumentHeader)
                                 .filter(Objects::nonNull)
                                 .distinct()
                                 .count();
+
                         dto.setTotalDocuments(totalDocuments);
-                    } else {
+                    });
+
+                    if (ltoObj.isEmpty()) {
                         dto.setTotalFiles(0);
                         dto.setTotalDocuments(0L);
                     }
@@ -428,6 +427,4 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                 })
                 .toList();
     }
-
-
 }

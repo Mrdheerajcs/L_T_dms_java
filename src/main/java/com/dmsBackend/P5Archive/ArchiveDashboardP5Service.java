@@ -47,7 +47,7 @@ public class ArchiveDashboardP5Service {
         response.setArchivedPercentByPolicy(archivedPercent);
 
         // -------- File Counts --------
-        Long archivedFiles = documentDetailsRepository.countByLtoStatus("COMPLETED");
+        Long archivedFiles = documentDetailsRepository.countByLtoStatus("ARCHIVED");
         Long failedFiles = documentDetailsRepository.countByLtoStatus("FAILED");
         Long inProgressFiles = documentDetailsRepository.countByLtoStatus("IN_PROGRESS");
 

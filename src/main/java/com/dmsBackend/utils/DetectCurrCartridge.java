@@ -10,8 +10,22 @@ public class DetectCurrCartridge {
     private static final String LTFS_PATH =
             "C:\\Program Files\\HPE\\LTFS\\ltfslibutil.exe";
 
+    // TESTING PURPOSE
+    private static final boolean TEST_MODE = true;
+
     public static CartridgeInfo detect(String driveLetter) {
 
+        // Hardcoded cartridge for testing
+        if (TEST_MODE) {
+            CartridgeInfo info = new CartridgeInfo();
+            info.setDrive("E:");
+            info.setCartridge("TEST_CART_001");
+            info.setSlot("Slot1");
+            info.setLibrary("Library1");
+            return info;
+        }
+
+        // Original code
         CartridgeInfo info = new CartridgeInfo();
 
         try {
@@ -49,6 +63,7 @@ public class DetectCurrCartridge {
             String value = getValue(line);
             String[] parts = value.split(" from slot ");
             info.setCartridge(parts[0]);
+
             if (parts.length > 1) {
                 info.setSlot(parts[1]);
             }
@@ -61,9 +76,4 @@ public class DetectCurrCartridge {
     private static String getValue(String line) {
         return line.substring(line.indexOf(":") + 1).trim();
     }
-
-
-//    usess
-
-//    CartridgeInfo info = DetectCurrCartridge.detect("E:");
 }

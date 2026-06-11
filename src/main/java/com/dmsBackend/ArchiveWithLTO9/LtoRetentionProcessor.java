@@ -95,10 +95,12 @@ public void processAsync(Long jobId) {
         job.setTotalHeaders(grouped.size());
         job.setTotalFiles(details.size());
 
-        for (var entry : grouped.entrySet()) {
-            log.debug("Processing header: {}", entry.getKey());
-            headerProcessor.processHeader(entry.getKey(), entry.getValue(), job);
-        }
+        grouped.entrySet()
+                .parallelStream()
+                .forEach(entry -> {
+                    log.debug("Processing header: {}", entry.getKey());
+                    headerProcessor.processHeader(entry.getKey(), entry.getValue(), job);
+                });
 
         if (job.getFailedFiles() > 0 || job.getFailedHeaders() > 0) {
             log.error("Job failed with {} failed files and {} failed headers", job.getFailedFiles(), job.getFailedHeaders());
@@ -115,9 +117,17 @@ public void processAsync(Long jobId) {
         }
 
     } catch (Exception ex) {
+        if (ex.getMessage().contains("Tape Full")) {
+
+            job.setStatus(LtoRetentionJob.JobStatus.FAILED);
+            job.setFailureReason("Tape Full");
+
+            log.error("❌ Tape full. Insert new cartridge.");
+        }
         log.error("Exception occurred during job processing: {}", ex.getMessage(), ex);
         job.setStatus(LtoRetentionJob.JobStatus.FAILED);
         job.setFailureReason(ex.getMessage());
+
     }
 
     job.setCompletedOn(LocalDateTime.now());

@@ -23,12 +23,24 @@ public class LtoRetentionExecutionService {
 
     private final LtoCleanupService cleanupService;
 
+    @Value("${current.ltfs.drive}")
+    private String currentLtfsDrive;
 
-    @Scheduled(cron = "${scheduled.archive.time}")
+
+
+//    @Scheduled(cron = "${scheduled.archive.time}")
 //@Scheduled(cron = "0 0 0 * * *")
-    public void executeRetentionJobs() {
+@Scheduled(cron = "*/30 * * * * *")
+public void executeRetentionJobs() {
 
         log.info("🔄 Retention scheduler triggered");
+
+        CartridgeInfo cartridgeInfo = DetectCurrCartridge.detect(currentLtfsDrive);
+
+        if (cartridgeInfo == null || cartridgeInfo.getCartridge() == null) {
+            log.warn("⚠️ No LTO cartridge detected. Scheduler will retry later.");
+            return;
+        }
 
         LocalDateTime now = LocalDateTime.now();
 

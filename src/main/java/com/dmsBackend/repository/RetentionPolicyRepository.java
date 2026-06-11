@@ -124,10 +124,12 @@ public interface RetentionPolicyRepository extends JpaRepository<RetentionPolicy
 
 
     @Query("""
-        SELECT r FROM RetentionPolicy r
-        WHERE (:branchId IS NULL OR r.branch.id = :branchId)
-          AND (:departmentId IS NULL OR r.department.id = :departmentId)
-    """)
+    SELECT r FROM RetentionPolicy r
+    LEFT JOIN FETCH r.branch
+    LEFT JOIN FETCH r.department
+    WHERE (:branchId IS NULL OR r.branch.id = :branchId)
+      AND (:departmentId IS NULL OR r.department.id = :departmentId)
+""")
     List<RetentionPolicy> findByBranchAndDepartment(
             @Param("branchId") Long branchId,
             @Param("departmentId") Long departmentId
