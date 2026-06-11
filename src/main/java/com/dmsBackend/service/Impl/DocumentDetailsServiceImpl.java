@@ -34,6 +34,11 @@ import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
 import java.util.stream.Collectors;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.tika.metadata.Metadata;
+import org.apache.tika.metadata.TikaCoreProperties;
+import java.io.ByteArrayInputStream;
+
 
 @Slf4j
 @Service
@@ -1571,17 +1576,63 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     // ✅ NEW: Extract text from encrypted file by decrypting first
     private String extractTextFromEncryptedFile(Path filePath) throws Exception {
+
+        log.info("========== PDF DEBUG START ==========");
+        log.info("File Path   : {}", filePath);
+        log.info("Exists      : {}", Files.exists(filePath));
+        log.info("Readable    : {}", Files.isReadable(filePath));
+        log.info("File Size   : {} bytes", Files.size(filePath));
+
         try (InputStream fileStream = Files.newInputStream(filePath);
              CipherInputStream decryptedStream = fileEncryptionUtil.decrypt(fileStream)) {
-            org.apache.tika.metadata.Metadata metadata = new org.apache.tika.metadata.Metadata();
+
+            byte[] data = decryptedStream.readAllBytes();
+
+            log.info("Decrypted Size : {} bytes", data.length);
+
+            if (data.length == 0) {
+                throw new IOException("Decrypted file is empty");
+            }
+
+            // Test PDFBox first
+            try {
+                PDDocument document = PDDocument.load(data);
+                log.info("PDFBox SUCCESS - Pages: {}", document.getNumberOfPages());
+                document.close();
+            } catch (Exception ex) {
+                log.error("PDFBox FAILED", ex);
+                throw ex;
+            }
+
+            // Then test Tika
+            Metadata metadata = new Metadata();
             metadata.set(
-                    org.apache.tika.metadata.TikaCoreProperties.RESOURCE_NAME_KEY,
+                    TikaCoreProperties.RESOURCE_NAME_KEY,
                     filePath.getFileName().toString()
             );
-            return tika.parseToString(decryptedStream, metadata);
+
+            String extractedText =
+                    tika.parseToString(new ByteArrayInputStream(data), metadata);
+
+            log.info("Tika SUCCESS - Extracted Characters: {}", extractedText.length());
+            log.info("========== PDF DEBUG END ==========");
+
+            return extractedText;
+
+        } catch (Exception e) {
+
+            log.error("TIKA/PDF ERROR", e);
+
+            Throwable root = e;
+            while (root.getCause() != null) {
+                root = root.getCause();
+            }
+
+            log.error("ROOT CAUSE: {}", root.getMessage(), root);
+
+            throw e;
         }
     }
-
     // ✅ NEW: Compare images by decrypting both first
     private ImageCompareResult compareEncryptedImagesAndGenerateDiff(Path p1, Path p2, Path base) throws Exception {
         log.debug("Starting encrypted image comparison: {} vs {}", p1, p2);
