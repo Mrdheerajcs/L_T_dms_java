@@ -70,4 +70,12 @@ public interface DocumentDetailsService {
     Long countRejectedByDepartmentId(Integer departmentId);
 
     Long countApprovedDetails(DocApprovalStatus status);
+
+    //Generate next version number
+    String generateNextVersion(Integer headerId, Integer yearId);
+
+    String getNextVersionWithChangeType(Integer headerId, Integer yearId, String changeType);
+
+    //Get version history
+    Map<String, Object> getVersionHistory(Integer headerId, Integer yearId);
 }

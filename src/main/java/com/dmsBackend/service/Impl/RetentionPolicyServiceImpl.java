@@ -405,7 +405,7 @@ public class RetentionPolicyServiceImpl implements RetentionPolicyService {
                         }
 
                         List<DocumentDetails> docList =
-                                documentDetailsRepository.findByLtoJobId(String.valueOf(job.getId()));
+                                documentDetailsRepository.findByLtoJobId(String.valueOf(r.getId()));
 
                         dto.setTotalFiles(docList.size());
 

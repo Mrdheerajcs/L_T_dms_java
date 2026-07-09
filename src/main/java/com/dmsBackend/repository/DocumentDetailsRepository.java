@@ -267,5 +267,20 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
 """)
     Long countTotalDetails();
 
+
+    // Find all versions for a document header and year
+    @Query("SELECT d FROM DocumentDetails d WHERE d.documentHeader.id = :headerId AND d.yearMaster.id = :yearId ORDER BY d.version DESC")
+    List<DocumentDetails> findByDocumentHeaderIdAndYearMasterIdOrderByVersionDesc(
+            @Param("headerId") Integer headerId,
+            @Param("yearId") Integer yearId
+    );
+
+    // Get max version for a document header and year
+    @Query("SELECT MAX(d.version) FROM DocumentDetails d WHERE d.documentHeader.id = :headerId AND d.yearMaster.id = :yearId")
+    String findMaxVersionByHeaderAndYear(
+            @Param("headerId") Integer headerId,
+            @Param("yearId") Integer yearId
+    );
+
 }
 

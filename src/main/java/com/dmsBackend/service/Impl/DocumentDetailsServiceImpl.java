@@ -33,6 +33,8 @@ import java.sql.Timestamp;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.tika.metadata.Metadata;
@@ -45,7 +47,7 @@ import java.io.ByteArrayInputStream;
 public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     private static final Logger logger = LoggerFactory.getLogger(DocumentDetailsServiceImpl.class);
-
+    private static final Pattern VERSION_PATTERN = Pattern.compile("^(\\d+)\\.(\\d+)(?:\\.(\\d+))?$");
     private final DocumentDetailsRepository documentDetailsRepository;
     private final DocumentHeaderRepository documentHeaderRepository;
 
@@ -95,6 +97,11 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     private final DocHelper docHelper;
 
+
+
+
+
+
     public DocumentDetailsServiceImpl(DocumentDetailsRepository documentDetailsRepository, DocumentHeaderRepository documentHeaderRepository, DocHelper docHelper,
                                       CategoryMasterRepository categoryMasterRepository,CurrentUser currentUser , DocumentsAuditLogService documentsAuditLogService,YearMasterRepository yearMasterRepository, DocHeaderStatusService docHeaderStatusService) {
         this.documentDetailsRepository = documentDetailsRepository;
@@ -108,6 +115,52 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     }
 
     private final Tika tika = new Tika();
+
+
+
+
+    private boolean isValidSemanticVersion(String version) {
+        if (version == null || version.isEmpty()) {
+            return false;
+        }
+        return VERSION_PATTERN.matcher(version).matches();
+    }
+
+
+
+    private int[] parseVersion(String version) {
+        Matcher matcher = VERSION_PATTERN.matcher(version);
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Invalid version format: " + version);
+        }
+
+        int major = Integer.parseInt(matcher.group(1));
+        int minor = Integer.parseInt(matcher.group(2));
+        int patch = matcher.group(3) != null ? Integer.parseInt(matcher.group(3)) : 0;
+
+        return new int[]{major, minor, patch};
+    }
+
+
+    private String formatVersion(int major, int minor, int patch) {
+        return String.format("%d.%d.%d", major, minor, patch);
+    }
+
+    private int compareVersions(String v1, String v2) {
+        int[] v1Parts = parseVersion(v1);
+        int[] v2Parts = parseVersion(v2);
+
+        if (v1Parts[0] != v2Parts[0]) {
+            return Integer.compare(v1Parts[0], v2Parts[0]);
+        }
+        if (v1Parts[1] != v2Parts[1]) {
+            return Integer.compare(v1Parts[1], v2Parts[1]);
+        }
+        return Integer.compare(v1Parts[2], v2Parts[2]);
+    }
+
+
+
 
 
 //    @Transactional
@@ -1369,6 +1422,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     response.setCreatedBy(details.getCreatedBy());
                     response.setApprovedOn(details.getApprovedOn());
                     response.setRejectionReason(details.getRejectionReason());
+                    response.setUpdetedBy(details.getUpdatedBy());
                     return response;
                 })
                 .collect(Collectors.toList());
@@ -2179,6 +2233,139 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         Long count = documentDetailsRepository.countApprovedDetails(status);
         log.info("SUCCESS → Counted {} documents with status {}", count, status);
         return count;
+    }
+
+
+
+    //Generate next version number
+    @Override
+    public String generateNextVersion(Integer headerId, Integer yearId) {
+        log.info("Generating next version for headerId: {}, yearId: {}", headerId, yearId);
+
+        // Get all versions for this document and year
+        List<DocumentDetails> existingDocs = documentDetailsRepository
+                .findByDocumentHeaderIdAndYearMasterIdOrderByVersionDesc(headerId, yearId);
+
+        // If no existing documents, start with 1.0.0
+        if (existingDocs.isEmpty()) {
+            log.debug("No existing versions found, starting with 1.0.0");
+            return "1.0.0";
+        }
+
+        String latestVersion = existingDocs.get(0).getVersion();
+
+        // Validate latest version
+        if (!isValidSemanticVersion(latestVersion)) {
+            log.warn("Latest version {} is not semantic, defaulting to 1.0.0", latestVersion);
+            return "1.0.0";
+        }
+
+        // Parse latest version and increment patch
+        int[] parts = parseVersion(latestVersion);
+        int major = parts[0];
+        int minor = parts[1];
+        int patch = parts[2] + 1;
+
+        // If patch exceeds 999, increment minor and reset patch
+        if (patch > 999) {
+            patch = 0;
+            minor++;
+        }
+
+        // If minor exceeds 999, increment major and reset minor
+        if (minor > 999) {
+            minor = 0;
+            major++;
+        }
+
+        String nextVersion = formatVersion(major, minor, patch);
+        log.info("Generated next version: {} (from {})", nextVersion, latestVersion);
+
+        return nextVersion;
+    }
+
+    @Override
+    public String getNextVersionWithChangeType(Integer headerId, Integer yearId, String changeType) {
+        String currentVersion = generateNextVersion(headerId, yearId);
+
+        // If no version exists, return 1.0.0
+        if ("1.0.0".equals(currentVersion)) {
+            return currentVersion;
+        }
+
+        // Get the actual current version
+        List<DocumentDetails> existingDocs = documentDetailsRepository
+                .findByDocumentHeaderIdAndYearMasterIdOrderByVersionDesc(headerId, yearId);
+
+        if (existingDocs.isEmpty()) {
+            return "1.0.0";
+        }
+
+        String latestVersion = existingDocs.get(0).getVersion();
+        int[] parts = parseVersion(latestVersion);
+
+        switch (changeType.toLowerCase()) {
+            case "major":
+                parts[0]++;
+                parts[1] = 0;
+                parts[2] = 0;
+                break;
+            case "minor":
+                parts[1]++;
+                parts[2] = 0;
+                break;
+            case "patch":
+            default:
+                parts[2]++;
+                break;
+        }
+
+        // Handle overflow
+        if (parts[2] > 999) {
+            parts[2] = 0;
+            parts[1]++;
+        }
+        if (parts[1] > 999) {
+            parts[1] = 0;
+            parts[0]++;
+        }
+
+        return formatVersion(parts[0], parts[1], parts[2]);
+    }
+    //Get version history with metadata
+    @Override
+    public Map<String, Object> getVersionHistory(Integer headerId, Integer yearId) {
+        log.info("Getting version history for headerId: {}, yearId: {}", headerId, yearId);
+
+        List<DocumentDetails> existingDocs = documentDetailsRepository
+                .findByDocumentHeaderIdAndYearMasterIdOrderByVersionDesc(headerId, yearId);
+
+        Map<String, Object> response = new HashMap<>();
+        List<Map<String, Object>> history = new ArrayList<>();
+
+        for (DocumentDetails doc : existingDocs) {
+            Map<String, Object> versionInfo = new HashMap<>();
+            versionInfo.put("version", doc.getVersion());
+            versionInfo.put("createdOn", doc.getCreatedOn());
+            versionInfo.put("createdBy", doc.getCreatedBy());
+            versionInfo.put("status", doc.getStatus() != null ? doc.getStatus().name() : null);
+            versionInfo.put("fileName", doc.getDocName());
+            versionInfo.put("fileSize", doc.getFileSizeHuman());
+            versionInfo.put("approvedOn", doc.getApprovedOn());
+            versionInfo.put("approvedBy", doc.getApprovedBy());
+            history.add(versionInfo);
+        }
+
+        response.put("history", history);
+        response.put("totalVersions", history.size());
+        response.put("nextVersion", generateNextVersion(headerId, yearId));
+
+        if (!history.isEmpty()) {
+            response.put("latestVersion", history.get(0).get("version"));
+        }
+
+        log.debug("Version history retrieved: {} versions", history.size());
+        return response;
     }
 
 

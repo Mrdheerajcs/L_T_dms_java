@@ -1426,4 +1426,68 @@ public class DocumentController {
             return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
         }
     }
+
+
+
+    @GetMapping("/next-version/{headerId}/{yearId}")
+    public ResponseEntity<ApiResponse<Map<String, String>>> getNextVersion(
+            @PathVariable Integer headerId,
+            @PathVariable Integer yearId,
+            @RequestParam(defaultValue = "patch") String changeType) {
+
+        log.info("API CALL → Get Next Version | headerId={} yearId={} changeType={}",
+                headerId, yearId, changeType);
+
+        try {
+            // ✅ Use enhanced method with change type
+            String nextVersion = documentDetailsService.getNextVersionWithChangeType(
+                    headerId, yearId, changeType
+            );
+
+            Map<String, String> response = new HashMap<>();
+            response.put("nextVersion", nextVersion);
+            response.put("changeType", changeType);
+
+            log.info("SUCCESS → Next version generated: {}", nextVersion);
+
+            return ResponseEntity.ok(
+                    ResponseUtils.createSuccessResponse(response, new TypeReference<>() {})
+            );
+        } catch (Exception e) {
+            log.error("FAILED → Get Next Version | reason={}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ResponseUtils.createFailureResponse(
+                            null, new TypeReference<>() {},
+                            "Failed to generate next version: " + e.getMessage(),
+                            HttpStatus.INTERNAL_SERVER_ERROR.value()
+                    ));
+        }
+    }
+    //Get version history
+    @GetMapping("/version-history/{headerId}/{yearId}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getVersionHistory(
+            @PathVariable Integer headerId,
+            @PathVariable Integer yearId) {
+
+        log.info("API CALL → Get Version History | headerId={} yearId={}", headerId, yearId);
+
+        try {
+            Map<String, Object> history = documentDetailsService.getVersionHistory(headerId, yearId);
+
+            log.info("SUCCESS → Retrieved version history: {} versions",
+                    history.get("totalVersions"));
+
+            return ResponseEntity.ok(
+                    ResponseUtils.createSuccessResponse(history, new TypeReference<>() {})
+            );
+        } catch (Exception e) {
+            log.error("FAILED → Get Version History | reason={}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ResponseUtils.createFailureResponse(
+                            null, new TypeReference<>() {},
+                            "Failed to get version history: " + e.getMessage(),
+                            HttpStatus.INTERNAL_SERVER_ERROR.value()
+                    ));
+        }
+    }
 }

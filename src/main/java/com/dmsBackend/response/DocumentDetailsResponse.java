@@ -30,6 +30,8 @@ public class DocumentDetailsResponse {
 
     private String approvedBy;
 
+    private String updetedBy;
+
     private String rejectionReason;
 
     private String createdBy;
