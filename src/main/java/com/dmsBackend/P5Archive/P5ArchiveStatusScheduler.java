@@ -56,62 +56,62 @@ public class P5ArchiveStatusScheduler {
     /* ====================== SCHEDULER ====================== */
 
 //    @Scheduled(fixedDelay = 30_000) // per 30 second
-    @Scheduled(fixedRate = 7_200_000)    // per 2 hours
-    @Transactional
-    public void resolveArchiveStatus() {
-
-        List<RetentionPolicy> policies =
-                policyRepo.findByArchiveStatus("IN_PROGRESS");
-
-        log.info("⏳ Scheduler started | policies IN_PROGRESS={}", policies.size());
-
-        for (RetentionPolicy policy : policies) {
-
-            log.info("📌 Processing policyId={}", policy.getId());
-
-            P5ArchiveOverviewResponse overview =
-                    overviewApi.fetchOverview(policy);
-
-            if (overview == null || overview.getArchiveOverview() == null) {
-                log.warn("⚠️ No overview for policyId={}", policy.getId());
-                continue;
-            }
-
-            log.info("📦 Overview entries count={}",
-                    overview.getArchiveOverview().size());
-
-            List<P5ApiTransactions> txs =
-                    txRepo.findByRetentionPolicyIdAndApiType(
-                            policy.getId(), "ADDFILES"
-                    );
-
-            log.info("🔁 Found {} ADDFILES tx for policyId={}",
-                    txs.size(), policy.getId());
-
-            for (P5ApiTransactions tx : txs) {
-
-                log.info("➡️ Matching txId={} createdAt={} expectedSizeKb={}",
-                        tx.getId(), tx.getCreatedAt(), tx.getExpectedSizeKb());
-
-                Optional<P5ArchiveOverviewResponse.ArchiveItem> match =
-                        matchExecution(tx, overview.getArchiveOverview());
-
-                if (match.isEmpty()) {
-                    log.warn("❌ No matching overview item for txId={}", tx.getId());
-                    continue;
-                }
-
-                var item = match.get();
-                log.info("✅ Match found | status={} size={} startTime={}",
-                        item.getStatus(), item.getSizeKbytes(), item.getStartTime());
-
-                switch (item.getStatus()) {
-                    case "finished" -> handleSuccess(policy);
-                    case "error", "cancelled" -> handleFailure(policy, item.getStatus());
-                }
-            }
-        }
-    }
+//    @Scheduled(fixedRate = 7_200_000)    // per 2 hours
+//    @Transactional
+//    public void resolveArchiveStatus() {
+//
+//        List<RetentionPolicy> policies =
+//                policyRepo.findByArchiveStatus("IN_PROGRESS");
+//
+//        log.info("⏳ Scheduler started | policies IN_PROGRESS={}", policies.size());
+//
+//        for (RetentionPolicy policy : policies) {
+//
+//            log.info("📌 Processing policyId={}", policy.getId());
+//
+//            P5ArchiveOverviewResponse overview =
+//                    overviewApi.fetchOverview(policy);
+//
+//            if (overview == null || overview.getArchiveOverview() == null) {
+//                log.warn("⚠️ No overview for policyId={}", policy.getId());
+//                continue;
+//            }
+//
+//            log.info("📦 Overview entries count={}",
+//                    overview.getArchiveOverview().size());
+//
+//            List<P5ApiTransactions> txs =
+//                    txRepo.findByRetentionPolicyIdAndApiType(
+//                            policy.getId(), "ADDFILES"
+//                    );
+//
+//            log.info("🔁 Found {} ADDFILES tx for policyId={}",
+//                    txs.size(), policy.getId());
+//
+//            for (P5ApiTransactions tx : txs) {
+//
+//                log.info("➡️ Matching txId={} createdAt={} expectedSizeKb={}",
+//                        tx.getId(), tx.getCreatedAt(), tx.getExpectedSizeKb());
+//
+//                Optional<P5ArchiveOverviewResponse.ArchiveItem> match =
+//                        matchExecution(tx, overview.getArchiveOverview());
+//
+//                if (match.isEmpty()) {
+//                    log.warn("❌ No matching overview item for txId={}", tx.getId());
+//                    continue;
+//                }
+//
+//                var item = match.get();
+//                log.info("✅ Match found | status={} size={} startTime={}",
+//                        item.getStatus(), item.getSizeKbytes(), item.getStartTime());
+//
+//                switch (item.getStatus()) {
+//                    case "finished" -> handleSuccess(policy);
+//                    case "error", "cancelled" -> handleFailure(policy, item.getStatus());
+//                }
+//            }
+//        }
+//    }
 
     /* ====================== MATCHER ====================== */
 
@@ -357,63 +357,63 @@ public class P5ArchiveStatusScheduler {
 
 //    for rtore status
 
-    @Scheduled(fixedDelay = 30000) // every 30 sec
-    public void pollActiveRestores() {
-
-        List<DocumentDetails> inProgress =
-                detailRepo.findByRestoredStatus(
-                        LtoRetentionJob.JobStatus.IN_PROGRESS.name()
-                );
-
-
-        if (inProgress.isEmpty()) {
-            return; // 🔥 nothing to do
-        }
-
-        log.info("Checking {} active restore jobs", inProgress.size());
-
-        for (DocumentDetails doc : inProgress) {
-            try {
-                if (doc.getApprovedOn() == null) {
-                    log.warn("ApprovedOn is NULL for docId={}", doc.getId());
-                    continue;
-                }
-
-                LocalDateTime approvedOn = doc.getApprovedOn().toLocalDateTime();
-                log.info("Checking retention policy for docId={}, approvedOn={}",
-                        doc.getId(), approvedOn);
-
-                RetentionPolicy polo =
-                        policyRepo.findActivePolicyByApprovedOn(approvedOn);
-
-                if (polo == null) {
-                    log.warn(
-                            "No active retention policy found for docId={}, approvedOn={}",
-                            doc.getId(), approvedOn
-                    );
-                    continue;
-                }
-
-                log.info("Retention policy found for docId={}, archiveName={}",
-                        doc.getId(), polo.getArchiveName());
-
-                statusService.resolveFinalRestoreStatus(
-                        doc.getId(),
-                        doc.getRestoreJobId(),
-                        polo
-                );
-
-            } catch (Exception ex) {
-                log.error("Restore status check failed for docId={}", doc.getId(), ex);
-            }
-        }
-
-    }
-
+//    @Scheduled(fixedDelay = 30000) // every 30 sec
+//    public void pollActiveRestores() {
+//
+//        List<DocumentDetails> inProgress =
+//                detailRepo.findByRestoredStatus(
+//                        LtoRetentionJob.JobStatus.IN_PROGRESS.name()
+//                );
+//
+//
+//        if (inProgress.isEmpty()) {
+//            return; // 🔥 nothing to do
+//        }
+//
+//        log.info("Checking {} active restore jobs", inProgress.size());
+//
+//        for (DocumentDetails doc : inProgress) {
+//            try {
+//                if (doc.getApprovedOn() == null) {
+//                    log.warn("ApprovedOn is NULL for docId={}", doc.getId());
+//                    continue;
+//                }
+//
+//                LocalDateTime approvedOn = doc.getApprovedOn().toLocalDateTime();
+//                log.info("Checking retention policy for docId={}, approvedOn={}",
+//                        doc.getId(), approvedOn);
+//
+//                RetentionPolicy polo =
+//                        policyRepo.findActivePolicyByApprovedOn(approvedOn);
+//
+//                if (polo == null) {
+//                    log.warn(
+//                            "No active retention policy found for docId={}, approvedOn={}",
+//                            doc.getId(), approvedOn
+//                    );
+//                    continue;
+//                }
+//
+//                log.info("Retention policy found for docId={}, archiveName={}",
+//                        doc.getId(), polo.getArchiveName());
+//
+//                statusService.resolveFinalRestoreStatus(
+//                        doc.getId(),
+//                        doc.getRestoreJobId(),
+//                        polo
+//                );
+//
+//            } catch (Exception ex) {
+//                log.error("Restore status check failed for docId={}", doc.getId(), ex);
+//            }
+//        }
+//
+//    }
+//
 
     // restore clean
 
-    @Scheduled(cron = "0 0 0 * * ?")
+    @Scheduled(cron = "${scheduled.clean.time}")
     public void scheduleCleanup() {
         LocalDateTime cutoffDate = LocalDateTime.now().minusDays(retentionDays);
         statusService.cleanRestoredFilesOlderThan(cutoffDate);

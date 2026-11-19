@@ -96,6 +96,14 @@ public class DocumentActivityReport {
     @Column(name = "CREATED_AT")
     private LocalDateTime createdAt;
 
+
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+    }
+
     // -------- Constructors --------
     public DocumentActivityReport() {
     }

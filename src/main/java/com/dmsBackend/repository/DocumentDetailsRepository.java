@@ -44,6 +44,7 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
 
     void deleteByDocumentHeader(DocumentHeader documentHeader);
 
+    Optional<DocumentDetails> findById(Integer id);
 
     @Modifying
     @Query("DELETE FROM DocumentDetails d WHERE d.documentHeader = :headerId")
@@ -76,6 +77,7 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     @Query("SELECT d FROM DocumentDetails d " +
             "WHERE d.status = 'APPROVED' " +
             "AND d.archive = false " +
+            "AND (d.ltoStatus <> 'ARCHIVED') " +
             "AND d.approvedOn BETWEEN :fromDate AND :toDate " +
             "AND (:branchId IS NULL OR d.documentHeader.employee.branch.id = :branchId) " +
             "AND (:deptId IS NULL OR d.documentHeader.employee.department.id = :deptId) " +
@@ -264,6 +266,21 @@ public interface DocumentDetailsRepository extends JpaRepository<DocumentDetails
     FROM DocumentDetails dd
 """)
     Long countTotalDetails();
+
+
+    // Find all versions for a document header and year
+    @Query("SELECT d FROM DocumentDetails d WHERE d.documentHeader.id = :headerId AND d.yearMaster.id = :yearId ORDER BY d.version DESC")
+    List<DocumentDetails> findByDocumentHeaderIdAndYearMasterIdOrderByVersionDesc(
+            @Param("headerId") Integer headerId,
+            @Param("yearId") Integer yearId
+    );
+
+    // Get max version for a document header and year
+    @Query("SELECT MAX(d.version) FROM DocumentDetails d WHERE d.documentHeader.id = :headerId AND d.yearMaster.id = :yearId")
+    String findMaxVersionByHeaderAndYear(
+            @Param("headerId") Integer headerId,
+            @Param("yearId") Integer yearId
+    );
 
 }
 

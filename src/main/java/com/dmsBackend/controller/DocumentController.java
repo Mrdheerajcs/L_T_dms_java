@@ -1,6 +1,7 @@
 package com.dmsBackend.controller;
 
 import com.dmsBackend.ArchiveCodes.ArchiveServicesImpl;
+import com.dmsBackend.ArchiveWithLTO9.LtfsRetrieveFiles;
 import com.dmsBackend.P5Archive.P5RestoreApiService;
 import com.dmsBackend.entity.*;
 
@@ -9,6 +10,7 @@ import java.io.*;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.service.*;
 import com.dmsBackend.utils.*;
+import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
@@ -75,6 +77,9 @@ public class DocumentController {
 
     @Autowired
     private QRCodeGenerator qrCodeGenerator;
+
+    @Autowired
+    private LtfsRetrieveFiles ltfsRetrieveFiles;
 
     @Autowired
     private  DocumentActivityReportService documentActivityReportService;
@@ -689,8 +694,11 @@ public class DocumentController {
 
                 if (isArchived && !isRestored) {
                     log.info("File is archived, initiating restore | fileName={}", fileName);
-                    restoreApiService.restoreFile(doc.getId(), documentStoragePath);
-
+                    String resp=ltfsRetrieveFiles.restoreFile(doc.getId());
+                    if(resp.length()>0){
+                       return ResponseEntity.status(HttpStatus.ACCEPTED)
+                                .body(resp);
+                    }
                     return ResponseEntity.status(HttpStatus.ACCEPTED)
                             .body("Restore request is accepted, please wait, it may take some time.");
                 }
@@ -1220,6 +1228,7 @@ public class DocumentController {
     }
 
 
+
     @GetMapping("/top-file-types")
     public List<FileTypeCountDTO> getTopFileTypesYearWise() {
         log.info("API CALL → Get Top File Types Year Wise");
@@ -1391,5 +1400,94 @@ public class DocumentController {
         log.info("SUCCESS → All duplicates deleted for original document | originalId={}", originalId);
 
         return ResponseEntity.status(response.getStatus()).body(response);
+    }
+
+
+    @GetMapping("/findByDetailsId/{detailsId}")
+    public ResponseEntity<ApiResponse<DocumentHeader>> findDocumentHeaderByDetailsId(@PathVariable Integer detailsId) {
+        log.info("API CALL → Find Document Header By Details ID | detailsId={}", detailsId);
+
+        Optional<DocumentDetails> documentDetails = documentDetailsRepository.findById(detailsId);
+
+        if (documentDetails.isPresent()) {
+            DocumentHeader documentHeader = documentDetails.get().getDocumentHeader();
+            log.info("SUCCESS → Found document header for details ID: {}", detailsId);
+            ApiResponse<DocumentHeader> response = ResponseUtils.createSuccessResponse(
+                    documentHeader,
+                    new TypeReference<DocumentHeader>() {}
+            );
+            return new ResponseEntity<>(response, HttpStatus.OK);
+        } else {
+            log.warn("Document details not found with ID: {}", detailsId);
+            ApiResponse<DocumentHeader> response = ResponseUtils.createNotFoundResponse(
+                    "Document details not found with ID: " + detailsId,
+                    HttpStatus.NOT_FOUND.value()
+            );
+            return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
+        }
+    }
+
+
+
+    @GetMapping("/next-version/{headerId}/{yearId}")
+    public ResponseEntity<ApiResponse<Map<String, String>>> getNextVersion(
+            @PathVariable Integer headerId,
+            @PathVariable Integer yearId,
+            @RequestParam(defaultValue = "patch") String changeType) {
+
+        log.info("API CALL → Get Next Version | headerId={} yearId={} changeType={}",
+                headerId, yearId, changeType);
+
+        try {
+            // ✅ Use enhanced method with change type
+            String nextVersion = documentDetailsService.getNextVersionWithChangeType(
+                    headerId, yearId, changeType
+            );
+
+            Map<String, String> response = new HashMap<>();
+            response.put("nextVersion", nextVersion);
+            response.put("changeType", changeType);
+
+            log.info("SUCCESS → Next version generated: {}", nextVersion);
+
+            return ResponseEntity.ok(
+                    ResponseUtils.createSuccessResponse(response, new TypeReference<>() {})
+            );
+        } catch (Exception e) {
+            log.error("FAILED → Get Next Version | reason={}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ResponseUtils.createFailureResponse(
+                            null, new TypeReference<>() {},
+                            "Failed to generate next version: " + e.getMessage(),
+                            HttpStatus.INTERNAL_SERVER_ERROR.value()
+                    ));
+        }
+    }
+    //Get version history
+    @GetMapping("/version-history/{headerId}/{yearId}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getVersionHistory(
+            @PathVariable Integer headerId,
+            @PathVariable Integer yearId) {
+
+        log.info("API CALL → Get Version History | headerId={} yearId={}", headerId, yearId);
+
+        try {
+            Map<String, Object> history = documentDetailsService.getVersionHistory(headerId, yearId);
+
+            log.info("SUCCESS → Retrieved version history: {} versions",
+                    history.get("totalVersions"));
+
+            return ResponseEntity.ok(
+                    ResponseUtils.createSuccessResponse(history, new TypeReference<>() {})
+            );
+        } catch (Exception e) {
+            log.error("FAILED → Get Version History | reason={}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ResponseUtils.createFailureResponse(
+                            null, new TypeReference<>() {},
+                            "Failed to get version history: " + e.getMessage(),
+                            HttpStatus.INTERNAL_SERVER_ERROR.value()
+                    ));
+        }
     }
 }

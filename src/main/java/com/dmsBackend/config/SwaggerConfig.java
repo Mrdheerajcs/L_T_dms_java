@@ -16,30 +16,31 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class SwaggerConfig {
 
-    private SecurityScheme createAPIKeyScheme() {
-        return new SecurityScheme().type(SecurityScheme.Type.HTTP)
-                .bearerFormat("JWT")
-                .scheme("Bearer");
+    private SecurityScheme bearerScheme() {
+        return new SecurityScheme()
+                .type(SecurityScheme.Type.HTTP)
+                .scheme("bearer")
+                .bearerFormat("JWT");
+    }
+
+    private SecurityScheme deviceIdScheme() {
+        return new SecurityScheme()
+                .type(SecurityScheme.Type.APIKEY)
+                .in(SecurityScheme.In.HEADER)
+                .name("X-Device-Id");   // MUST match frontend header
     }
 
     @Bean
-    public OpenAPI springShopOpenAPI() {
+    public OpenAPI customOpenAPI() {
         return new OpenAPI()
-                .addSecurityItem(new SecurityRequirement().
-                        addList("Bearer Authentication"))
-                .components(new Components().addSecuritySchemes
-                        ("Bearer Authentication", createAPIKeyScheme()))
-                .info(new Info().title("Document Management System")
-                        .description("Document Management System")
-                        .version("1.0")
-                        .contact(new Contact().name("ARIGEN TECHNOLOGY PVT LTD.").email("info@arigentechnology.com").url("https://arigentechnology.com/"))
-                        .license(new License().name("Apache 2.0").url("http://springdoc.org")))
-                .externalDocs(new ExternalDocumentation()
-                        .description("Document Management System")
-                        .url("https://github.com/arigen-tech"));
-
+                .addSecurityItem(new SecurityRequirement()
+                        .addList("Bearer Auth")
+                        .addList("Device Id"))
+                .components(new Components()
+                        .addSecuritySchemes("Bearer Auth", bearerScheme())
+                        .addSecuritySchemes("Device Id", deviceIdScheme()))
+                .info(new Info()
+                        .title("Document Management System")
+                        .version("1.0"));
     }
-
-
 }
-

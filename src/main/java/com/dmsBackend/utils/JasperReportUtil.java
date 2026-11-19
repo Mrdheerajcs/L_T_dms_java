@@ -52,10 +52,7 @@ public class JasperReportUtil {
         JasperPrint jasperPrint =
                 JasperFillManager.fillReport(jasperReport, parameters, connection);
 
-        byte[] pdfData =
-                JasperExportManager.exportReportToPdf(jasperPrint);
-
-        return pdfData;
+        return JasperExportManager.exportReportToPdf(jasperPrint);
     }
 
     public static void printJasperReport(JasperPrint jasperPrint) {
@@ -74,12 +71,8 @@ public class JasperReportUtil {
         printAttributes.add(MediaSizeName.ISO_A4);
         printAttributes.add(OrientationRequested.PORTRAIT);
 
-        JRPrintServiceExporter exporter =
-                new JRPrintServiceExporter();
-
-        exporter.setExporterInput(
-                new SimpleExporterInput(jasperPrint)
-        );
+        JRPrintServiceExporter exporter = new JRPrintServiceExporter();
+        exporter.setExporterInput(new SimpleExporterInput(jasperPrint));
 
         SimplePrintServiceExporterConfiguration config =
                 new SimplePrintServiceExporterConfiguration();
@@ -98,10 +91,16 @@ public class JasperReportUtil {
         }
     }
 
-    public static JasperPrint getJasperPrintObject(String basePath, String reportName, Map<String, Object> params, Connection conn) throws Exception {
-        InputStream report = JasperReportUtil.class.getResourceAsStream(basePath + reportName + ".jasper");
+    public static JasperPrint getJasperPrintObject(
+            String basePath, String reportName,
+            Map<String, Object> params, Connection conn) throws Exception {
+
+        InputStream report = JasperReportUtil.class
+                .getResourceAsStream(basePath + reportName + ".jasper");
+
         if (report == null) {
-            throw new RuntimeException("Jasper report not found: " + basePath + reportName);
+            throw new RuntimeException(
+                    "Jasper report not found: " + basePath + reportName);
         }
         return JasperFillManager.fillReport(report, params, conn);
     }
@@ -115,7 +114,8 @@ public class JasperReportUtil {
     ) throws Exception {
 
         InputStream reportStream =
-                JasperReportUtil.class.getResourceAsStream(basePath + jasperName + ".jasper");
+                JasperReportUtil.class.getResourceAsStream(
+                        basePath + jasperName + ".jasper");
 
         if (reportStream == null) {
             throw new FileNotFoundException("Jasper file not found: " + jasperName);
@@ -133,18 +133,23 @@ public class JasperReportUtil {
 
             exporter.setExporterInput(new SimpleExporterInput(jasperPrint));
             exporter.setExporterOutput(
-                    new SimpleOutputStreamExporterOutput(xlsReport)
-            );
+                    new SimpleOutputStreamExporterOutput(xlsReport));
 
             SimpleXlsxReportConfiguration configuration =
                     new SimpleXlsxReportConfiguration();
 
             configuration.setDetectCellType(true);
             configuration.setCollapseRowSpan(false);
-            configuration.setRemoveEmptySpaceBetweenRows(true);
-            configuration.setRemoveEmptySpaceBetweenColumns(true);
+
+            // ✅ FIX: false keeps header-area columns intact (fromDate won't be collapsed)
+            configuration.setRemoveEmptySpaceBetweenRows(false);
+            configuration.setRemoveEmptySpaceBetweenColumns(false);
+
             configuration.setWhitePageBackground(false);
             configuration.setIgnoreGraphics(false);
+
+            // ✅ FIX: Render whole report on one sheet so header band is not lost
+            configuration.setOnePagePerSheet(false);
 
             exporter.setConfiguration(configuration);
             exporter.exportReport();
@@ -152,21 +157,16 @@ public class JasperReportUtil {
             byte[] excelData = xlsReport.toByteArray();
 
             HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(
-                    MediaType.parseMediaType(
-                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    )
-            );
+            headers.setContentType(MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
             headers.setContentDisposition(
                     ContentDisposition.attachment()
                             .filename(outputFileName + ".xlsx")
-                            .build()
-            );
+                            .build());
 
             return ResponseEntity.ok()
                     .headers(headers)
                     .body(excelData);
         }
     }
-
 }

@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.crypto.CipherInputStream;
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -32,14 +33,21 @@ import java.sql.Timestamp;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.tika.metadata.Metadata;
+import org.apache.tika.metadata.TikaCoreProperties;
+import java.io.ByteArrayInputStream;
+
 
 @Slf4j
 @Service
 public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     private static final Logger logger = LoggerFactory.getLogger(DocumentDetailsServiceImpl.class);
-
+    private static final Pattern VERSION_PATTERN = Pattern.compile("^(\\d+)\\.(\\d+)(?:\\.(\\d+))?$");
     private final DocumentDetailsRepository documentDetailsRepository;
     private final DocumentHeaderRepository documentHeaderRepository;
 
@@ -89,6 +97,11 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
     private final DocHelper docHelper;
 
+
+
+
+
+
     public DocumentDetailsServiceImpl(DocumentDetailsRepository documentDetailsRepository, DocumentHeaderRepository documentHeaderRepository, DocHelper docHelper,
                                       CategoryMasterRepository categoryMasterRepository,CurrentUser currentUser , DocumentsAuditLogService documentsAuditLogService,YearMasterRepository yearMasterRepository, DocHeaderStatusService docHeaderStatusService) {
         this.documentDetailsRepository = documentDetailsRepository;
@@ -102,6 +115,52 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     }
 
     private final Tika tika = new Tika();
+
+
+
+
+    private boolean isValidSemanticVersion(String version) {
+        if (version == null || version.isEmpty()) {
+            return false;
+        }
+        return VERSION_PATTERN.matcher(version).matches();
+    }
+
+
+
+    private int[] parseVersion(String version) {
+        Matcher matcher = VERSION_PATTERN.matcher(version);
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Invalid version format: " + version);
+        }
+
+        int major = Integer.parseInt(matcher.group(1));
+        int minor = Integer.parseInt(matcher.group(2));
+        int patch = matcher.group(3) != null ? Integer.parseInt(matcher.group(3)) : 0;
+
+        return new int[]{major, minor, patch};
+    }
+
+
+    private String formatVersion(int major, int minor, int patch) {
+        return String.format("%d.%d.%d", major, minor, patch);
+    }
+
+    private int compareVersions(String v1, String v2) {
+        int[] v1Parts = parseVersion(v1);
+        int[] v2Parts = parseVersion(v2);
+
+        if (v1Parts[0] != v2Parts[0]) {
+            return Integer.compare(v1Parts[0], v2Parts[0]);
+        }
+        if (v1Parts[1] != v2Parts[1]) {
+            return Integer.compare(v1Parts[1], v2Parts[1]);
+        }
+        return Integer.compare(v1Parts[2], v2Parts[2]);
+    }
+
+
+
 
 
 //    @Transactional
@@ -1363,6 +1422,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     response.setCreatedBy(details.getCreatedBy());
                     response.setApprovedOn(details.getApprovedOn());
                     response.setRejectionReason(details.getRejectionReason());
+                    response.setUpdetedBy(details.getUpdatedBy());
                     return response;
                 })
                 .collect(Collectors.toList());
@@ -1455,12 +1515,11 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                         "One or both file paths are invalid", HttpStatus.BAD_REQUEST.value());
             }
 
-            String mime1 = tika.detect(p1);
-            String mime2 = tika.detect(p2);
+            // ✅ Detect MIME type from DECRYPTED stream (not encrypted path)
+            String mime1 = detectMimeFromEncryptedFile(p1, file1.getDocName());
+            String mime2 = detectMimeFromEncryptedFile(p2, file2.getDocName());
 
             log.debug("Detected MIME types -> file1: {} | file2: {}", mime1, mime2);
-            log.debug("File1 name: '{}'", file1.getDocName());
-            log.debug("File2 name: '{}'", file2.getDocName());
 
             String fileType1 = getFileTypeFromName(file1.getDocName());
             String fileType2 = getFileTypeFromName(file2.getDocName());
@@ -1480,7 +1539,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             if (isImage(mime1) && isImage(mime2)) {
                 log.debug("Comparing image files");
 
-                ImageCompareResult imgResult = compareImagesAndGenerateDiff(
+                // ✅ Read images from decrypted streams
+                ImageCompareResult imgResult = compareEncryptedImagesAndGenerateDiff(
                         p1, p2, Paths.get(documentStoragePath).normalize());
 
                 identical = imgResult.identical;
@@ -1513,8 +1573,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             else {
                 log.debug("Comparing document files");
 
-                String content1 = tika.parseToString(p1);
-                String content2 = tika.parseToString(p2);
+                // ✅ Decrypt then extract text
+                String content1 = extractTextFromEncryptedFile(p1);
+                String content2 = extractTextFromEncryptedFile(p2);
 
                 List<String> lines1 = Arrays.asList(content1.split("\\R"));
                 List<String> lines2 = Arrays.asList(content2.split("\\R"));
@@ -1553,6 +1614,139 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     "Error comparing files: " + e.getMessage(),
                     HttpStatus.INTERNAL_SERVER_ERROR.value());
         }
+    }
+
+    // ✅ NEW: Detect MIME from decrypted stream with filename hint fallback
+    private String detectMimeFromEncryptedFile(Path filePath, String docName) {
+        try (InputStream fileStream = Files.newInputStream(filePath);
+             CipherInputStream decryptedStream = fileEncryptionUtil.decrypt(fileStream)) {
+            return tika.detect(decryptedStream, docName);
+        } catch (Exception e) {
+            log.warn("Could not detect MIME from decrypted stream for {}, falling back to name detection", docName);
+            // Fallback: detect from filename only
+            return tika.detect(docName);
+        }
+    }
+
+    // ✅ NEW: Extract text from encrypted file by decrypting first
+    private String extractTextFromEncryptedFile(Path filePath) throws Exception {
+
+        log.info("========== PDF DEBUG START ==========");
+        log.info("File Path   : {}", filePath);
+        log.info("Exists      : {}", Files.exists(filePath));
+        log.info("Readable    : {}", Files.isReadable(filePath));
+        log.info("File Size   : {} bytes", Files.size(filePath));
+
+        try (InputStream fileStream = Files.newInputStream(filePath);
+             CipherInputStream decryptedStream = fileEncryptionUtil.decrypt(fileStream)) {
+
+            byte[] data = decryptedStream.readAllBytes();
+
+            log.info("Decrypted Size : {} bytes", data.length);
+
+            if (data.length == 0) {
+                throw new IOException("Decrypted file is empty");
+            }
+
+            // Test PDFBox first
+            try {
+                PDDocument document = PDDocument.load(data);
+                log.info("PDFBox SUCCESS - Pages: {}", document.getNumberOfPages());
+                document.close();
+            } catch (Exception ex) {
+                log.error("PDFBox FAILED", ex);
+                throw ex;
+            }
+
+            // Then test Tika
+            Metadata metadata = new Metadata();
+            metadata.set(
+                    TikaCoreProperties.RESOURCE_NAME_KEY,
+                    filePath.getFileName().toString()
+            );
+
+            String extractedText =
+                    tika.parseToString(new ByteArrayInputStream(data), metadata);
+
+            log.info("Tika SUCCESS - Extracted Characters: {}", extractedText.length());
+            log.info("========== PDF DEBUG END ==========");
+
+            return extractedText;
+
+        } catch (Exception e) {
+
+            log.error("TIKA/PDF ERROR", e);
+
+            Throwable root = e;
+            while (root.getCause() != null) {
+                root = root.getCause();
+            }
+
+            log.error("ROOT CAUSE: {}", root.getMessage(), root);
+
+            throw e;
+        }
+    }
+    // ✅ NEW: Compare images by decrypting both first
+    private ImageCompareResult compareEncryptedImagesAndGenerateDiff(Path p1, Path p2, Path base) throws Exception {
+        log.debug("Starting encrypted image comparison: {} vs {}", p1, p2);
+
+        BufferedImage img1;
+        BufferedImage img2;
+
+        try (InputStream s1 = Files.newInputStream(p1);
+             CipherInputStream d1 = fileEncryptionUtil.decrypt(s1)) {
+            img1 = ImageIO.read(d1);
+        }
+
+        try (InputStream s2 = Files.newInputStream(p2);
+             CipherInputStream d2 = fileEncryptionUtil.decrypt(s2)) {
+            img2 = ImageIO.read(d2);
+        }
+
+        if (img1 == null || img2 == null) {
+            throw new IOException("Failed to read one or both decrypted images.");
+        }
+
+        if (img1.getWidth() != img2.getWidth() || img1.getHeight() != img2.getHeight()) {
+            log.debug("Resizing image2 to match image1 dimensions");
+            img2 = scale(img2, img1.getWidth(), img1.getHeight());
+        }
+
+        double same = 0, total = (double) img1.getWidth() * img1.getHeight();
+        BufferedImage diffImg = new BufferedImage(img1.getWidth(), img1.getHeight(), BufferedImage.TYPE_INT_RGB);
+
+        for (int y = 0; y < img1.getHeight(); y++) {
+            for (int x = 0; x < img1.getWidth(); x++) {
+                int rgb1 = img1.getRGB(x, y);
+                int rgb2 = img2.getRGB(x, y);
+                if (rgb1 == rgb2) {
+                    diffImg.setRGB(x, y, rgb1);
+                    same++;
+                } else {
+                    diffImg.setRGB(x, y, Color.RED.getRGB());
+                }
+            }
+        }
+
+        double similarity = (same / total) * 100.0;
+
+        String diffsDirRel = "_diffs";
+        Path diffsDir = base.resolve(diffsDirRel).normalize();
+        Files.createDirectories(diffsDir);
+        String outName = "imgdiff_" + System.currentTimeMillis() + ".png";
+        Path out = diffsDir.resolve(outName);
+        ImageIO.write(diffImg, "png", out.toFile());
+
+        ImageCompareResult r = new ImageCompareResult();
+        r.identical = similarity == 100.0;
+        r.similarityPercent = similarity;
+        r.visualDiffRelativePath = diffsDirRel + "/" + outName;
+
+        log.debug("Image comparison done | identical={} similarity={}% diffPath={}",
+                r.identical, r.similarityPercent, r.visualDiffRelativePath);
+
+        return r;
     }
 
     private String sanitizeStoredPath(String p) {
@@ -2039,6 +2233,139 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         Long count = documentDetailsRepository.countApprovedDetails(status);
         log.info("SUCCESS → Counted {} documents with status {}", count, status);
         return count;
+    }
+
+
+
+    //Generate next version number
+    @Override
+    public String generateNextVersion(Integer headerId, Integer yearId) {
+        log.info("Generating next version for headerId: {}, yearId: {}", headerId, yearId);
+
+        // Get all versions for this document and year
+        List<DocumentDetails> existingDocs = documentDetailsRepository
+                .findByDocumentHeaderIdAndYearMasterIdOrderByVersionDesc(headerId, yearId);
+
+        // If no existing documents, start with 1.0.0
+        if (existingDocs.isEmpty()) {
+            log.debug("No existing versions found, starting with 1.0.0");
+            return "1.0.0";
+        }
+
+        String latestVersion = existingDocs.get(0).getVersion();
+
+        // Validate latest version
+        if (!isValidSemanticVersion(latestVersion)) {
+            log.warn("Latest version {} is not semantic, defaulting to 1.0.0", latestVersion);
+            return "1.0.0";
+        }
+
+        // Parse latest version and increment patch
+        int[] parts = parseVersion(latestVersion);
+        int major = parts[0];
+        int minor = parts[1];
+        int patch = parts[2] + 1;
+
+        // If patch exceeds 999, increment minor and reset patch
+        if (patch > 999) {
+            patch = 0;
+            minor++;
+        }
+
+        // If minor exceeds 999, increment major and reset minor
+        if (minor > 999) {
+            minor = 0;
+            major++;
+        }
+
+        String nextVersion = formatVersion(major, minor, patch);
+        log.info("Generated next version: {} (from {})", nextVersion, latestVersion);
+
+        return nextVersion;
+    }
+
+    @Override
+    public String getNextVersionWithChangeType(Integer headerId, Integer yearId, String changeType) {
+        String currentVersion = generateNextVersion(headerId, yearId);
+
+        // If no version exists, return 1.0.0
+        if ("1.0.0".equals(currentVersion)) {
+            return currentVersion;
+        }
+
+        // Get the actual current version
+        List<DocumentDetails> existingDocs = documentDetailsRepository
+                .findByDocumentHeaderIdAndYearMasterIdOrderByVersionDesc(headerId, yearId);
+
+        if (existingDocs.isEmpty()) {
+            return "1.0.0";
+        }
+
+        String latestVersion = existingDocs.get(0).getVersion();
+        int[] parts = parseVersion(latestVersion);
+
+        switch (changeType.toLowerCase()) {
+            case "major":
+                parts[0]++;
+                parts[1] = 0;
+                parts[2] = 0;
+                break;
+            case "minor":
+                parts[1]++;
+                parts[2] = 0;
+                break;
+            case "patch":
+            default:
+                parts[2]++;
+                break;
+        }
+
+        // Handle overflow
+        if (parts[2] > 999) {
+            parts[2] = 0;
+            parts[1]++;
+        }
+        if (parts[1] > 999) {
+            parts[1] = 0;
+            parts[0]++;
+        }
+
+        return formatVersion(parts[0], parts[1], parts[2]);
+    }
+    //Get version history with metadata
+    @Override
+    public Map<String, Object> getVersionHistory(Integer headerId, Integer yearId) {
+        log.info("Getting version history for headerId: {}, yearId: {}", headerId, yearId);
+
+        List<DocumentDetails> existingDocs = documentDetailsRepository
+                .findByDocumentHeaderIdAndYearMasterIdOrderByVersionDesc(headerId, yearId);
+
+        Map<String, Object> response = new HashMap<>();
+        List<Map<String, Object>> history = new ArrayList<>();
+
+        for (DocumentDetails doc : existingDocs) {
+            Map<String, Object> versionInfo = new HashMap<>();
+            versionInfo.put("version", doc.getVersion());
+            versionInfo.put("createdOn", doc.getCreatedOn());
+            versionInfo.put("createdBy", doc.getCreatedBy());
+            versionInfo.put("status", doc.getStatus() != null ? doc.getStatus().name() : null);
+            versionInfo.put("fileName", doc.getDocName());
+            versionInfo.put("fileSize", doc.getFileSizeHuman());
+            versionInfo.put("approvedOn", doc.getApprovedOn());
+            versionInfo.put("approvedBy", doc.getApprovedBy());
+            history.add(versionInfo);
+        }
+
+        response.put("history", history);
+        response.put("totalVersions", history.size());
+        response.put("nextVersion", generateNextVersion(headerId, yearId));
+
+        if (!history.isEmpty()) {
+            response.put("latestVersion", history.get(0).get("version"));
+        }
+
+        log.debug("Version history retrieved: {} versions", history.size());
+        return response;
     }
 
 

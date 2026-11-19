@@ -8,6 +8,7 @@ import com.dmsBackend.repository.LanguageMasterRepository;
 import com.dmsBackend.repository.UserSessionRepository;
 import com.dmsBackend.response.DocumentsAuditLogRequest;
 import com.dmsBackend.response.SimpleLoginRequest;
+import com.dmsBackend.security.EmailService;
 import com.dmsBackend.security.JwtUtil;
 import com.dmsBackend.security.OtpService;
 import com.dmsBackend.service.DocumentsAuditLogService;
@@ -23,6 +24,7 @@ import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -47,6 +49,9 @@ public class AuthController {
     private AuthenticationManager authenticationManager;
 
     @Autowired
+    private EmailService emailService;
+
+    @Autowired
     private UserSessionRepository userSessionRepository;
     @Autowired
     private JwtUtil jwtUtil;
@@ -67,15 +72,34 @@ public class AuthController {
     private PasswordEncoder passwordEncoder;
 
 
+    @Value("${verifyOtp}")
+    private boolean verifyOtp;
+
+    @Value("verify")
+    private String verifyOtpUrl;
+
+    @Value("afterMobile")
+    private String afterMobileUrl;
+
+    @Value("beforeMobile")
+    private String beforeMobileUrl;
+
+    @GetMapping("/is-otp-enabled")
+    public ResponseEntity<Boolean> getVerifyOtpFlag() {
+        return ResponseEntity.ok(verifyOtp);
+    }
+
+
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody @Valid AuthRequest authRequest, HttpServletRequest request) {
+
         String email = authRequest.getEmail();
         String password = authRequest.getPassword();
 
         logger.info("========== LOGIN ATTEMPT START ==========");
         logger.info("Email: {}", email);
         logger.info("Password length: {}", password != null ? password.length() : "null");
-        logger.info("LanguageId: {}", authRequest.getLanguageId());
+//        logger.info("LanguageId: {}", authRequest.getLanguageId());
 
         // Validation
         if (email == null || email.trim().isEmpty()) {
@@ -147,16 +171,23 @@ public class AuthController {
             }
 
             // Step 5: Update language preference
-            if (authRequest.getLanguageId() != null) {
-                employeeService.updateLanguageOnly(employee.getId(), authRequest.getLanguageId());
-            }
+//            if (authRequest.getLanguageId() != null) {
+//                employeeService.updateLanguageOnly(employee.getId(), authRequest.getLanguageId());
+//            }
 
             // Step 6: Save audit log and send OTP
             logger.info("Step 6: Saving audit log and sending OTP...");
             saveAuditLog(employee, "LoginPage", "User Login", "Success - OTP sent", authRequest, request);
-
+            if (verifyOtp) {
             logger.info("========== LOGIN ATTEMPT SUCCESS ==========");
-            return sendOtpForLogin(employee, email, role);
+            return sendOtpForLogin(employee, email, role);}
+            else{
+                OtpRequest req=new OtpRequest();
+                req.setEmail(authRequest.getEmail());
+                req.setDeviceId(authRequest.getDeviceId());
+                return verifyOtp(req,request);
+            }
+
 
         } catch (Exception e) {
             logger.error("========== UNEXPECTED ERROR DURING LOGIN ==========", e);
@@ -164,6 +195,8 @@ public class AuthController {
             logger.error("Exception message: {}", e.getMessage());
             return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred. Please try again.");
         }
+
+
     }
 
     @PostMapping("/verifyOtp")
@@ -176,30 +209,30 @@ public class AuthController {
             String otp = otpRequest.getOtp();
             String deviceId = otpRequest.getDeviceId();
             String sessionId = otpService.getSessionId(email);
+            if (verifyOtp) {
+                if (sessionId == null) {
+                    logger.warn("OTP session not found or expired for: {}", email);
+                    return createErrorResponse("OTP session expired or not found.");
+                }
 
-            if (sessionId == null) {
-                logger.warn("OTP session not found or expired for: {}", email);
-                return createErrorResponse("OTP session expired or not found.");
+                logger.info("Verifying OTP for session: {}", sessionId);
+                String uri = verifyOtpUrl
+                        + sessionId + "/" + otp;
+
+                HttpResponse<String> response = Unirest.post(uri)
+                        .header("content-type", "application/x-www-form-urlencoded").asString();
+
+                JSONObject json = new JSONObject(response.getBody());
+                String status = json.getString("Status");
+
+                if (!status.equalsIgnoreCase("Success")) {
+                    logger.warn("OTP verification failed. Status: {}", status);
+                    return createErrorResponse("Invalid OTP.");
+                }
+
+                logger.info("✅ OTP verified successfully!");
+                otpService.clearSessionId(email);
             }
-
-            logger.info("Verifying OTP for session: {}", sessionId);
-            String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/VERIFY/"
-                    + sessionId + "/" + otp;
-
-            HttpResponse<String> response = Unirest.post(uri)
-                    .header("content-type", "application/x-www-form-urlencoded").asString();
-
-            JSONObject json = new JSONObject(response.getBody());
-            String status = json.getString("Status");
-
-            if (!status.equalsIgnoreCase("Success")) {
-                logger.warn("OTP verification failed. Status: {}", status);
-                return createErrorResponse("Invalid OTP.");
-            }
-
-            logger.info("✅ OTP verified successfully!");
-            otpService.clearSessionId(email);
-
             Employee employee = employeeService.findByEmail(email);
             if (employee == null) {
                 logger.error("Employee not found after OTP verification: {}", email);
@@ -396,72 +429,151 @@ public class AuthController {
         }
     }
 
-//    @PostMapping("/dms-login-outside")
-//    public ResponseEntity<?> simpleLogin(@RequestBody @Valid SimpleLoginRequest loginRequest) {
-//        String identifier = loginRequest.getIdentifier(); // email or mobile
-//        String password = loginRequest.getPassword();
-//
-//        logger.info("Simple login attempt for identifier: {}", identifier);
-//
-//        if (identifier == null || identifier.trim().isEmpty()) {
-//            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email or mobile cannot be empty");
-//        }
-//        if (password == null || password.trim().isEmpty()) {
-//            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password cannot be empty");
-//        }
-//
-//        try {
-//            Employee employee = employeeService.findByEmailOrMobile(identifier).get();
-//            if (employee == null) {
-//                logger.warn("User not found for identifier: {}", identifier);
-//                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
-//            }
-//
-//            if (!employee.isActive()) {
-//                return buildErrorResponse(HttpStatus.FORBIDDEN, "Your account is inactive. Contact the administrator.");
-//            }
-//
-//            String role = employee.getRole() != null ? employee.getRole().getRole() : null;
-//            if (role == null || role.isEmpty() || "Unknown".equalsIgnoreCase(role)) {
-//                return buildErrorResponse(HttpStatus.FORBIDDEN, "Role not valid. Contact the administrator.");
-//            }
-//
-//            if (!passwordEncoder.matches(password, employee.getPassword())) {
-//                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
-//            }
-//
-//            String token = jwtUtil.generateToken(employee.getEmail(), role, employee.getName(), employee.getId());
-//
-//            return ResponseEntity.ok(new AuthResponse(
-//                    token,
-//                    "Login successful",
-//                    role,
-//                    employee.getRole().getId(),
-//                    employee.getName(),
-//                    employee.getId(),
-//                    employee.getLanguage() != null ? employee.getLanguage().getCode() : "en"
-//            ));
-//
-//        } catch (Exception e) {
-//            logger.error("Error during simple login: {}", e.getMessage(), e);
-//            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred. Please try again.");
-//        }
-//    }
+    @PostMapping("/dms-login-outside")
+    public ResponseEntity<?> simpleLogin(@RequestBody @Valid SimpleLoginRequest loginRequest,
+                                         HttpServletRequest httpRequest) {
 
+        String identifier = loginRequest.getIdentifier();
+        String password = loginRequest.getPassword();
+        String deviceId = "asdf!@12";
+
+        logger.info("========== DMS LOGIN ATTEMPT START ==========");
+        logger.info("Identifier: {}", identifier);
+
+        if (identifier == null || identifier.trim().isEmpty()) {
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email or mobile cannot be empty");
+        }
+
+        if (password == null || password.trim().isEmpty()) {
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password cannot be empty");
+        }
+
+        try {
+
+            Optional<Employee> optionalEmployee = employeeService.findByEmailOrMobile(identifier);
+
+            AuthRequest auditRequest = new AuthRequest();
+            auditRequest.setEmail(identifier);
+            auditRequest.setPassword(password);
+            auditRequest.setDeviceId(deviceId);
+
+            if (optionalEmployee.isEmpty()) {
+                saveAuditLog(null, "DmsLogin", "User Login", "Failed - User not found", auditRequest, httpRequest);
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+            }
+
+            Employee employee = optionalEmployee.get();
+
+            if (!employee.isActive()) {
+                saveAuditLog(employee, "DmsLogin", "User Login", "Failed - Account inactive", auditRequest, httpRequest);
+                return buildErrorResponse(HttpStatus.FORBIDDEN,
+                        "Your account is inactive. Contact the administrator.");
+            }
+
+            String role = employee.getRole() != null ? employee.getRole().getRole() : null;
+
+            if (role == null || role.isEmpty() || "Unknown".equalsIgnoreCase(role)) {
+                saveAuditLog(employee, "DmsLogin", "User Login", "Failed - Invalid role", auditRequest, httpRequest);
+                return buildErrorResponse(HttpStatus.FORBIDDEN,
+                        "Role not valid. Contact the administrator.");
+            }
+
+            if (!passwordEncoder.matches(password, employee.getPassword())) {
+                saveAuditLog(employee, "DmsLogin", "User Login", "Failed - Bad credentials", auditRequest, httpRequest);
+                return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+            }
+
+            // Spring Security authentication
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(employee.getEmail(), password)
+            );
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+
+            RoleMaster currentRole = employee.getRole();
+
+            if (currentRole.getMaxDevices() == null) {
+                currentRole.setMaxDevices(1);
+            }
+
+            int maxDevices = currentRole.getMaxDevices();
+
+            List<UserSession> activeSessionsForRole =
+                    userSessionRepository.findByEmployeeIdAndRoleAndActiveTrue(employee.getId(), currentRole);
+
+            logger.info("Active sessions for role {}: {} (max: {})",
+                    currentRole.getRole(), activeSessionsForRole.size(), maxDevices);
+
+            if (activeSessionsForRole.size() >= maxDevices) {
+
+                logger.info("Device limit exceeded for role {}, deactivating oldest session",
+                        currentRole.getRole());
+
+                userSessionRepository.deactivateOldestSession(employee.getId(), currentRole.getId());
+            }
+
+            // Generate token IDs
+            String accessJti = UUID.randomUUID().toString();
+            String refreshJti = UUID.randomUUID().toString();
+
+            // Generate tokens
+            String accessToken = jwtUtil.generateAccessToken(employee, deviceId, accessJti);
+            String refreshToken = jwtUtil.generateRefreshToken(employee, deviceId, refreshJti);
+
+            // Save session
+            UserSession newSession = new UserSession();
+            newSession.setEmployee(employee);
+            newSession.setRole(currentRole);
+            newSession.setDeviceId(deviceId);
+            newSession.setAccessTokenJti(accessJti);
+            newSession.setRefreshTokenJti(refreshJti);
+            newSession.setActive(true);
+            newSession.setIpAddress(getClientIp(httpRequest));
+            newSession.setUserAgent(httpRequest.getHeader("User-Agent"));
+            newSession.setAccessTokenExpiry(new Date(System.currentTimeMillis() + 10 * 60 * 1000));
+            newSession.setRefreshTokenExpiry(new Date(System.currentTimeMillis() + 30 * 60 * 1000));
+
+            userSessionRepository.save(newSession);
+
+            saveAuditLog(employee, "DmsLogin", "User Login", "Success - Login successful", auditRequest, httpRequest);
+
+            String languageCode = "en";
+            if (employee.getLanguage() != null && employee.getLanguage().getCode() != null) {
+                languageCode = employee.getLanguage().getCode();
+            }
+
+            logger.info("✅ DMS login successful for {}", employee.getEmail());
+
+            return ResponseEntity.ok(new AuthResponse(
+                    accessToken,
+                    refreshToken,
+                    "Login successful",
+                    currentRole.getRole(),
+                    currentRole.getId(),
+                    employee.getName(),
+                    employee.getId(),
+                    languageCode
+            ));
+
+        } catch (Exception e) {
+            logger.error("Error during DMS login", e);
+            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "An unexpected error occurred. Please try again.");
+        }
+    }
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@RequestBody @Valid ForgotPasswordRequest request) {
         logger.info("Forgot password request for identifier: {}", request.getIdentifier());
 
         try {
             if (request.getIdentifier() == null || request.getIdentifier().trim().isEmpty()) {
-                return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email or mobile number is required");
+                return buildErrorResponse(HttpStatus.BAD_REQUEST, "Email is required");
             }
 
             Optional<Employee> optionalEmployee = employeeService.findByEmailOrMobile(request.getIdentifier());
 
             if (optionalEmployee.isEmpty()) {
                 logger.warn("No user found for identifier: {}", request.getIdentifier());
-                return buildErrorResponse(HttpStatus.NOT_FOUND, "You are not registered with this email or mobile.");
+                return buildErrorResponse(HttpStatus.NOT_FOUND, "You are not registered with this email.");
             }
 
             Employee employee = optionalEmployee.get();
@@ -475,9 +587,12 @@ public class AuthController {
 
             if (isEmail) {
                 return sendOtpViaEmail(employee, request.getIdentifier());
-            } else {
-                return sendOtpViaSms(employee, request.getIdentifier());
             }
+            // else {
+            //     return sendOtpViaSms(employee, request.getIdentifier());
+            // }
+
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, "Only email is supported for password reset.");
 
         } catch (Exception e) {
             logger.error("Error in forgot password: {}", e.getMessage(), e);
@@ -485,13 +600,15 @@ public class AuthController {
         }
     }
 
+
+
     private ResponseEntity<?> sendOtpViaSms(Employee employee, String identifier) {
         try {
             String mobile = employee.getMobile();
             logger.info("Sending OTP to mobile: {}", mobile);
 
-            String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/"
-                    + mobile + "/AUTOGEN/DMSLOGIN";
+            String uri = beforeMobileUrl
+                    + mobile + afterMobileUrl;
 
             HttpResponse<String> response = Unirest.post(uri).asString();
             JSONObject jsonObject = new JSONObject(response.getBody());
@@ -514,48 +631,76 @@ public class AuthController {
     }
 
     private ResponseEntity<?> sendOtpViaEmail(Employee employee, String identifier) {
-        return sendOtpViaSms(employee, identifier);
+        try {
+            logger.info("Sending OTP via EMAIL to: {}", employee.getEmail());
+
+            // Generate 6 digit OTP
+            String otp = String.valueOf(new Random().nextInt(900000) + 100000);
+
+            // Store OTP in memory (use identifier as key)
+            otpService.storeForgotPasswordSession(identifier, otp, employee.getEmail());
+
+            // Send OTP via email
+            emailService.sendOtp(employee.getEmail(), otp, employee);
+
+            logger.info("✅ Email OTP sent successfully to {}", employee.getEmail());
+
+            return ResponseEntity.ok(
+                    new AuthResponse(
+                            null,
+                            "OTP sent to your registered email.",
+                            null, null, null, null, null
+                    )
+            );
+
+        } catch (Exception e) {
+            logger.error("Error sending email OTP: {}", e.getMessage(), e);
+            return buildErrorResponse(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Unable to send OTP."
+            );
+        }
     }
 
     @PostMapping("/verify-forgot-password-otp")
     public ResponseEntity<?> verifyForgotPasswordOtp(@RequestBody @Valid VerifyResetOtpRequest request) {
+
         logger.info("Verifying forgot password OTP for identifier: {}", request.getIdentifier());
 
         try {
             String identifier = request.getIdentifier();
             String otp = request.getOtp();
-            String sessionId = otpService.getForgotPasswordSessionId(identifier);
 
-            if (sessionId == null) {
+            String storedOtp = otpService.getForgotPasswordSessionId(identifier);
+
+            if (storedOtp == null) {
                 logger.warn("Forgot password OTP session expired for: {}", identifier);
-                return createErrorResponse("OTP session expired or not found.");
+                return createErrorResponse("OTP session expired. Please request again.");
             }
 
-            String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/VERIFY/"
-                    + sessionId + "/" + otp;
-
-            HttpResponse<String> response = Unirest.post(uri)
-                    .header("content-type", "application/x-www-form-urlencoded").asString();
-
-            JSONObject json = new JSONObject(response.getBody());
-            String status = json.getString("Status");
-
-            if (!status.equalsIgnoreCase("Success")) {
-                logger.warn("Forgot password OTP verification failed");
+            if (!storedOtp.equals(otp)) {
+                logger.warn("Invalid OTP entered for: {}", identifier);
                 return createErrorResponse("Invalid OTP.");
             }
 
             logger.info("✅ Forgot password OTP verified successfully!");
-            return ResponseEntity.ok(new AuthResponse(null, "OTP verified successfully. You can now reset your password.", null, null, null, null, null));
+
+            return ResponseEntity.ok(
+                    new AuthResponse(
+                            null,
+                            "OTP verified successfully. You can now reset your password.",
+                            null, null, null, null, null
+                    )
+            );
 
         } catch (Exception e) {
             logger.error("Error verifying forgot password OTP: {}", e.getMessage(), e);
             return createErrorResponse("Unable to verify OTP. Please try again.");
         }
     }
-
     @PostMapping("/reset-password")
     public ResponseEntity<?> resetPassword(@RequestBody @Valid ResetPasswordRequest request) {
+
         logger.info("Password reset request for identifier: {}", request.getIdentifier());
 
         try {
@@ -565,48 +710,45 @@ public class AuthController {
             String confirmPassword = request.getConfirmPassword();
 
             if (!newPassword.equals(confirmPassword)) {
-                logger.warn("Password mismatch in reset request");
                 return buildErrorResponse(HttpStatus.BAD_REQUEST, "Passwords do not match.");
             }
 
             if (newPassword.length() < 6) {
-                logger.warn("Password too short in reset request");
                 return buildErrorResponse(HttpStatus.BAD_REQUEST, "Password must be at least 6 characters long.");
             }
 
-            String sessionId = otpService.getForgotPasswordSessionId(identifier);
-            if (sessionId == null) {
-                logger.warn("Reset password session expired");
+            String storedOtp = otpService.getForgotPasswordSessionId(identifier);
+
+            if (storedOtp == null) {
                 return createErrorResponse("Session expired. Please request a new OTP.");
             }
 
-            String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/VERIFY/"
-                    + sessionId + "/" + otp;
-
-            HttpResponse<String> response = Unirest.post(uri)
-                    .header("content-type", "application/x-www-form-urlencoded").asString();
-
-            JSONObject json = new JSONObject(response.getBody());
-            String status = json.getString("Status");
-
-            if (!status.equalsIgnoreCase("Success")) {
-                logger.warn("OTP verification failed during password reset");
+            if (!storedOtp.equals(otp)) {
                 return createErrorResponse("Invalid OTP.");
             }
 
             String userEmail = otpService.getForgotPasswordUserEmail(identifier);
+
             employeeService.resetPassword(userEmail, newPassword);
+
+            // Clear OTP after success
             otpService.clearForgotPasswordSession(identifier);
 
             logger.info("✅ Password reset successful for: {}", userEmail);
-            return ResponseEntity.ok(new AuthResponse(null, "Password reset successfully.", null, null, null, null, null));
+
+            return ResponseEntity.ok(
+                    new AuthResponse(
+                            null,
+                            "Password reset successfully.",
+                            null, null, null, null, null
+                    )
+            );
 
         } catch (Exception e) {
             logger.error("Error resetting password: {}", e.getMessage(), e);
             return createErrorResponse("Unable to reset password. Please try again.");
         }
     }
-
 
     private void saveAuditLog(Employee employee,
                               String formName,
@@ -682,8 +824,8 @@ public class AuthController {
         try {
             logger.info("Sending OTP for login to mobile: {}", mobile);
 
-            String uri = "https://2factor.in/API/V1/999a2629-21e1-11ec-a13b-0200cd936042/SMS/"
-                    + mobile + "/AUTOGEN/DMSLOGIN";
+            String uri = beforeMobileUrl
+                    + mobile + afterMobileUrl;
 
             HttpResponse<String> response = Unirest.post(uri).asString();
             JSONObject jsonObject = new JSONObject(response.getBody());
@@ -779,15 +921,17 @@ public class AuthController {
 
         @jakarta.validation.constraints.NotBlank
         private String password;
-
-        private Long languageId;
-
+//        private Long languageId;
+        private String deviceId;
         public String getEmail() { return email; }
         public void setEmail(String email) { this.email = email; }
         public String getPassword() { return password; }
         public void setPassword(String password) { this.password = password; }
-        public Long getLanguageId() { return languageId; }
-        public void setLanguageId(Long languageId) { this.languageId = languageId; }
+//        public Long getLanguageId() { return languageId; }
+        public String getDeviceId() {
+            return deviceId;
+        }
+//        public void setLanguageId(Long languageId) { this.languageId = languageId; }
     }
 
     public static class OtpRequest {

@@ -59,7 +59,8 @@ public class SecurityConfig {
                                 "/", "/auth/**", "/register/**",
                                 "/api/change-password", "/api/send-otp",
                                 "/api/upload/**", "/error",
-                                "/languageMaster/getAll/**"
+                                "/languageMaster/getAll/**",
+                                "/api/dashboard/getAllCount/**"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

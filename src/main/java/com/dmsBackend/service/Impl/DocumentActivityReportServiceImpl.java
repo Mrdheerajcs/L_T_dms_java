@@ -68,6 +68,7 @@ public class DocumentActivityReportServiceImpl
         // -------- Action --------
         r.setActionType(actionType);
         r.setActionDate(LocalDateTime.now());
+        r.setCreatedAt(LocalDateTime.now());
         r.setActionBy(actor.getEmail());
         r.setEmpId(Long.valueOf(actor.getId()));
         r.setUserRole(actor.getRole() != null ? actor.getRole().getRole() : null);

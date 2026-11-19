@@ -47,7 +47,7 @@ public class ArchiveDashboardP5Service {
         response.setArchivedPercentByPolicy(archivedPercent);
 
         // -------- File Counts --------
-        Long archivedFiles = documentDetailsRepository.countByLtoStatus("COMPLETED");
+        Long archivedFiles = documentDetailsRepository.countByLtoStatus("ARCHIVED");
         Long failedFiles = documentDetailsRepository.countByLtoStatus("FAILED");
         Long inProgressFiles = documentDetailsRepository.countByLtoStatus("IN_PROGRESS");
 
@@ -63,21 +63,13 @@ public class ArchiveDashboardP5Service {
 
     public List<P5DashboardRes2> getDashboardByPolicy(Integer policyId) {
 
-        // 1️⃣ Validate policy
         retentionPolicyRepository.findById(Long.valueOf(policyId))
                 .orElseThrow(() -> new RuntimeException("Policy not found with id: " + policyId));
 
-        // 2️⃣ Fetch P5 job
-        P5RequestResponce p5rrObj =
-                p5RequestResponceRepository.findByRetentionPolicyId(Long.valueOf(policyId));
-
-        if (p5rrObj == null || p5rrObj.getP5JobId() == null) {
-            return Collections.emptyList();
-        }
 
         // 3️⃣ Fetch all DocumentDetails
         List<DocumentDetails> docList =
-                documentDetailsRepository.findByLtoJobId(p5rrObj.getP5JobId());
+                documentDetailsRepository.findByLtoJobId(String.valueOf(policyId));
 
         if (docList.isEmpty()) {
             return Collections.emptyList();
@@ -135,26 +127,15 @@ public class ArchiveDashboardP5Service {
 
         return responseList;
     }
-
-
     public List<P5DashboardRes3> getDashboardByDocumentHeader(
             Integer policyId,
             Integer headerId) {
 
 
         Optional<RetentionPolicy> polocuObj = retentionPolicyRepository.findById(Long.valueOf(policyId));
-        P5RequestResponce p5rrObj =
-                p5RequestResponceRepository.findByRetentionPolicyId(Long.valueOf(policyId));
-
-        if (p5rrObj == null || p5rrObj.getP5JobId() == null) {
-            return Collections.emptyList();
-        }
 
         List<DocumentDetails> detailsList =
-                documentDetailsRepository.findByLtoJobIdAndDocumentHeaderId(
-                        p5rrObj.getP5JobId(),
-                        headerId
-                );
+                documentDetailsRepository.findByLtoJobIdAndDocumentHeaderId(String.valueOf(policyId),headerId);
 
         if (detailsList.isEmpty()) {
             return Collections.emptyList();
