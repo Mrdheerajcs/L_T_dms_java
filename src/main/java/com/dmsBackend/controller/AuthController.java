@@ -160,8 +160,8 @@ public class AuthController {
             }
 
 // ✅ NEW: CONCURRENT USER CHECK
-            if (!licenseService.canLogin()) {
-//                LicenseService.CachedLicense lic = licenseService.getCached();
+            // ✅ NEW: CONCURRENT USER CHECK
+            if (!licenseService.canLogin(employee.getId())) { // 🔥 employee.getId() pass karo
                 long active = licenseService.getActiveSessionCount();
                 logger.error("❌ Login blocked: concurrent limit reached | active={} max={}",
                         active, lic.maxConcurrent);
@@ -348,8 +348,7 @@ public class AuthController {
                         .body(new ErrorResponse(
                                 "LICENSE_INVALID: License data is corrupted or tampered. Contact vendor."));
             }
-            if (!licenseService.canLogin()) {
-//                LicenseService.CachedLicense lic = licenseService.getCached();
+            if (!licenseService.canLogin(employee.getId())) { // 🔥 employee.getId() pass karo
                 return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                         .body(new ErrorResponse(
                                 "Maximum concurrent users reached (" + lic.maxConcurrent + "). " +
@@ -482,31 +481,29 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(@RequestHeader("Authorization") String authHeader,
-                                    @RequestParam String deviceId) {
+    public ResponseEntity<?> logout(@RequestHeader(value = "Authorization", required = false) String authHeader,
+                                    @RequestParam(required = false) String deviceId) {
         try {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-                return buildErrorResponse(HttpStatus.BAD_REQUEST, "Invalid authorization header");
+                return ResponseEntity.ok(new ApiResponse("success", "Logged out", null)); // Fail-open
             }
 
             String token = authHeader.substring(7);
             String jti = jwtUtil.extractJti(token);
 
-            // Find and deactivate the session
-            UserSession session = userSessionRepository.findByAccessTokenJtiAndActiveTrue(jti)
-                    .orElse(null);
+            UserSession session = userSessionRepository.findByAccessTokenJtiAndActiveTrue(jti).orElse(null);
 
-            if (session != null && session.getDeviceId().equals(deviceId)) {
+            if (session != null) {
                 session.setActive(false);
                 userSessionRepository.save(session);
-                logger.info("User logged out from device: {}", deviceId);
+                logger.info("✅ User logged out successfully from device: {}", deviceId);
             }
 
             return ResponseEntity.ok(new ApiResponse("success", "Logged out successfully", null));
 
         } catch (Exception e) {
             logger.error("Error during logout: {}", e.getMessage());
-            return buildErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Error during logout");
+            return ResponseEntity.ok(new ApiResponse("success", "Logged out forcefully", null));
         }
     }
 

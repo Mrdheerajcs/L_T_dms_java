@@ -156,14 +156,22 @@ public class LicenseService {
         return count < c.maxUsers;
     }
 
-    public boolean canLogin() {
+    public boolean canLogin(Integer employeeId) {
         if (isReadOnly()) return false;
         CachedLicense c = getCached();
         if (c.maxConcurrent <= 0) return false;
 
-        // 🔥 CHANGE: Ab total sessions nahi, unique users count honge
-        long activeUniqueUsers = userSessionRepository.countDistinctActiveUsers();
+        // 🔥 CHECK 1: Kya yeh same user pehle se logged in hai?
+        if (employeeId != null) {
+            boolean isSameUserActive = userSessionRepository.isEmployeeActive(employeeId);
+            if (isSameUserActive) {
+                // Same user hai, isko allow karo (count nahi badhega)
+                return true;
+            }
+        }
 
+        // 🔥 CHECK 2: Agar naya user hai, toh unique active users count karo
+        long activeUniqueUsers = userSessionRepository.countDistinctActiveUsers();
         return activeUniqueUsers < c.maxConcurrent;
     }
 
