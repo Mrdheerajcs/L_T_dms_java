@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -48,4 +49,33 @@ public interface UserSessionRepository extends JpaRepository<UserSession, Long> 
     boolean existsValidSession(@Param("employeeId") Integer employeeId,
                                @Param("deviceId") String deviceId,
                                @Param("jti") String jti);
+
+
+
+
+    /**
+     * Count sessions that are active AND whose access token has not expired.
+     * This is the true "concurrent users" count.
+     */
+    @Query("SELECT COUNT(us) FROM UserSession us " +
+            "WHERE us.active = true AND us.accessTokenExpiry > :now")
+    long countByActiveTrueAndNotExpired(@Param("now") Date now);
+
+    /**
+     * Deactivate all sessions whose access token has expired.
+     * Call this periodically to clean up.
+     */
+    @Modifying
+    @Transactional
+    @Query("UPDATE UserSession us SET us.active = false " +
+            "WHERE us.active = true AND us.accessTokenExpiry < :now")
+    int deactivateExpiredSessions(@Param("now") Date now);
+
+    /**
+     * Simple active-session count (for quick checks).
+     */
+    long countByActiveTrue();
+
+    @Query("SELECT COUNT(DISTINCT us.employee.id) FROM UserSession us WHERE us.active = true")
+    long countDistinctActiveUsers();
 }

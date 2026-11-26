@@ -2,6 +2,7 @@ package com.dmsBackend.service.Impl;
 
 import com.dmsBackend.entity.*;
 import com.dmsBackend.exception.ResourceNotFoundException;
+import com.dmsBackend.license.service.LicenseService;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
@@ -45,6 +46,9 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Autowired
     private EmployeeRepository employeeRepository;
+
+    @Autowired
+    private LicenseService licenseService;
 
     @Autowired
     EmpPdfGenerator pdfGenerator;
@@ -100,7 +104,12 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Transactional
     public Employee create(Employee employee) {
         log.info("API CALL → Create Employee | email={}", employee.getEmail());
-
+// ✅ NEW: Defense-in-depth — service-level license check
+        if (!licenseService.canCreateUser()) {
+            throw new IllegalStateException(
+                    "Cannot create user: license limit reached (" +
+                            licenseService.getCached().maxUsers + " max)");
+        }
         // Set timestamps
         employee.setCreatedOn(Helper.getCurrentTimeStamp());
         employee.setUpdatedOn(Helper.getCurrentTimeStamp());

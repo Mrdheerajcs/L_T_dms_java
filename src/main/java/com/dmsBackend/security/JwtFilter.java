@@ -150,7 +150,8 @@ public class JwtFilter extends OncePerRequestFilter {
                 path.startsWith("/swagger") ||
                 path.startsWith("/v3/api-docs") ||
                 path.startsWith("/webjars") ||
-                path.equals("/error");
+                path.equals("/error") ||
+                path.startsWith("/license");
     }
 
     private void sendErrorResponse(HttpServletResponse response, String message)
@@ -186,5 +187,5 @@ public class JwtFilter extends OncePerRequestFilter {
 
         return DigestUtils.md5DigestAsHex(fingerprint.toString().getBytes());
     }
-    @Override protected boolean shouldNotFilter(HttpServletRequest request) { String path = request.getServletPath(); return path.startsWith("/swagger-ui") || path.startsWith("/v3/api-docs") || path.startsWith("/swagger-resources") || path.startsWith("/auth"); }
+    @Override protected boolean shouldNotFilter(HttpServletRequest request) { String path = request.getServletPath(); return path.startsWith("/swagger-ui") || path.startsWith("/v3/api-docs") || path.startsWith("/swagger-resources") || path.startsWith("/auth") || path.startsWith("/license"); }
 }

@@ -1,6 +1,7 @@
 package com.dmsBackend.controller;
 
 import com.dmsBackend.entity.Employee;
+import com.dmsBackend.license.service.LicenseService;
 import com.dmsBackend.payloads.ApiResponse;
 import com.dmsBackend.payloads.Helper;
 import com.dmsBackend.repository.EmployeeRepository;
@@ -41,7 +42,8 @@ public class RegisterController {
 
     @Autowired
     private EmployeeService employeeService;
-
+    @Autowired
+    private LicenseService licenseService;
     @Autowired
     private PasswordEncoder passwordEncode;
 
@@ -121,6 +123,20 @@ public class RegisterController {
                                         + " already exists. Please use a different email address.",
                                 false)
                 );
+            }
+
+            // ✅ NEW: MAX USER LIMIT CHECK
+            if (!licenseService.canCreateUser()) {
+                LicenseService.CachedLicense lic = licenseService.getCached();
+                long currentCount = licenseService.getUserCount();
+                log.warn("User creation blocked: max users reached | current={} max={}",
+                        currentCount, lic.maxUsers);
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new ApiResponse(
+                                "Maximum user limit reached (" + lic.maxUsers +
+                                        "). Currently " + currentCount + " users exist. " +
+                                        "Please contact your DMS vendor to upgrade your license.",
+                                false));
             }
 
             if (employeeRepository.existsByMobile(employee.getMobile())) {

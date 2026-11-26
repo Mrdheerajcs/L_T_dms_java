@@ -4,6 +4,7 @@ import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.LanguageMaster;
 import com.dmsBackend.entity.RoleMaster;
 import com.dmsBackend.entity.UserSession;
+import com.dmsBackend.license.service.LicenseService;
 import com.dmsBackend.repository.LanguageMasterRepository;
 import com.dmsBackend.repository.UserSessionRepository;
 import com.dmsBackend.response.DocumentsAuditLogRequest;
@@ -53,6 +54,9 @@ public class AuthController {
 
     @Autowired
     private UserSessionRepository userSessionRepository;
+
+    @Autowired
+    private LicenseService licenseService;
     @Autowired
     private JwtUtil jwtUtil;
 
@@ -126,6 +130,49 @@ public class AuthController {
             logger.info("   - Email: {}", employee.getEmail());
             logger.info("   - Active: {}", employee.isActive());
             logger.info("   - Role: {}", employee.getRole() != null ? employee.getRole().getRole() : "null");
+
+            // ✅ NEW: LICENSE CHECK — must happen before any auth
+            // ✅ LICENSE CHECK — specific error messages
+            LicenseService.CachedLicense lic = licenseService.getCached();
+            if (lic.status == com.dmsBackend.license.entity.LicenseStatus.NOT_ACTIVATED) {
+                logger.error("❌ Login blocked: license not activated");
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new ErrorResponse(
+                                "LICENSE_NOT_ACTIVATED: No license found. Please activate the product first."));
+            }
+
+            if (lic.status == com.dmsBackend.license.entity.LicenseStatus.EXPIRED) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new ErrorResponse(
+                                "LICENSE_EXPIRED: License has expired. System is in read-only mode. Contact vendor."));
+            }
+
+            if (lic.status == com.dmsBackend.license.entity.LicenseStatus.REVOKED) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new ErrorResponse(
+                                "LICENSE_REVOKED: License has been revoked. Contact vendor."));
+            }
+
+            if (lic.status == com.dmsBackend.license.entity.LicenseStatus.INVALID) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new ErrorResponse(
+                                "LICENSE_INVALID: License data is corrupted or tampered. Contact vendor."));
+            }
+
+// ✅ NEW: CONCURRENT USER CHECK
+            if (!licenseService.canLogin()) {
+//                LicenseService.CachedLicense lic = licenseService.getCached();
+                long active = licenseService.getActiveSessionCount();
+                logger.error("❌ Login blocked: concurrent limit reached | active={} max={}",
+                        active, lic.maxConcurrent);
+                saveAuditLog(employee, "LoginPage", "User Login",
+                        "Failed - Concurrent limit", authRequest, request);
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                        .body(new ErrorResponse(
+                                "Maximum concurrent users reached (" +
+                                        lic.maxConcurrent + "). Currently " + active + " users are logged in. " +
+                                        "Please logout from another device or contact your administrator."));
+            }
 
             // Step 2: Check if employee is active
             if (!employee.isActive()) {
@@ -274,6 +321,40 @@ public class AuthController {
             String accessToken = jwtUtil.generateAccessToken(employee, deviceId, accessJti);
             String refreshToken = jwtUtil.generateRefreshToken(employee, deviceId, refreshJti);
 
+            // ✅ NEW: LICENSE + CONCURRENT CHECK (2nd gate — OTP may take 30 sec)
+            // ✅ LICENSE CHECK — specific error messages
+            LicenseService.CachedLicense lic = licenseService.getCached();
+            if (lic.status == com.dmsBackend.license.entity.LicenseStatus.NOT_ACTIVATED) {
+                logger.error("❌ Login blocked: license not activated");
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new ErrorResponse(
+                                "LICENSE_NOT_ACTIVATED: No license found. Please activate the product first."));
+            }
+
+            if (lic.status == com.dmsBackend.license.entity.LicenseStatus.EXPIRED) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new ErrorResponse(
+                                "LICENSE_EXPIRED: License has expired. System is in read-only mode. Contact vendor."));
+            }
+
+            if (lic.status == com.dmsBackend.license.entity.LicenseStatus.REVOKED) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new ErrorResponse(
+                                "LICENSE_REVOKED: License has been revoked. Contact vendor."));
+            }
+
+            if (lic.status == com.dmsBackend.license.entity.LicenseStatus.INVALID) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(new ErrorResponse(
+                                "LICENSE_INVALID: License data is corrupted or tampered. Contact vendor."));
+            }
+            if (!licenseService.canLogin()) {
+//                LicenseService.CachedLicense lic = licenseService.getCached();
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                        .body(new ErrorResponse(
+                                "Maximum concurrent users reached (" + lic.maxConcurrent + "). " +
+                                        "Please try again later."));
+            }
             // Create new session
             UserSession newSession = new UserSession();
             newSession.setEmployee(employee);

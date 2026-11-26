@@ -1,5 +1,6 @@
 package com.dmsBackend.config;
 
+import com.dmsBackend.license.filter.LicenseFilter;
 import com.dmsBackend.security.CustomUserDetailService;
 import com.dmsBackend.security.JwtFilter;
 import com.dmsBackend.security.RoleApiAuthorizationFilter;
@@ -27,14 +28,17 @@ public class SecurityConfig {
     private final CustomUserDetailService userDetailsService;
     private final RoleApiAuthorizationFilter roleApiAuthorizationFilter;
 
+    private final LicenseFilter licenseFilter;
+
     public SecurityConfig(
             JwtFilter jwtFilter,
             CustomUserDetailService userDetailsService,
-            RoleApiAuthorizationFilter roleApiAuthorizationFilter
-    ) {
+            RoleApiAuthorizationFilter roleApiAuthorizationFilter,
+            LicenseFilter licenseFilter) {
         this.jwtFilter = jwtFilter;
         this.userDetailsService = userDetailsService;
         this.roleApiAuthorizationFilter = roleApiAuthorizationFilter;
+        this.licenseFilter = licenseFilter;
     }
 
     private static final String[] AUTH_WHITELIST = {
@@ -60,7 +64,8 @@ public class SecurityConfig {
                                 "/api/change-password", "/api/send-otp",
                                 "/api/upload/**", "/error",
                                 "/languageMaster/getAll/**",
-                                "/api/dashboard/getAllCount/**"
+                                "/api/dashboard/getAllCount/**",
+                                "/license/**"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )
@@ -69,8 +74,7 @@ public class SecurityConfig {
                 )
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(roleApiAuthorizationFilter, JwtFilter.class)
-                .userDetailsService(userDetailsService);
-
+                .addFilterAfter(licenseFilter, RoleApiAuthorizationFilter.class);
         return http.build();
     }
 
@@ -95,5 +99,7 @@ public class SecurityConfig {
         source.registerCorsConfiguration("/**", configuration);
         return source;
     }
+
+
 
 }
