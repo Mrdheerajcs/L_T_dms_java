@@ -7,6 +7,7 @@ import com.dmsBackend.entity.*;
 
 import java.io.*;
 
+import com.dmsBackend.exception.DocumentLockedException;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.service.*;
 import com.dmsBackend.utils.*;
@@ -80,6 +81,9 @@ public class DocumentController {
 
     @Autowired
     private LtfsRetrieveFiles ltfsRetrieveFiles;
+
+    @Autowired
+    private DocumentLockService documentLockService;
 
     @Autowired
     private  DocumentActivityReportService documentActivityReportService;
@@ -261,20 +265,20 @@ public class DocumentController {
     }
 
     // Update the approval status of a document
-    @PatchMapping("/{id}/approval-status")
-    public ResponseEntity<DocumentHeader> updateApprovalStatus(
-            @PathVariable Integer id,
-            @RequestParam("status") DocApprovalStatus status,
-            @RequestParam(value = "rejectionReason", required = false) String rejectionReason,HttpServletRequest request) {
-
-        log.info("API CALL → Update Document Approval Status | id={} status={}", id, status);
-
-        documentDetailsService.updateDetailStatus(id, status, rejectionReason,request);
-
-        log.info("SUCCESS → Document Approval Status Updated | id={} status={}", id, status);
-
-        return new ResponseEntity<>(HttpStatus.OK);
-    }
+//    @PatchMapping("/{id}/approval-status")
+//    public ResponseEntity<DocumentHeader> updateApprovalStatus(
+//            @PathVariable Integer id,
+//            @RequestParam("status") DocApprovalStatus status,
+//            @RequestParam(value = "rejectionReason", required = false) String rejectionReason,HttpServletRequest request) {
+//
+//        log.info("API CALL → Update Document Approval Status | id={} status={}", id, status);
+//
+//        documentDetailsService.updateDetailStatus(id, status, rejectionReason,request);
+//
+//        log.info("SUCCESS → Document Approval Status Updated | id={} status={}", id, status);
+//
+//        return new ResponseEntity<>(HttpStatus.OK);
+//    }
 
 
     // Update the active status of a document
@@ -1490,4 +1494,110 @@ public class DocumentController {
                     ));
         }
     }
+
+
+    @PostMapping("/{headerId}/checkout")
+    public ResponseEntity<?> checkoutDocument(@PathVariable Integer headerId) {
+        log.info("API CALL → Checkout Document | headerId={}", headerId);
+        try {
+            DocumentHeader h = documentLockService.checkout(headerId);
+            return ResponseEntity.ok(documentLockService.toLockInfo(h));
+        } catch (DocumentLockedException e) {
+            Map<String, Object> body = new HashMap<>();
+            body.put("message", e.getMessage());
+            body.put("lockedBy", e.getLockedByName());
+            body.put("since", e.getSince());
+            log.warn("Checkout refused | headerId={} lockedBy={}", headerId, e.getLockedByName());
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+        } catch (ResponseStatusException e) {
+            Map<String, Object> body = new HashMap<>();
+            body.put("message", e.getReason());
+            return ResponseEntity.status(e.getStatusCode()).body(body);
+        }
+    }
+
+    @PostMapping("/{headerId}/cancel-checkout")
+    public ResponseEntity<?> cancelCheckout(@PathVariable Integer headerId) {
+        log.info("API CALL → Cancel Checkout | headerId={}", headerId);
+        try {
+            documentLockService.cancelCheckout(headerId);
+            return ResponseEntity.ok(Map.of("released", true));
+        } catch (ResponseStatusException e) {
+            Map<String, Object> body = new HashMap<>();
+            body.put("message", e.getReason());
+            return ResponseEntity.status(e.getStatusCode()).body(body);
+        }
+    }
+
+    // Own pending documents + (if enabled) pending documents of the same department.
+    // With dms.sharing.department-editing=false this returns exactly what
+    // /pending/employee/{id} returns today.
+    @GetMapping("/pending/shared")
+    public ResponseEntity<List<DocumentHeader>> getPendingOwnAndShared() {
+        Employee emp = currentUser.getCurrentEmployeeOrThrow();
+        log.info("API CALL → Get Pending Own + Shared | employeeId={}", emp.getId());
+
+        List<DocumentHeader> result =
+                new ArrayList<>(documentHeaderService.getAllPendingByEmployeeId(emp.getId()));
+
+        if (documentLockService.isDepartmentSharingEnabled() && emp.getDepartment() != null) {
+            Set<Integer> seen = new HashSet<>();
+            result.forEach(h -> seen.add(h.getId()));
+            for (DocumentHeader h : documentHeaderService.getPendingDocumentsByDepartment(emp.getDepartment().getId())) {
+                if (seen.add(h.getId())) result.add(h);
+            }
+        }
+        return ResponseEntity.ok(result);
+    }
+
+
+// ---------- (D) REPLACE the existing updateApprovalStatus method with this ----------
+
+    // Update the approval status of a document
+    @PatchMapping("/{id}/approval-status")
+    public ResponseEntity<?> updateApprovalStatus(
+            @PathVariable Integer id,
+            @RequestParam("status") DocApprovalStatus status,
+            @RequestParam(value = "rejectionReason", required = false) String rejectionReason,
+            HttpServletRequest request) {
+
+        log.info("API CALL → Update Document Approval Status | id={} status={}", id, status);
+
+        try {
+            documentDetailsService.updateDetailStatus(id, status, rejectionReason, request);
+        } catch (DocumentLockedException e) {
+            Map<String, Object> body = new HashMap<>();
+            body.put("message", "This document is being edited by " + e.getLockedByName()
+                    + ". Please approve after they check it in.");
+            body.put("lockedBy", e.getLockedByName());
+            body.put("since", e.getSince());
+            log.warn("Approval refused, document locked | id={} lockedBy={}", id, e.getLockedByName());
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+        }
+
+        log.info("SUCCESS → Document Approval Status Updated | id={} status={}", id, status);
+
+        return new ResponseEntity<>(HttpStatus.OK);
+    }
+
+
+
+
+    @GetMapping("/{headerId}/change-history")
+    public ResponseEntity<List<DocumentsAuditLog>> getChangeHistory(@PathVariable Integer headerId) {
+        log.info("API CALL → Get Change History | headerId={}", headerId);
+
+        // 1. Get all filtered logs (excluding View/Download)
+        List<DocumentsAuditLog> logs = documentsAuditLogService.findByDocumentId(headerId);
+
+        // 2. Dynamically filter based on the database role of the currently logged-in user
+        List<DocumentsAuditLog> filteredLogs = documentsAuditLogService.filterLogsByRole(logs);
+
+        log.info("SUCCESS → Retrieved {} change-history rows", filteredLogs.size());
+        return ResponseEntity.ok(filteredLogs);
+    }
+
+
+
+
 }

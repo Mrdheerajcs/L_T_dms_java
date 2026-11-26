@@ -13,4 +13,9 @@ public interface DocumentsAuditLogRepository extends JpaRepository<DocumentsAudi
 
 
     List<DocumentsAuditLog> findByCreatedAtBetween(LocalDateTime start, LocalDateTime end);
+
+
+    List<DocumentsAuditLog> findByDocumentIdOrderByCreatedAtDesc(Integer documentId);
+
+
 }

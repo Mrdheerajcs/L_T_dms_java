@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 @Slf4j
 @Service
@@ -62,6 +63,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     @Autowired
     private BranchMasterService branchMasterService;
+
+    @Autowired
+    private DocumentLockService documentLockService;
 
     @Autowired
     private CurrentUser currentUser;
@@ -529,6 +533,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         }
     }
 
+
+
     @Transactional
     @Override
     public ApiResponse<MessageResponse> updateDocumentWithFiles(
@@ -587,6 +593,32 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                         log.error("Document not found for update | documentId={}", documentHeader.getId());
                         return new ResourceNotFoundException("Document not found with id " + documentHeader.getId());
                     });
+
+            // 🔒 NEW: refuse the update if someone ELSE holds an active lock.
+            // Unlocked documents (all existing ones) pass straight through.
+            if (documentLockService.isLockedByAnother(existingDocument, empObj)) {
+                String lockedBy = existingDocument.getCheckedOutByName();
+                log.warn("Update refused, document {} is locked by {}", existingDocument.getId(), lockedBy);
+                msg.setMsg("This document is checked out by " + lockedBy + ". Please try again later.");
+
+                auditLogUtil.logDocumentAction(
+                        empObj,
+                        "UploadDocument",
+                        "Update",
+                        "Failure",
+                        existingDocument.getId(),
+                        null,
+                        Map.of("reason", "Locked by " + lockedBy),
+                        request
+                );
+
+                return ResponseUtils.createFailureResponse(
+                        msg,
+                        new TypeReference<>() {},
+                        "Document locked by " + lockedBy,
+                        HttpStatus.CONFLICT.value()
+                );
+            }
 
             // 3️⃣ MOVE WAITING ROOM FILES TO DOCUMENT STORAGE (for new waiting room files in update)
             if (!waitingRoomIdsInRequest.isEmpty()) {
@@ -665,6 +697,9 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             existingDocument.setDocumentDetails(updatedFiles);
             existingDocument.setApprovalStatus(DocApprovalStatus.PENDING);
 
+            // 🔒 NEW: check-in, release the lock as part of the same save
+            documentLockService.releaseOnEntity(existingDocument);
+
             // 8️⃣ Save
             DocumentHeader header = documentHeaderRepository.save(existingDocument);
             msg.setMsg("Document updated successfully");
@@ -711,7 +746,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 documentMetadataRepository.deleteAllById(deletedMetaDataIds);
             }
 
-            docHeaderStatusService.recalcAndUpdateHeaderStatus(header, empObj.getEmail());
+            docHeaderStatusService.recalcAndUpdateHeaderStatus(header, empObj.getName());
 
             // 9️⃣ Update waiting room status to MOVED for new waiting room files
             if (!waitingRoomIdsInRequest.isEmpty()) {
@@ -750,6 +785,13 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             return ResponseUtils.createSuccessResponse(msg, new TypeReference<>() {});
 
         } catch (Exception ex) {
+
+            // ✅ FIX: the inner @Transactional call (updateFileDetails) already marked the
+            // transaction rollback-only. Because we swallow the exception and return a normal
+            // response, tell Spring explicitly to roll back so the commit does not throw
+            // UnexpectedRollbackException (HTTP 500).
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+
             log.error("FAILED → Update Document With Files | documentId={} reason={}",
                     documentHeader.getId(), ex.getMessage(), ex);
 
@@ -768,7 +810,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     "Failure",
                     documentHeader.getId(),
                     null,
-                    Map.of("error", ex.getMessage()),
+                    Map.of("error", String.valueOf(ex.getMessage())),
                     request
             );
 
@@ -780,6 +822,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             );
         }
     }
+
+
 
     //Update Document Active Status (Soft Delete)
     @Override

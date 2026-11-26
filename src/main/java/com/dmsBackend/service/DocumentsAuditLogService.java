@@ -14,4 +14,8 @@ public interface DocumentsAuditLogService {
 
     ApiResponse<List<DocumentsAuditLog>> getLogsBetweenDates(LocalDateTime start, LocalDateTime end);
 
+    List<DocumentsAuditLog> findByDocumentId(Integer documentId);
+    public List<DocumentsAuditLog> filterLogsByRole(List<DocumentsAuditLog> logs);
+
+
 }

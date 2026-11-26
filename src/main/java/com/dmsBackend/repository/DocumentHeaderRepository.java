@@ -2,9 +2,8 @@ package com.dmsBackend.repository;
 
 import com.dmsBackend.entity.*;
 import com.dmsBackend.response.DocumentResponse;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
-import org.springframework.data.jpa.repository.Query;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.*;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -833,6 +832,22 @@ AND (
             @Param("branch") BranchMaster branch,
             @Param("department") DepartmentMaster department
     );
+
+
+
+
+
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select h from DocumentHeader h where h.id = :id")
+    Optional<DocumentHeader> findByIdForUpdate(@Param("id") Integer id);
+
+    @Modifying
+    @Query("update DocumentHeader h set h.checkedOut = false, h.checkedOutBy = null, " +
+            "h.checkedOutByName = null, h.checkedOutOn = null, h.lockExpiresOn = null " +
+            "where h.checkedOut = true and h.lockExpiresOn < :now")
+    int releaseExpiredLocks(@Param("now") Timestamp now);
+
 
 
 

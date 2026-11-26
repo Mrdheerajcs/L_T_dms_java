@@ -125,6 +125,22 @@ public class DocumentHeader {
     @Column(name = "is_active", nullable = false)
     private boolean active;
 
+    // ───── 🔒 NEW: Check-out / Check-in (group editing lock) ─────
+    @Column(name = "checked_out")
+    private Boolean checkedOut = false;
+
+    @Column(name = "checked_out_by")
+    private Integer checkedOutBy;          // employee id of lock owner
+
+    @Column(name = "checked_out_by_name")
+    private String checkedOutByName;       // for display, avoids a join
+
+    @Column(name = "checked_out_on")
+    private Timestamp checkedOutOn;
+
+    @Column(name = "lock_expires_on")
+    private Timestamp lockExpiresOn;
+
 
 
     // LTO Status Fields

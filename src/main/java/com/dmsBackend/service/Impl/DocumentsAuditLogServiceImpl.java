@@ -3,69 +3,53 @@ package com.dmsBackend.service.Impl;
 import com.dmsBackend.entity.DocumentsAuditLog;
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.repository.DocumentsAuditLogRepository;
-import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.response.ApiResponse;
 import com.dmsBackend.response.DocumentsAuditLogRequest;
-import com.dmsBackend.response.FileCompareResponse;
 import com.dmsBackend.service.DocumentsAuditLogService;
-import com.dmsBackend.service.EmployeeService;
 import com.dmsBackend.utils.CurrentUser;
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class DocumentsAuditLogServiceImpl implements DocumentsAuditLogService {
+
+    private static final Logger log = LoggerFactory.getLogger(DocumentsAuditLogServiceImpl.class);
+
     @Autowired
     DocumentsAuditLogRepository documentsAuditLogRpository;
+
     @Autowired
     @Lazy
     CurrentUser currentUser;
 
+    // ===== Role names from application.properties =====
+    @Value("${dms.roles.system-admin}")
+    private String systemAdminRole;
 
-//    @Autowired
-//    EmployeeService employeeService;
+    @Value("${dms.roles.branch-admin}")
+    private String branchAdminRole;
+
+    @Value("${dms.roles.department-admin}")
+    private String departmentAdminRole;
+
+    @Value("${dms.roles.user}")
+    private String userRole;
 
     @Override
     public List<DocumentsAuditLog> findAllDocumentsAuditLog() {
         return documentsAuditLogRpository.findAll();
     }
-
-
-
-
-
-//    public Employee getCurrentEmployeeOrThrow() {
-//        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-//
-//        String username = (authentication != null && authentication.isAuthenticated())
-//                ? authentication.getName()
-//                : null;
-//
-//        if (username == null) {
-//            throw new RuntimeException("Current user not found");
-//        }
-//
-//        Employee currentEmployee = employeeService.findByEmail(username);
-//        if (currentEmployee == null) {
-//            throw new RuntimeException("Current user not found");
-//        }
-//
-//        return currentEmployee;
-//    }
-
 
     @Override
     public ApiResponse<DocumentsAuditLog> createLog(DocumentsAuditLogRequest request) {
@@ -88,7 +72,6 @@ public class DocumentsAuditLogServiceImpl implements DocumentsAuditLogService {
             documentsAuditLog.setIpAddress(request.getIpAddress());
             documentsAuditLog.setUniqueId(request.getUniqueId());
 
-            // ✅ Directly assign Map
             if (request.getDetailsJson() != null) {
                 documentsAuditLog.setDetailsJson(request.getDetailsJson());
             }
@@ -122,4 +105,57 @@ public class DocumentsAuditLogServiceImpl implements DocumentsAuditLogService {
         );
     }
 
+    @Override
+    public List<DocumentsAuditLog> findByDocumentId(Integer documentId) {
+        return documentsAuditLogRpository
+                .findByDocumentIdOrderByCreatedAtDesc(documentId)
+                .stream()
+                .filter(l -> {
+                    String a = l.getActivity() == null ? "" : l.getActivity();
+                    return !a.equalsIgnoreCase("View") && !a.equalsIgnoreCase("Download");
+                })
+                .toList();
+    }
+
+    // Filters logs based on the current user's role (role names come from application.properties)
+    @Override
+    public List<DocumentsAuditLog> filterLogsByRole(List<DocumentsAuditLog> logs) {
+        try {
+            Employee currentEmployee = currentUser.getCurrentEmployeeOrThrow();
+            String roleName = currentEmployee.getRole().getRole() != null
+                    ? currentEmployee.getRole().getRole()
+                    : userRole;
+
+            if (systemAdminRole.equalsIgnoreCase(roleName)) {
+                // Admin sees everything
+                return logs;
+
+            } else if (branchAdminRole.equalsIgnoreCase(roleName)) {
+                // Branch Admin sees logs of their branch
+                Integer userBranchId = currentEmployee.getBranch() != null
+                        ? currentEmployee.getBranch().getId() : null;
+                return logs.stream()
+                        .filter(l -> l.getBranchId() != null && l.getBranchId().equals(userBranchId))
+                        .collect(Collectors.toList());
+
+            } else if (departmentAdminRole.equalsIgnoreCase(roleName)) {
+                // Department Admin sees logs of their department
+                Integer userDeptId = currentEmployee.getDepartment() != null
+                        ? currentEmployee.getDepartment().getId() : null;
+                return logs.stream()
+                        .filter(l -> l.getDepartmentId() != null && l.getDepartmentId().equals(userDeptId))
+                        .collect(Collectors.toList());
+
+            } else {
+                // Normal user sees only their own actions
+                Integer userId = currentEmployee.getId();
+                return logs.stream()
+                        .filter(l -> l.getEmployeeId() != null && l.getEmployeeId().equals(userId))
+                        .collect(Collectors.toList());
+            }
+        } catch (Exception e) {
+            log.warn("filterLogsByRole failed, returning empty list: {}", e.getMessage());
+            return List.of();
+        }
+    }
 }

@@ -2,6 +2,7 @@ package com.dmsBackend.service.Impl;
 
 import com.dmsBackend.ArchiveCodes.ArchiveJob;
 import com.dmsBackend.entity.*;
+import com.dmsBackend.exception.DocumentLockedException;
 import com.dmsBackend.exception.ResourceNotFoundException;
 import com.dmsBackend.repository.*;
 import com.dmsBackend.response.*;
@@ -96,6 +97,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     private final DocHeaderStatusService docHeaderStatusService;
 
     private final DocHelper docHelper;
+
+    @Autowired
+    private DocumentLockService documentLockService;
 
 
 
@@ -882,6 +886,8 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
         log.info("SUCCESS → Saved {} file details for header {}", files.size(), header.getId());
     }
 
+
+
     @Override
     @Transactional
     public void updateDetailStatus(Integer detailId, DocApprovalStatus newStatus, String reason, HttpServletRequest request) {
@@ -894,6 +900,15 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                     log.error("Document detail not found | detailId={}", detailId);
                     return new ResourceNotFoundException("Detail not found");
                 });
+
+        // 🔒 NEW: do not approve/reject while someone else has the document checked out.
+        // Unlocked documents (all existing ones) pass straight through.
+        DocumentHeader lockHeader = d.getDocumentHeader();
+        if (lockHeader != null && documentLockService.isLockedByAnother(lockHeader, empObj)) {
+            log.warn("Status change refused | detailId={} headerId={} lockedBy={}",
+                    detailId, lockHeader.getId(), lockHeader.getCheckedOutByName());
+            throw new DocumentLockedException(lockHeader.getCheckedOutByName(), lockHeader.getCheckedOutOn());
+        }
 
         DocApprovalStatus old = d.getStatus();
         if (old == newStatus) {
@@ -908,11 +923,11 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             // Update document detail
             d.setStatus(newStatus);
             d.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
-            d.setUpdatedBy(empObj.getEmail());
+            d.setUpdatedBy(empObj.getName());
 
             if (newStatus == DocApprovalStatus.APPROVED) {
                 d.setApprovedOn(new Timestamp(System.currentTimeMillis()));
-                d.setApprovedBy(empObj.getEmail());
+                d.setApprovedBy(empObj.getName());
                 d.setRejectionReason(null);
             } else if (newStatus == DocApprovalStatus.REJECTED) {
                 d.setApprovedOn(null);
@@ -931,7 +946,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
             // Recalculate header status
             DocumentHeader header = d.getDocumentHeader();
-            docHeaderStatusService.recalcAndUpdateHeaderStatus(header, empObj.getEmail());
+            docHeaderStatusService.recalcAndUpdateHeaderStatus(header, empObj.getName());
 
             // Map entity to proper response object for audit
             DocumentDetailsResponse fileDetail = new DocumentDetailsResponse();
@@ -1018,6 +1033,7 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             throw ex;
         }
     }
+
 
 
 //    @Transactional
@@ -1138,11 +1154,13 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 //    }
 
 
+
+
     @Transactional
     @Override
     public List<DocumentDetails> updateFileDetails(
             CategoryMaster categoryMaster,
-            YearMaster yearMaster, // fallback year if file.yearId is null
+            YearMaster yearMaster,
             DocumentHeader documentHeader,
             List<DocumentSaveRequest.FilePathVersion> filePaths,
             String version,
@@ -1152,19 +1170,22 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 documentHeader.getId(), filePaths.size(), updatePaths);
 
         if (filePaths == null || filePaths.isEmpty()) {
-            log.error("File paths must not be empty");
             throw new IllegalArgumentException("File paths must not be empty.");
         }
 
         List<DocumentDetails> oldFiles = documentDetailsRepository.findByDocumentHeaderId(documentHeader.getId());
         List<DocumentDetails> updatedFiles = new ArrayList<>();
 
+        // 🧾 BEFORE snapshot
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("fileCount", oldFiles.size());
+        before.put("files", oldFiles.stream().map(DocumentDetails::getDocName).toList());
+
         String branch = sanitizeSegment(documentHeader.getEmployee().getBranch().getName());
         String department = sanitizeSegment(documentHeader.getEmployee().getDepartment().getName());
         String category = sanitizeSegment(categoryMaster.getName());
         String defaultYear = sanitizeSegment(yearMaster.getName());
 
-        // Map new files by filename
         Map<String, DocumentSaveRequest.FilePathVersion> newFilesMap = filePaths.stream()
                 .collect(Collectors.toMap(
                         f -> Paths.get(f.getPath()).getFileName().toString(),
@@ -1172,77 +1193,12 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                         (a, b) -> b
                 ));
 
-        // ✅ 1. Process existing DB files
-//        for (DocumentDetails oldFile : oldFiles) {
-//
-//            if (ArchiveJob.Status.ARCHIVED.name().equals(oldFile.getArchivalStatus())) {
-//                log.info("📌 Skipping archived file: {}", oldFile.getPath());
-//                updatedFiles.add(oldFile);
-//                continue;
-//            }
-//
-//            DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(oldFile.getDocName());
-//
-//            if (newFile == null) {
-//                // Case 4: File deleted (local)
-//                Path oldLocalPath = Paths.get(documentStoragePath, oldFile.getPath());
-//                try {
-//                    Files.deleteIfExists(oldLocalPath);
-//                    log.info("🗑️ Deleted local file: {}", oldLocalPath);
-//                } catch (Exception e) {
-//                    throw new RuntimeException("Failed to delete local file: " + oldLocalPath, e);
-//                }
-//                documentDetailsRepository.delete(oldFile);
-//                continue;
-//            }
-//
-//            String newFileName = Paths.get(newFile.getPath()).getFileName().toString();
-//
-//            // Resolve year per file
-//            YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
-//                    .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
-//
-//            // Regenerate path
-//            String newRelativePath = generateNewPath(branch, department, newYearMaster, categoryMaster, newFile.getVersion(), newFileName);
-//
-//            boolean pathChanged = !oldFile.getPath().equals(newRelativePath);
-//            boolean versionChanged = !oldFile.getVersion().equals(newFile.getVersion());
-//            boolean yearChanged = !oldFile.getYearMaster().getId().equals(newFile.getYearId());
-//
-//            if (pathChanged || versionChanged || yearChanged) {
-//                // Case 2: Move locally
-//                Path oldLocalPath = Paths.get(documentStoragePath, oldFile.getPath());
-//                Path newLocalDir = Paths.get(documentStoragePath, newRelativePath).getParent();
-//
-//                try {
-//                    Files.createDirectories(newLocalDir); // ensure dir exists
-//                    Files.move(oldLocalPath, newLocalDir.resolve(newFileName), StandardCopyOption.REPLACE_EXISTING);
-//                    log.info("📂 Moved local file: {} → {}", oldLocalPath, newRelativePath);
-//                } catch (Exception e) {
-//                    throw new RuntimeException("Failed to move local file: " + oldLocalPath + " → " + newRelativePath, e);
-//                }
-//
-//                oldFile.setPath(newRelativePath);
-//                oldFile.setVersion(newFile.getVersion());
-//                oldFile.setDocName(newFileName);
-//                oldFile.setYearMaster(newYearMaster);
-//            } else {
-//                // Case 1: No change
-//                log.info("✅ Unchanged file: {}", oldFile.getPath());
-//            }
-//
-//            oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
-//            documentDetailsRepository.save(oldFile);
-//            updatedFiles.add(oldFile);
-//        }
-
-        // ✅ 2. Process new files
-
-        // ✅ 1. Process existing DB files
         for (DocumentDetails oldFile : oldFiles) {
-
             if (ArchiveJob.Status.ARCHIVED.name().equals(oldFile.getArchivalStatus())) {
-                log.info("📌 Skipping archived file: {}", oldFile.getPath());
+                updatedFiles.add(oldFile);
+                continue;
+            }
+            if (oldFile.getStatus() == DocApprovalStatus.APPROVED) {
                 updatedFiles.add(oldFile);
                 continue;
             }
@@ -1250,89 +1206,59 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
             DocumentSaveRequest.FilePathVersion newFile = newFilesMap.get(oldFile.getDocName());
 
             if (newFile == null) {
-                // Case 4: File deleted (local)
+                // Deleted
                 Path oldLocalPath = Paths.get(documentStoragePath, oldFile.getPath());
                 try {
                     Files.deleteIfExists(oldLocalPath);
-                    log.info("🗑️ Deleted local file: {}", oldLocalPath);
                 } catch (Exception e) {
-                    log.error("FAILED → Delete local file | path={} reason={}",
-                            oldLocalPath, e.getMessage(), e);
                     throw new RuntimeException("Failed to delete local file: " + oldLocalPath, e);
                 }
                 documentDetailsRepository.delete(oldFile);
-                log.info("Deleted file record from DB | detailId={}", oldFile.getId());
-                continue;
+                continue; // Skip adding to updatedFiles
             }
 
             String newFileName = Paths.get(newFile.getPath()).getFileName().toString();
-
-            // Resolve year per file
             YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
-                    .orElseThrow(() -> {
-                        log.error("YearMaster not found | yearId={}", newFile.getYearId());
-                        return new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId());
-                    });
+                    .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId()));
 
-            // Regenerate path
             String newRelativePath = generateNewPath(branch, department, newYearMaster, categoryMaster, newFile.getVersion(), newFileName);
 
             boolean pathChanged = !oldFile.getPath().equals(newRelativePath);
-            boolean versionChanged = !oldFile.getVersion().equals(newFile.getVersion());
-            boolean yearChanged = !oldFile.getYearMaster().getId().equals(newFile.getYearId());
+            boolean versionChanged = !Objects.equals(oldFile.getVersion(), newFile.getVersion());
+            boolean yearChanged = newFile.getYearId() != null && oldFile.getYearMaster() != null && oldFile.getYearMaster().getId().longValue() != newFile.getYearId().longValue();
 
             if (pathChanged || versionChanged || yearChanged) {
-                // Case 2: Move locally
                 Path oldLocalPath = Paths.get(documentStoragePath, oldFile.getPath());
-                Path newLocalDir = Paths.get(documentStoragePath, newRelativePath).getParent();
-
+                Path newLocalPath = Paths.get(documentStoragePath, newRelativePath);
                 try {
-                    Files.createDirectories(newLocalDir); // ensure dir exists
-                    Files.move(oldLocalPath, newLocalDir.resolve(newFileName), StandardCopyOption.REPLACE_EXISTING);
-                    log.info("📂 Moved local file: {} → {}", oldLocalPath, newRelativePath);
+                    if (Files.exists(oldLocalPath)) {
+                        Files.createDirectories(newLocalPath.getParent());
+                        Files.move(oldLocalPath, newLocalPath, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    oldFile.setPath(newRelativePath);
+                    oldFile.setVersion(newFile.getVersion());
+                    oldFile.setDocName(newFileName);
+                    oldFile.setYearMaster(newYearMaster);
                 } catch (Exception e) {
-                    log.error("FAILED → Move local file | from={} to={} reason={}",
-                            oldLocalPath, newRelativePath, e.getMessage(), e);
-                    throw new RuntimeException("Failed to move local file: " + oldLocalPath + " → " + newRelativePath, e);
+                    throw new RuntimeException("Failed to move local file", e);
                 }
-
-                oldFile.setPath(newRelativePath);
-                oldFile.setVersion(newFile.getVersion());
-                oldFile.setDocName(newFileName);
-                oldFile.setYearMaster(newYearMaster);
-
-                log.debug("Updated file metadata | detailId={} newPath={} newVersion={}",
-                        oldFile.getId(), newRelativePath, newFile.getVersion());
-            } else {
-                // Case 1: No change
-                log.debug("✅ Unchanged file: {}", oldFile.getPath());
             }
-
             oldFile.setUpdatedOn(new Timestamp(System.currentTimeMillis()));
             documentDetailsRepository.save(oldFile);
             updatedFiles.add(oldFile);
         }
 
-        // ✅ 2. Process new files (including waiting room files)
-        log.debug("Processing {} new file entries", filePaths.size());
-
         for (DocumentSaveRequest.FilePathVersion newFile : filePaths) {
             String fileName = Paths.get(newFile.getPath()).getFileName().toString();
-
-            boolean existsInDb = updatedFiles.stream()
-                    .anyMatch(f -> f.getDocName().equals(fileName) && f.getVersion().equals(newFile.getVersion()));
+            boolean existsInDb = updatedFiles.stream().anyMatch(f -> f.getDocName().equals(fileName) && f.getVersion().equals(newFile.getVersion()));
 
             if (!existsInDb) {
-                // Case 3: New file → only add DB entry (file already moved in moveWaitingRoomFilesToDocumentStorage)
                 YearMaster newYearMaster = yearMasterRepository.findById(Math.toIntExact(newFile.getYearId()))
-                        .orElseThrow(() -> {
-                            log.error("YearMaster not found | yearId={}", newFile.getYearId());
-                            return new ResourceNotFoundException("YearMaster not found with id " + newFile.getYearId());
-                        });
+                        .orElseThrow(() -> new ResourceNotFoundException("YearMaster not found"));
 
                 DocumentDetails documentDetails = new DocumentDetails();
                 documentDetails.setDocName(fileName);
-                documentDetails.setPath(newFile.getPath()); // use provided path (already moved to document storage)
+                documentDetails.setPath(newFile.getPath());
                 documentDetails.setVersion(newFile.getVersion());
                 documentDetails.setDocumentHeader(documentHeader);
                 documentDetails.setYearMaster(newYearMaster);
@@ -1342,45 +1268,62 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
                 documentDetails.setMimeType(newFile.getMimeType());
                 documentDetails.setFileType(newFile.getFileType());
 
-                // Handle waiting room reference for new files in update
                 if (Boolean.TRUE.equals(newFile.getIsWaitingRoomFile()) && newFile.getWaitingRoomId() != null) {
-                    WaitingRoom waitingRoom = waitingRoomRepository.findById(newFile.getWaitingRoomId())
-                            .orElseThrow(() -> {
-                                log.error("Waiting room not found | waitingRoomId={}", newFile.getWaitingRoomId());
-                                return new ResourceNotFoundException("Waiting room not found with ID: " + newFile.getWaitingRoomId());
-                            });
+                    WaitingRoom waitingRoom = waitingRoomRepository.findById(newFile.getWaitingRoomId()).orElseThrow();
                     documentDetails.setWaitingRoomId(waitingRoom);
-                    log.debug("Associated waiting room file | waitingRoomId={} fileName={}",
-                            newFile.getWaitingRoomId(), fileName);
                 }
 
-                documentDetails.setCreatedOn(new Timestamp(System.currentTimeMillis()));
+                Employee actor = currentUser.getCurrentEmployeeOrThrow();
+                Timestamp nowTs = new Timestamp(System.currentTimeMillis());
+                documentDetails.setCreatedOn(nowTs);
+                documentDetails.setCreatedBy(actor.getName());
+                documentDetails.setUpdatedOn(nowTs);
+                documentDetails.setUpdatedBy(actor.getName());
 
                 documentDetailsRepository.save(documentDetails);
                 updatedFiles.add(documentDetails);
-
-                documentActivityReportService.logAction(
-                        documentHeader,
-                        documentDetails,
-                        ActionTypeForReport.UPLOAD,
-                        "SUCCESS",
-                        currentUser.getCurrentEmployeeOrThrow(),
-                        null, // request not available here
-                        Map.of(
-                                "version", documentDetails.getVersion(),
-                                "fileSize", documentDetails.getFileSizeBytes()
-                        )
-                );
-
-                log.info("➕ Added new file entry (DB only): {}", newFile.getPath());
             }
         }
 
-        log.info("SUCCESS → Updated file details | headerId={} totalFiles={}",
-                documentHeader.getId(), updatedFiles.size());
+        // 🧾 THE IMPORTANT PART: AFTER snapshot
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("fileCount", updatedFiles.size());
+        after.put("files", updatedFiles.stream().map(DocumentDetails::getDocName).toList());
+
+        // Group it all into ONE row per update
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("field", "document");
+        summary.put("before", before);
+        summary.put("after", after);
+
+        // Log the overall document update with the before/after file lists
+        logChange(documentHeader.getId(), documentHeader.getTitle(), "Update", null, summary);
 
         return updatedFiles;
     }
+
+
+    private void logChange(Integer headerId, String documentName, String activity,
+                           Integer detailsId, Map<String, Object> details) {
+        try {
+            Employee actor = currentUser.getCurrentEmployeeOrThrow();
+            DocumentsAuditLogRequest req = new DocumentsAuditLogRequest();
+            req.setFormName("Document");
+            req.setActivity(activity);
+            req.setStatus("Success");
+            req.setDocumentId(headerId);
+            req.setDocumentName(documentName);
+            req.setDocumentDetailsId(detailsId);
+            req.setEmployeeId(actor.getId());
+            req.setDetailsJson(details);
+            documentsAuditLogService.createLog(req);
+        } catch (Exception e) {
+            log.warn("Audit log write failed (non-fatal) | activity={} reason={}", activity, e.getMessage());
+        }
+    }
+
+
+
 
 
 
