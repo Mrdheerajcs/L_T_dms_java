@@ -162,4 +162,14 @@ public class DocumentHeader {
     @Column(name = "lto_error")
     private String ltoError;
 
+    // ===== Operator Manuals (notice board) =====
+    @Column(name = "operator_manual", nullable = false)
+    private Boolean operatorManual = false;
+
+    @Column(name = "operator_manual_on")
+    private Timestamp operatorManualOn;
+
+    @Column(name = "operator_manual_by")
+    private String operatorManualBy;
+
 }

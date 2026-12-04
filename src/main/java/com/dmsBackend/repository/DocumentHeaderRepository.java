@@ -849,6 +849,10 @@ AND (
     int releaseExpiredLocks(@Param("now") Timestamp now);
 
 
+    List<DocumentHeader> findByOperatorManualTrueOrderByOperatorManualOnDesc();
+
+
+
 
 
 }
