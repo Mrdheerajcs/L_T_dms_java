@@ -78,4 +78,7 @@ public interface UserSessionRepository extends JpaRepository<UserSession, Long> 
 
     @Query("SELECT COUNT(DISTINCT us.employee.id) FROM UserSession us WHERE us.active = true")
     long countDistinctActiveUsers();
+
+    @Query("SELECT COUNT(us) > 0 FROM UserSession us WHERE us.employee.id = :employeeId AND us.active = true")
+    boolean isEmployeeActive(@Param("employeeId") Integer employeeId);
 }
