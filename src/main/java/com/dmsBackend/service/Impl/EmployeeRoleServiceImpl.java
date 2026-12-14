@@ -1,13 +1,16 @@
 package com.dmsBackend.service.Impl;
 
+import com.dmsBackend.entity.EmpRoleLog;
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.EmployeeRole;
 import com.dmsBackend.entity.RoleMaster;
 import com.dmsBackend.exception.ResourceNotFoundException;
+import com.dmsBackend.repository.EmpRoleLogRepository;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.repository.EmployeeRoleRepository;
 import com.dmsBackend.repository.RoleMasterRepository;
 import com.dmsBackend.response.AllEmployeeRoleResponse;
+import com.dmsBackend.response.EmpRoleLogResponse;
 import com.dmsBackend.response.EmployeeRoleResponse;
 import com.dmsBackend.service.EmployeeRoleService;
 import com.dmsBackend.service.EmployeeService;
@@ -15,6 +18,7 @@ import com.dmsBackend.utils.AuditLogUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.stereotype.Service;
@@ -39,6 +43,9 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
     @Autowired
     private EmployeeRepository employeeRepository;
+
+    @Autowired
+    private EmpRoleLogRepository empRoleLogRepository;
 
     @Autowired
     private AuditLogUtil auditLogUtil;
@@ -82,7 +89,7 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
     // ======================= CREATE OR UPDATE EMPLOYEE ROLE =======================
     @Override
     @Transactional
-    public EmployeeRole createOrUpdateEmployeeRole(Integer empId, Integer roleId, HttpServletRequest request) {
+    public EmployeeRole createOrUpdateEmployeeRole(Integer empId, Integer roleId, Timestamp expiryDate, HttpServletRequest request) {
 
         log.info("API CALL → Create/Update Employee Role | employeeId={} roleId={}", empId, roleId);
 
@@ -205,6 +212,18 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
             log.info("SUCCESS → Employee Role Created/Updated | employeeId={} employeeName={} role={}",
                     empId, emp.getName(), role.getRole());
+
+            boolean isTemp = expiryDate != null;
+
+            EmpRoleLog log = new EmpRoleLog();
+            log.setEmpId(empId);
+            log.setRoleId(roleId);
+            log.setTemporary(isTemp);
+            log.setAssignedAt(new Timestamp(System.currentTimeMillis()));
+            log.setExpiresAt(expiryDate); // Agar permanent hai toh null jayega
+            log.setAssignedBy(currentEmployee.getId());
+
+            empRoleLogRepository.save(log);
 
             return result;
 
@@ -344,6 +363,18 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
 
             Map<String, Object> finalAuditData = new HashMap<>(previousData);
             finalAuditData.put("newRoles", updatedActiveRoles);
+
+            if (!isActive) {
+                // Log table update karo ki manually remove hua
+                Optional<EmpRoleLog> logOpt = empRoleLogRepository.findFirstByEmpIdAndRoleIdAndRemovedAtIsNullOrderByAssignedAtDesc(empId, roleId);
+                if (logOpt.isPresent()) {
+                    EmpRoleLog log = logOpt.get();
+                    log.setRemovedAt(new Timestamp(System.currentTimeMillis()));
+                    log.setRemovedBy(updatedByEmployee.getId());
+                    log.setRemovalReason("MANUAL");
+                    empRoleLogRepository.save(log);
+                }
+            }
 
             auditLogUtil.logAction(
                     currentEmployee,
@@ -538,5 +569,60 @@ public class EmployeeRoleServiceImpl implements EmployeeRoleService {
         log.info("SUCCESS → Retrieved {} Employees for Branch ID: {}", responses.size(), branchId);
 
         return responses;
+    }
+
+
+
+    @Scheduled(cron = "0 0 0 * * ?") // Har raat 12 baje
+    @Transactional
+    public void autoRemoveExpiredRoles() {
+        log.info("⏰ Checking for expired temporary roles...");
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+        List<EmpRoleLog> expiredRoles = empRoleLogRepository.findExpiredTemporaryRoles(now);
+
+        for (EmpRoleLog logEntry : expiredRoles) {
+            // 1. EmpRole table se deactivate karo
+            Optional<EmployeeRole> empRoleOpt = employeeRoleRepository.findByEmpId_IdAndRoleId_Id(logEntry.getEmpId(), logEntry.getRoleId());
+            if (empRoleOpt.isPresent()) {
+                EmployeeRole er = empRoleOpt.get();
+                er.setActive(false);
+                er.setUpdatedOn(now);
+                employeeRoleRepository.save(er);
+            }
+
+            // 2. Log update karo
+            logEntry.setRemovedAt(now);
+            logEntry.setRemovalReason("EXPIRED");
+            empRoleLogRepository.save(logEntry);
+
+            log.info("Role expired and removed automatically | EmpId: {}, RoleId: {}", logEntry.getEmpId(), logEntry.getRoleId());
+        }
+    }
+
+
+    @Override
+    public List<EmpRoleLogResponse> getEmployeeRoleHistory(Integer empId) {
+        List<EmpRoleLog> history = empRoleLogRepository.findByEmpIdOrderByAssignedAtDesc(empId);
+
+        return history.stream().map(log -> {
+            EmpRoleLogResponse res = new EmpRoleLogResponse();
+            res.setId(log.getId());
+            res.setEmpId(log.getEmpId());
+            res.setRoleId(log.getRoleId());
+
+            // Role ka naam nikalne ke liye RoleMaster repository use karo
+            roleMasterRepository.findById(log.getRoleId()).ifPresent(role ->
+                    res.setRoleName(role.getRole())
+            );
+
+            res.setTemporary(log.isTemporary());
+            res.setAssignedAt(log.getAssignedAt());
+            res.setExpiresAt(log.getExpiresAt());
+            res.setRemovedAt(log.getRemovedAt());
+            res.setAssignedBy(log.getAssignedBy());
+            res.setRemovedBy(log.getRemovedBy());
+            res.setRemovalReason(log.getRemovalReason());
+            return res;
+        }).collect(Collectors.toList());
     }
 }

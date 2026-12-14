@@ -18,6 +18,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import com.dmsBackend.repository.DocumentLegalHoldRepository;
+import com.dmsBackend.entity.LegalHoldStatus;
+
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -34,6 +37,8 @@ public class LtoRetentionProcessor {
     private final LtoHeaderDetailProcessor headerProcessor;
     private final P5RequestResponceRepository p5RequestResponceRepository;
     private final P5ArchiveApiService p5ArchiveApiService;
+    private final DocumentLegalHoldRepository legalHoldRepository;
+
 
     private final RetentionPolicyRepository retentionPolicyRepository;
 
@@ -74,6 +79,11 @@ public void processAsync(Long jobId) {
                         policy.getDepartment() != null ? policy.getDepartment().getId() : null,
                         policy.getCategory() != null ? policy.getCategory().getId() : null
                 );
+
+        details = details.stream()
+                .filter(detail -> !legalHoldRepository.existsByDocumentHeaderIdAndStatus(
+                        detail.getDocumentHeader().getId(), LegalHoldStatus.ACTIVE))
+                .collect(Collectors.toList());
 
         if (details.isEmpty()) {
             log.info("No details found for job, completing job.");

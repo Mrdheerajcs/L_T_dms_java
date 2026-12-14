@@ -1,4 +1,4 @@
-package com.dmsBackend.license.tools;
+package com.dmsBackend.license.tool;
 
 import java.io.File;
 import java.io.FileOutputStream;

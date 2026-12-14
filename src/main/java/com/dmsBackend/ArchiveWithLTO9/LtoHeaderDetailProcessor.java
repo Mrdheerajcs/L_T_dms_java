@@ -12,6 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import com.dmsBackend.repository.DocumentLegalHoldRepository;
+import com.dmsBackend.entity.LegalHoldStatus;
 
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
@@ -27,6 +29,7 @@ public class LtoHeaderDetailProcessor {
     private final LtoRetentionJobRepository jobRepo;
     private final LocalFileTransferService fileService;
     private final RetentionPolicyRepository retentionPolicyRepository;
+    private final DocumentLegalHoldRepository legalHoldRepository;
 
 //    for p5
     private final P5ArchiveApiService p5ArchiveApiService;
@@ -43,6 +46,11 @@ public class LtoHeaderDetailProcessor {
             List<DocumentDetails> details,
             LtoRetentionJob job
     ) {
+
+        if (legalHoldRepository.existsByDocumentHeaderIdAndStatus(header.getId(), LegalHoldStatus.ACTIVE)) {
+            log.warn("Skipping archival for Header ID={} as it is under Legal Hold", header.getId());
+            return;
+        }
 
         boolean headerFailed = false;
 

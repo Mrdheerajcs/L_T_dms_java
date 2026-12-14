@@ -1,5 +1,6 @@
 package com.dmsBackend.controller;
 
+import com.dmsBackend.entity.EmpRoleLog;
 import com.dmsBackend.entity.Employee;
 import com.dmsBackend.entity.EmployeeRole;
 import com.dmsBackend.exception.ResourceNotFoundException;
@@ -12,12 +13,15 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.web.bind.annotation.*;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 
 @RestController
@@ -84,17 +88,29 @@ public class EmployeeRoleController {
     public ResponseEntity<EmployeeRole> assignRole(
             @RequestParam Integer empId,
             @RequestParam Integer roleId,
+            @RequestParam(required = false) String expiryDate, // 👈 String liya
             HttpServletRequest request) {
 
-        log.info("Assign role request | EmpId={} | RoleId={}", empId, roleId);
+        log.info("Assign role request | EmpId={} | RoleId={} | ExpiryDate={}", empId, roleId, expiryDate);
+
+        Timestamp parsedExpiryDate = null;
+        if (expiryDate != null && !expiryDate.isEmpty()) {
+            try {
+                // ISO 8601 string ko Timestamp mein convert kar rahe hain
+                Instant instant = Instant.parse(expiryDate);
+                parsedExpiryDate = Timestamp.from(instant);
+            } catch (Exception e) {
+                log.warn("Invalid date format received: {}", expiryDate);
+                // Optionally throw error or ignore
+            }
+        }
 
         EmployeeRole result =
-                employeeRoleService.createOrUpdateEmployeeRole(empId, roleId, request);
+                employeeRoleService.createOrUpdateEmployeeRole(empId, roleId, parsedExpiryDate, request);
 
         log.info("Role assigned successfully | EmpId={} | RoleId={}", empId, roleId);
         return ResponseEntity.ok(result);
     }
-
     @GetMapping("/employee/{employeeId}")
     public EmployeeRoleResponse getEmployeeWithRoles(@PathVariable Integer employeeId) {
 
@@ -138,5 +154,13 @@ public class EmployeeRoleController {
 
         log.info("Employees found for BranchId={}: {}", branchId, response.size());
         return ResponseEntity.ok(response);
+    }
+
+
+    @GetMapping("/history/{empId}")
+    public ResponseEntity<List<EmpRoleLogResponse>> getEmployeeRoleHistory(@PathVariable Integer empId) {
+        log.info("Fetching role history | EmployeeId={}", empId);
+        List<EmpRoleLogResponse> history = employeeRoleService.getEmployeeRoleHistory(empId);
+        return ResponseEntity.ok(history);
     }
 }
