@@ -79,6 +79,9 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
     @Autowired
     private WaitingRoomRepository waitingRoomRepository;
 
+    @Autowired
+    private DocumentMetadataRepository documentMetadataRepository; // 🆕 file-level metadata
+
 
     @Value("${document.sftp.host}") private String sftpHost;
     @Value("${document.sftp.port}") private int sftpPort;
@@ -1949,6 +1952,21 @@ public class DocumentDetailsServiceImpl implements DocumentDetailsService {
 
                 documentDetailsRepository.save(detail);
                 log.debug("Saved file detail | fileName={} detailId={}", fileName, detail.getId());
+
+                // 🆕 file-level metadata (only if the user added some for this file)
+                if (fp.getMetadata() != null) {
+                    for (DocumentSaveRequest.MetadataRequest r : fp.getMetadata()) {
+                        if (r.getKey() == null || r.getKey().isBlank()) continue;
+                        DocumentMetadata meta = new DocumentMetadata();
+                        meta.setDocumentHeader(header);
+                        meta.setDocumentDetailsId(detail.getId());
+                        meta.setMetaKey(r.getKey().trim());
+                        meta.setMetaValue(r.getValue());
+                        meta.setDataType(r.getDataType() == null ? "STRING" : r.getDataType());
+                        meta.setCreatedOn(now);
+                        documentMetadataRepository.save(meta);
+                    }
+                }
 
                 documentActivityReportService.logAction(
                         header,

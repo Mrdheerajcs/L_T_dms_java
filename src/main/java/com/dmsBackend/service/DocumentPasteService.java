@@ -182,6 +182,7 @@ public class DocumentPasteService {
                 h = documentHeaderRepository.save(h);
 
                 // files: copy bytes on disk + new detail rows
+                Map<Integer, Integer> detailIdMap = new HashMap<>(); // 🆕 old file id -> new file id
                 for (DocumentDetails d : toCopy) {
                     Path from = sources.get(d);
                     String yearName = d.getYearMaster() != null ? d.getYearMaster().getName() : "unknown";
@@ -220,6 +221,7 @@ public class DocumentPasteService {
                     n.setCreatedBy(actor);
                     n.setUpdatedBy(actor);
                     documentDetailsRepository.save(n);
+                    detailIdMap.put(d.getId(), n.getId()); // 🆕
 
                     Map<String, Object> info = new HashMap<>();
                     info.put("source", "COPY");
@@ -230,10 +232,18 @@ public class DocumentPasteService {
 
                 // metadata
                 for (DocumentMetadata m : safe(src.getMetadataList())) {
+                    // 🆕 a file's metadata goes to the COPY of that file; if the file was not copied, skip it
+                    Integer newDetailId = null;
+                    if (m.getDocumentDetailsId() != null) {
+                        newDetailId = detailIdMap.get(m.getDocumentDetailsId());
+                        if (newDetailId == null) continue;
+                    }
                     DocumentMetadata nm = new DocumentMetadata();
+                    nm.setDocumentDetailsId(newDetailId); // 🆕
                     nm.setDocumentHeader(h);
                     nm.setMetaKey(m.getMetaKey());
                     nm.setMetaValue(m.getMetaValue());
+                    nm.setDataType(m.getDataType()); // 🆕 keep the type when a record is copied
                     nm.setCreatedOn(now);
                     h.getMetadataList().add(nm);
                 }

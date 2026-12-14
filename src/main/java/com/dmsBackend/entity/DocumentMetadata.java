@@ -6,10 +6,6 @@ import lombok.Data;
 
 import java.sql.Timestamp;
 
-import jakarta.persistence.*;
-import lombok.Data;
-import java.sql.Timestamp;
-
 @Entity
 @Table(
         name = "document_metadata",
@@ -36,6 +32,14 @@ public class DocumentMetadata {
 
     @Column(name = "meta_value")
     private String metaValue;
+
+    // 🆕 STRING | INTEGER | FLOAT | DATE  (old rows are STRING)
+    @Column(name = "data_type", nullable = false, length = 10)
+    private String dataType = "STRING";
+
+    // 🆕 empty = metadata of the DOCUMENT; filled = metadata of ONE FILE (id of that document_details row)
+    @Column(name = "document_details_id")
+    private Integer documentDetailsId;
 
     @Column(name = "created_on")
     private Timestamp createdOn;

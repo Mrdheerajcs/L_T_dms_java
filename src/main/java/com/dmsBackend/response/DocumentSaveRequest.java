@@ -60,6 +60,9 @@ public class DocumentSaveRequest {
         private Integer waitingRoomId; // Add this
         private Boolean isWaitingRoomFile; // Add this
 
+        // 🆕 metadata of this ONE file (null = not sent, keep what is saved)
+        private List<MetadataRequest> metadata;
+
         public Integer getPageCounts() {
             return pageCounts;
         }
@@ -138,6 +141,7 @@ public class DocumentSaveRequest {
         private long id;
         private String key;
         private String value;
+        private String dataType; // 🆕 STRING | INTEGER | FLOAT | DATE  (empty = STRING)
     }
 
 }

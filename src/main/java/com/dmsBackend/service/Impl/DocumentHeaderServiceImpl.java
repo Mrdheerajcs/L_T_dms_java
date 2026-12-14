@@ -8,6 +8,7 @@ import com.dmsBackend.service.*;
 import com.dmsBackend.utils.AuditLogUtil;
 import com.dmsBackend.utils.CurrentUser;
 import com.dmsBackend.utils.DocHelper;
+import com.dmsBackend.utils.MetadataTypeUtil; // 🆕
 import com.dmsBackend.utils.ResponseUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.servlet.http.HttpServletRequest;
@@ -189,6 +190,10 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         List<Integer> waitingRoomIdsToRollback = new ArrayList<>();
 
         try {
+            // 🆕 check metadata types BEFORE anything is saved (bad value -> clear message, nothing saved)
+            MetadataTypeUtil.prepare(req.getMetadata());
+            MetadataTypeUtil.prepareFiles(req.getFilePaths()); // 🆕 file-level metadata
+
             // 1️⃣ Resolve full employee
             DocumentHeader header = req.getDocumentHeader();
             Employee emp = employeeRepository.findById(header.getEmployee().getId())
@@ -269,6 +274,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                     meta.setDocumentHeader(savedHeader);
                     meta.setMetaKey(m.getKey().trim());
                     meta.setMetaValue(m.getValue());
+                    meta.setDataType(m.getDataType() == null ? "STRING" : m.getDataType()); // 🆕
                     meta.setCreatedOn(now);
 
                     metaList.add(meta);
@@ -553,6 +559,10 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
         List<Integer> waitingRoomIdsToRollback = new ArrayList<>();
 
         try {
+            // 🆕 check metadata types BEFORE anything is changed
+            MetadataTypeUtil.prepare(metadata);
+            MetadataTypeUtil.prepareFiles(filePaths); // 🆕 file-level metadata
+
             // ✅ Extract waiting room IDs for rollback tracking
             List<Integer> waitingRoomIdsInRequest = filePaths.stream()
                     .filter(fp -> fp.getWaitingRoomId() != null)
@@ -708,10 +718,16 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             if (metadata != null) {
                 log.debug("Processing {} metadata entries for update", metadata.size());
 
+                // 🆕 rows that belong to a FILE are not touched here (handled below)
+                List<DocumentMetadata> fileLevelRows = existingDocument.getMetadataList()
+                        .stream()
+                        .filter(m -> m.getDocumentDetailsId() != null)
+                        .collect(Collectors.toList());
+
                 Map<Long, DocumentMetadata> existingMap =
                         existingDocument.getMetadataList()
                                 .stream()
-                                .filter(m -> m.getId() != null)
+                                .filter(m -> m.getId() != null && m.getDocumentDetailsId() == null) // 🆕 document rows only
                                 .collect(Collectors.toMap(DocumentMetadata::getId, m -> m));
 
                 List<DocumentMetadata> finalList = new ArrayList<>();
@@ -725,6 +741,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                         DocumentMetadata meta = existingMap.get(m.getId());
                         meta.setMetaKey(m.getKey().trim());
                         meta.setMetaValue(m.getValue());
+                        meta.setDataType(m.getDataType() == null ? "STRING" : m.getDataType()); // 🆕
                         finalList.add(meta);
                     } else {
                         // ✅ INSERT new metadata
@@ -732,6 +749,7 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                         meta.setDocumentHeader(existingDocument);
                         meta.setMetaKey(m.getKey().trim());
                         meta.setMetaValue(m.getValue());
+                        meta.setDataType(m.getDataType() == null ? "STRING" : m.getDataType()); // 🆕
                         meta.setCreatedOn(new Timestamp(System.currentTimeMillis()));
                         finalList.add(meta);
                     }
@@ -739,7 +757,11 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
                 existingDocument.getMetadataList().clear();
                 existingDocument.getMetadataList().addAll(finalList);
+                existingDocument.getMetadataList().addAll(fileLevelRows); // 🆕 keep the file rows
             }
+
+            // 🆕 FILE-LEVEL metadata: replace the rows of every file that sent a list
+            applyFileMetadata(existingDocument, updatedFiles, filePaths);
 
             if (deletedMetaDataIds != null && !deletedMetaDataIds.isEmpty()) {
                 log.debug("Deleting {} metadata entries", deletedMetaDataIds.size());
@@ -2323,5 +2345,51 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
             return Collections.emptyList();
         }
         return documentDetailsRepository.findByDocumentIdAndIsDuplicateTrue(originalDoc);
+    }
+
+    // 🆕 ---------------------------------------------------------------------------
+    //  File-level metadata (update). A row with documentDetailsId belongs to ONE file.
+    //  - rows of files that no longer exist are removed
+    //  - an APPROVED file is locked, its metadata is not changed
+    //  - a file that sent a metadata list gets exactly that list
+    //  - a file that sent nothing (null) keeps what it has
+    // ---------------------------------------------------------------------------
+    private void applyFileMetadata(DocumentHeader doc,
+                                   List<DocumentDetails> updatedFiles,
+                                   List<DocumentSaveRequest.FilePathVersion> filePaths) {
+        if (updatedFiles == null) return;
+
+        Set<Integer> liveIds = updatedFiles.stream()
+                .map(DocumentDetails::getId).filter(Objects::nonNull).collect(Collectors.toSet());
+        doc.getMetadataList().removeIf(m -> m.getDocumentDetailsId() != null
+                && !liveIds.contains(m.getDocumentDetailsId()));
+
+        if (filePaths == null) return;
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
+        for (DocumentDetails d : updatedFiles) {
+            if (d.getId() == null || d.getStatus() == DocApprovalStatus.APPROVED) continue;
+
+            DocumentSaveRequest.FilePathVersion fp = filePaths.stream()
+                    .filter(f -> f.getPath() != null
+                            && Paths.get(f.getPath()).getFileName().toString().equals(d.getDocName()))
+                    .findFirst().orElse(null);
+            if (fp == null || fp.getMetadata() == null) continue;
+
+            final Integer detailId = d.getId();
+            doc.getMetadataList().removeIf(m -> detailId.equals(m.getDocumentDetailsId()));
+
+            for (DocumentSaveRequest.MetadataRequest r : fp.getMetadata()) {
+                if (r.getKey() == null || r.getKey().isBlank()) continue;
+                DocumentMetadata meta = new DocumentMetadata();
+                meta.setDocumentHeader(doc);
+                meta.setDocumentDetailsId(detailId);
+                meta.setMetaKey(r.getKey().trim());
+                meta.setMetaValue(r.getValue());
+                meta.setDataType(r.getDataType() == null ? "STRING" : r.getDataType());
+                meta.setCreatedOn(now);
+                doc.getMetadataList().add(meta);
+            }
+        }
     }
 }
