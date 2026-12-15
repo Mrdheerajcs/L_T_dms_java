@@ -33,14 +33,22 @@ public class DocumentLegalHoldController {
     }
 
     @PostMapping("/release/{holdId}")
-    public ResponseEntity<?> releaseHold(
-            @PathVariable Long holdId
-    ) {
-        Integer releasedBy = 1; // TODO: from session
+    public ResponseEntity<?> releaseHold(@PathVariable Long holdId) {
+        Integer releasedBy = 1; // TODO: current user
 
         try {
             DocumentLegalHold hold = legalHoldService.releaseHold(holdId, releasedBy);
-            return ResponseEntity.ok(hold);
+
+            // 🔥 Entity ke bajaye simple Map return karein
+            Map<String, Object> response = new java.util.HashMap<>();
+            response.put("id", hold.getId());
+            response.put("status", hold.getStatus());
+            response.put("releasedOn", hold.getReleasedOn());
+            response.put("releasedBy", hold.getReleasedBy());
+            response.put("documentHeaderId", hold.getDocumentHeader() != null ? hold.getDocumentHeader().getId() : null);
+            response.put("message", "Legal hold released successfully");
+
+            return ResponseEntity.ok(response);
         } catch (IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

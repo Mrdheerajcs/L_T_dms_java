@@ -340,13 +340,8 @@ public class DocumentController {
 
     // Get all approved documents for a specific employee
     @GetMapping("/approved/employee/{employeeId}")
-    public ResponseEntity<List<DocumentHeader>> getAllApprovedByEmployeeId(@PathVariable Integer employeeId) {
-        log.info("API CALL → Get Approved Documents By Employee | employeeId={}", employeeId);
-
-        List<DocumentHeader> approvedDocuments = documentHeaderService.getAllApprovedByEmployeeId(employeeId);
-
-        log.info("SUCCESS → Retrieved {} approved documents for employee ID: {}", approvedDocuments.size(), employeeId);
-
+    public ResponseEntity<List<Map<String, Object>>> getAllApprovedByEmployeeId(@PathVariable Integer employeeId) {
+        List<Map<String, Object>> approvedDocuments = documentHeaderService.getAllApprovedByEmployeeId(employeeId);
         return new ResponseEntity<>(approvedDocuments, HttpStatus.OK);
     }
 
@@ -400,16 +395,9 @@ public class DocumentController {
 
     // Get all approved documents updated by an employee
     @GetMapping("/approvedByEmp")
-    public ResponseEntity<List<DocumentHeader>> getApprovedByEmployee(
+    public ResponseEntity<List<Map<String, Object>>> getApprovedByEmployee(
             @RequestHeader("employeeId") Integer employeeId) {
-
-        log.info("API CALL → Get Approved Documents By Action Employee | employeeId={}", employeeId);
-
-        List<DocumentHeader> approvedDocuments =
-                documentHeaderService.findAllApprovedByActionEmployeeId(employeeId);
-
-        log.info("SUCCESS → Retrieved {} approved documents by action employee ID: {}", approvedDocuments.size(), employeeId);
-
+        List<Map<String, Object>> approvedDocuments = documentHeaderService.findAllApprovedByActionEmployeeId(employeeId);
         return ResponseEntity.ok(approvedDocuments);
     }
 

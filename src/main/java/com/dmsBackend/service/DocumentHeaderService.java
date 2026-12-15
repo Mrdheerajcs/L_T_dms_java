@@ -60,7 +60,7 @@ public interface DocumentHeaderService {
 
     List<DocumentHeader> getAllPending();
 
-    List<DocumentHeader> getAllApprovedByEmployeeId(Integer employeeId);
+    List<Map<String, Object>> getAllApprovedByEmployeeId(Integer employeeId);
 
     List<DocumentHeader> getAllRejectedByEmployeeId(Integer employeeId);
 
@@ -71,7 +71,7 @@ public interface DocumentHeaderService {
     //  Admin
     List<DocumentHeader> findAllRejectedByActionEmployeeId(Integer employeeId);
 
-    List<DocumentHeader> findAllApprovedByActionEmployeeId(Integer employeeId);
+    List<Map<String, Object>> findAllApprovedByActionEmployeeId(Integer employeeId);
 
      List<DocumentHeader> findAllTrashApprovedByEmployeeId(Integer employeeId);
 

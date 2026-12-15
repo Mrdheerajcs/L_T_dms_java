@@ -45,6 +45,8 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     private final DocumentHeaderRepository documentHeaderRepository;
     private final CategoryMasterRepository categoryMasterRepository;
+    @Autowired
+    private DocumentLegalHoldRepository legalHoldRepository;
 
     @Autowired
     private PDFGenerator pdfGenerator;
@@ -1045,43 +1047,28 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
 
     //Find All Approved Document For User
     @Override
-    public List<DocumentHeader> getAllApprovedByEmployeeId(Integer employeeId) {
+    public List<Map<String, Object>> getAllApprovedByEmployeeId(Integer employeeId) {
         log.info("API CALL → Get Approved Documents By Employee | employeeId={}", employeeId);
 
-        List<DocumentHeader> headers =
-                documentHeaderRepository.findAllApprovedByEmployeeId(employeeId);
+        List<DocumentHeader> headers = documentHeaderRepository.findAllApprovedByEmployeeId(employeeId);
 
         headers.forEach(header -> {
             if (header.getDocumentDetails() != null) {
-
-                // 1️⃣ Keep ONLY APPROVED details
                 List<DocumentDetails> approvedOnly = header.getDocumentDetails()
                         .stream()
-                        .filter(d ->
-                                d.getStatus() == DocApprovalStatus.APPROVED &&
-                                        Boolean.FALSE.equals(d.getIsDeleted())
-                        )
+                        .filter(d -> d.getStatus() == DocApprovalStatus.APPROVED && Boolean.FALSE.equals(d.getIsDeleted()))
                         .collect(Collectors.toList());
 
-                // 2️⃣ Group by version (your existing logic)
                 List<DocumentDetails> rearranged = approvedOnly.stream()
-                        .collect(Collectors.groupingBy(
-                                DocumentDetails::getVersion,
-                                LinkedHashMap::new,
-                                Collectors.toList()
-                        ))
-                        .values()
-                        .stream()
-                        .flatMap(List::stream)
-                        .collect(Collectors.toList());
+                        .collect(Collectors.groupingBy(DocumentDetails::getVersion, LinkedHashMap::new, Collectors.toList()))
+                        .values().stream().flatMap(List::stream).collect(Collectors.toList());
 
                 header.setDocumentDetails(rearranged);
             }
         });
 
-        log.info("SUCCESS → Retrieved {} approved documents for employee ID: {}", headers.size(), employeeId);
-
-        return headers;
+        // 🔥 NAYA CODE: Headers ko Map mein convert karein aur Legal Hold check karein
+        return headers.stream().map(this::mapHeaderWithLegalHold).collect(Collectors.toList());
     }
 
     //Find All Reject Document For User
@@ -1200,36 +1187,27 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
     }
 
     @Override
-    public List<DocumentHeader> findAllApprovedByActionEmployeeId(Integer employeeId) {
+    public List<Map<String, Object>> findAllApprovedByActionEmployeeId(Integer employeeId) {
         log.info("API CALL → Find Approved Documents By Action Employee | employeeId={}", employeeId);
 
         Employee employee = employeeRepository.findById(employeeId)
-                .orElseThrow(() -> {
-                    log.error("Employee not found | employeeId={}", employeeId);
-                    return new IllegalArgumentException("Employee not found with ID: " + employeeId);
-                });
+                .orElseThrow(() -> new IllegalArgumentException("Employee not found with ID: " + employeeId));
 
         String role = employee.getRole().getRole();
+        List<DocumentHeader> headers = new ArrayList<>();
 
         if ("ADMIN".equalsIgnoreCase(role)) {
-            log.debug("Admin role - fetching all approved documents");
-            return documentHeaderRepository.findApprovedHeadersForAdmin();
-
+            headers = documentHeaderRepository.findApprovedHeadersForAdmin();
         } else if ("BRANCH ADMIN".equalsIgnoreCase(role)) {
-            log.debug("Branch Admin role - fetching approved documents for branch: {}", employee.getBranch().getId());
-            return documentHeaderRepository.findApprovedHeadersByBranch(
-                    employee.getBranch()
-            );
-
+            headers = documentHeaderRepository.findApprovedHeadersByBranch(employee.getBranch());
         } else if ("DEPARTMENT ADMIN".equalsIgnoreCase(role)) {
-            log.debug("Department Admin role - fetching approved documents for department: {}", employee.getDepartment().getId());
-            return documentHeaderRepository.findApprovedHeadersByDepartment(
-                    employee.getDepartment()
-            );
+            headers = documentHeaderRepository.findApprovedHeadersByDepartment(employee.getDepartment());
+        } else {
+            throw new IllegalArgumentException("Unauthorized role for fetching approved documents.");
         }
 
-        log.error("Unauthorized role for fetching approved documents | role={}", role);
-        throw new IllegalArgumentException("Unauthorized role for fetching approved documents.");
+        // 🔥 NAYA CODE: Headers ko Map mein convert karein aur Legal Hold check karein
+        return headers.stream().map(this::mapHeaderWithLegalHold).collect(Collectors.toList());
     }
 
     @Override
@@ -2391,5 +2369,36 @@ public class DocumentHeaderServiceImpl implements DocumentHeaderService {
                 doc.getMetadataList().add(meta);
             }
         }
+    }
+
+
+    private Map<String, Object> mapHeaderWithLegalHold(DocumentHeader header) {
+        // 1. Purane saare data ko Map mein daalein (ObjectMapper use karke)
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", header.getId());
+        map.put("title", header.getTitle());
+        map.put("fileNo", header.getFileNo());
+        map.put("subject", header.getSubject());
+        map.put("approvalStatus", header.getApprovalStatus());
+        map.put("createdOn", header.getCreatedOn());
+        map.put("active", header.isActive());
+        // Agar frontend ko documentDetails, employee, categoryMaster bhi chahiye toh yahan add karein:
+        map.put("documentDetails", header.getDocumentDetails());
+        map.put("employee", header.getEmployee());
+
+        // 2. Legal Hold ka data add karein
+        var activeHold = legalHoldRepository.findByDocumentHeaderIdAndStatus(
+                header.getId(), LegalHoldStatus.ACTIVE
+        );
+
+        if (activeHold.isPresent()) {
+            map.put("hasActiveLegalHold", true);
+            map.put("legalHoldId", activeHold.get().getId());
+        } else {
+            map.put("hasActiveLegalHold", false);
+            map.put("legalHoldId", null);
+        }
+
+        return map;
     }
 }
