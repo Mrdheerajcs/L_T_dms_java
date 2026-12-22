@@ -67,4 +67,7 @@ public class LtoRetentionJob {
     @Column(name = "failure_reason", length = 1000)
     private String failureReason;
 
+
+    @Column(name = "specific_document_header_id")
+    private Integer specificDocumentHeaderId;
 }

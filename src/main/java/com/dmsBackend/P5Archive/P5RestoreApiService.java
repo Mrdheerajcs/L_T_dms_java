@@ -1,13 +1,13 @@
 package com.dmsBackend.P5Archive;
 
 import com.dmsBackend.ArchiveWithLTO9.LtoRetentionJob;
-import com.dmsBackend.entity.ActionTypeForReport;
-import com.dmsBackend.entity.DocumentDetails;
-import com.dmsBackend.entity.DocumentHeader;
-import com.dmsBackend.entity.RetentionPolicy;
+import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.DocumentDetailsRepository;
+import com.dmsBackend.repository.DocumentLegalHoldRepository;
+import com.dmsBackend.repository.DocumentTransferLogRepository;
 import com.dmsBackend.repository.RetentionPolicyRepository;
 import com.dmsBackend.service.DocumentActivityReportService;
+import com.dmsBackend.service.DocumentTransferLogService;
 import com.dmsBackend.utils.CurrentUser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,7 +44,12 @@ public class P5RestoreApiService {
     private final RestTemplate restTemplate;
     private final P5ApiTransactionLogger txLogger;
 
+    private final DocumentLegalHoldRepository legalHoldRepository;
+
     private final CurrentUser currentUser;
+
+    private final DocumentTransferLogRepository transferLogRepository;
+    private final DocumentTransferLogService transferLogService;
 
     @Autowired
     private DocumentActivityReportService documentActivityReportService;
@@ -114,7 +119,6 @@ public class P5RestoreApiService {
             JsonNode response =
                     executePost(restoreTx, restoreRequest, relocateBasePath);
 
-            // ✅ HTTP 202 → IN PROGRESS
             if (restoreTx.getHttpStatus() == 202) {
 
                 String jobId = response.path("ID").asText(null);
@@ -129,9 +133,9 @@ public class P5RestoreApiService {
                 doc.setRestoredStatus(LtoRetentionJob.JobStatus.IN_PROGRESS.name());
                 doc.setRestoreJobId(jobId);
 
-
                 String hlpLog = "Server:";
                 String retriveLocation = hlpLog + "/" + doc.getPath();
+
                 documentActivityReportService.logAction(
                         doc.getDocumentHeader(),
                         doc,
@@ -145,16 +149,33 @@ public class P5RestoreApiService {
                         )
                 );
 
-            }
-            else {
-                // Safety (should not normally happen)
+                // 🔥 TRANSFER LOG — P5_RESTORE IN_PROGRESS
+                try {
+                    transferLogService.logTransfer(
+                            doc.getDocumentHeader(),
+                            doc,
+                            TransferOutletType.P5_RESTORE,
+                            policy.getArchiveName(),
+                            doc.getPath(),
+                            documentStoragePath + "/" + doc.getPath(),
+                            null,
+                            policy.getId(),
+                            policy.getArchiveName(),
+                            jobId,
+                            currentUser.getCurrentEmployeeOrThrow().getEmail(),
+                            currentUser.getCurrentEmployeeOrThrow().getId()
+                    );
+                } catch (Exception logEx) {
+                    log.warn("Failed to write restore transfer log (non-fatal): {}", logEx.getMessage());
+                }
+
+            } else {
                 doc.setRestored(false);
                 doc.setRestoredStatus(LtoRetentionJob.JobStatus.FAILED.name());
             }
 
         } catch (Exception ex) {
 
-            // ❌ Restore API failed
             doc.setRestored(false);
             doc.setRestoredStatus(LtoRetentionJob.JobStatus.FAILED.name());
         }
@@ -270,6 +291,7 @@ public class P5RestoreApiService {
             String hlpLog = "Server:";
             String retriveLocation = hlpLog + "/" + doc.getPath();
             String jobId = doc.getRestoreJobId();
+
             documentActivityReportService.logAction(
                     doc.getDocumentHeader(),
                     doc,
@@ -283,6 +305,9 @@ public class P5RestoreApiService {
                     )
             );
 
+            // 🔥 TRANSFER LOG — P5_RESTORE SUCCESS
+            updateRestoreTransferLog(doc.getRestoreJobId(), true, null);
+
             log.info("✅ File is ready to view for docname=\"{}\" path={}",
                     doc.getDocName(), restoredFile);
 
@@ -292,6 +317,9 @@ public class P5RestoreApiService {
             doc.setRestoredStatus(
                     LtoRetentionJob.JobStatus.FAILED.name()
             );
+
+            // 🔥 TRANSFER LOG — P5_RESTORE FAILED
+            updateRestoreTransferLog(doc.getRestoreJobId(), false, "Restored file not found on disk");
 
             log.warn("❌ File failed to view for docname=\"{}\" path={}",
                     doc.getDocName(), restoredFile);
@@ -506,6 +534,25 @@ public class P5RestoreApiService {
                                     "location", retriveLocation
                             )
                     );
+
+                    try {
+                        transferLogService.logTransfer(
+                                doc.getDocumentHeader(),
+                                doc,
+                                TransferOutletType.P5_RESTORE,
+                                policy.getArchiveName(),
+                                doc.getPath(),
+                                documentStoragePath + "/" + doc.getPath(),
+                                null,
+                                policy.getId(),
+                                policy.getArchiveName(),
+                                jobId,
+                                currentUser.getCurrentEmployeeOrThrow().getEmail(),
+                                currentUser.getCurrentEmployeeOrThrow().getId()
+                        );
+                    } catch (Exception logEx) {
+                        log.warn("Failed to write bulk restore transfer log (non-fatal): {}", logEx.getMessage());
+                    }
                 }
 
                 documentRepo.saveAll(documents);
@@ -526,12 +573,20 @@ public class P5RestoreApiService {
 
         for (DocumentDetails doc : filesToDelete) {
             try {
+                // 🔥 NAYA CHECK: Agar header pe active legal hold hai toh skip karein
+                Integer headerId = doc.getDocumentHeader().getId();
+                if (legalHoldRepository.existsByDocumentHeaderIdAndStatus(headerId, LegalHoldStatus.ACTIVE)) {
+                    log.info("⏭️ Skipping cleanup for docId={} headerId={} — under active legal hold",
+                            doc.getId(), headerId);
+                    continue;
+                }
+
                 String filePath = documentStoragePath + "/" + doc.getPath();
                 Path path = Path.of(filePath);
 
                 if (Files.exists(path)) {
                     Files.delete(path);
-                    System.out.println("Deleted file: " + filePath);
+                    log.info("🗑️ Deleted restored file: {}", filePath);
                 }
 
                 // Update DB flags
@@ -542,11 +597,10 @@ public class P5RestoreApiService {
                 documentRepo.save(doc);
 
             } catch (Exception e) {
-                System.err.println("Failed to delete file: " + doc.getDocName() + " - " + e.getMessage());
+                log.error("Failed to delete file: {} - {}", doc.getDocName(), e.getMessage());
             }
         }
     }
-
 
 
 
@@ -722,6 +776,21 @@ public class P5RestoreApiService {
 
 
 
-
+    private void updateRestoreTransferLog(String jobId, boolean success, String failureReason) {
+        if (jobId == null) return;
+        try {
+            List<DocumentTransferLog> logs = transferLogRepository.findByJobId(jobId);
+            if (!logs.isEmpty()) {
+                DocumentTransferLog latest = logs.get(logs.size() - 1);
+                if (success) {
+                    transferLogService.markSuccess(latest.getId(), null);
+                } else {
+                    transferLogService.markFailed(latest.getId(), failureReason);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to update restore transfer log (non-fatal): {}", e.getMessage());
+        }
+    }
 
 }

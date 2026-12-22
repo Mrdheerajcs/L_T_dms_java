@@ -54,9 +54,8 @@ public class LtoRetentionProcessor {
 public void processAsync(Long jobId) {
     log.info("🚀 Async job started for JobId={}", jobId);
 
-
-    LtoRetentionJob job =
-            jobRepo.findByIdWithPolicy(jobId).orElseThrow(() -> {
+    LtoRetentionJob job = jobRepo.findByIdWithPolicy(jobId)
+            .orElseThrow(() -> {
                 log.error("Job with JobId={} not found", jobId);
                 return new RuntimeException("Job not found");
             });
@@ -65,86 +64,80 @@ public void processAsync(Long jobId) {
 
     job.setStatus(LtoRetentionJob.JobStatus.IN_PROGRESS);
     job.setStartedOn(LocalDateTime.now());
-    log.info("Job status set to IN_PROGRESS and StartedOn time set");
 
     try {
         RetentionPolicy policy = job.getRetentionPolicy();
-        log.debug("Using retention policy: {}", policy);
 
-        List<DocumentDetails> details =
-                detailRepo.findApprovedDetailsWithinPeriod(
-                        policy.getFromDate(),
-                        policy.getToDate(),
-                        policy.getBranch() != null ? policy.getBranch().getId() : null,
-                        policy.getDepartment() != null ? policy.getDepartment().getId() : null,
-                        policy.getCategory() != null ? policy.getCategory().getId() : null
-                );
+        List<DocumentDetails> details = detailRepo.findApprovedDetailsWithinPeriod(
+                policy.getFromDate(),
+                policy.getToDate(),
+                policy.getBranch() != null ? policy.getBranch().getId() : null,
+                policy.getDepartment() != null ? policy.getDepartment().getId() : null,
+                policy.getCategory() != null ? policy.getCategory().getId() : null
+        );
 
+        // 🔥 CATCH-UP JOB FILTER: sirf us header ki files
+        if (job.getSpecificDocumentHeaderId() != null) {
+            details = details.stream()
+                    .filter(d -> d.getDocumentHeader().getId().equals(job.getSpecificDocumentHeaderId()))
+                    .collect(Collectors.toList());
+        }
+
+        // 🔥 Legal hold check (safety)
         details = details.stream()
-                .filter(detail -> !legalHoldRepository.existsByDocumentHeaderIdAndStatus(
-                        detail.getDocumentHeader().getId(), LegalHoldStatus.ACTIVE))
+                .filter(d -> !legalHoldRepository.existsByDocumentHeaderIdAndStatus(
+                        d.getDocumentHeader().getId(), LegalHoldStatus.ACTIVE))
                 .collect(Collectors.toList());
 
         if (details.isEmpty()) {
-            log.info("No details found for job, completing job.");
+            log.info("No details found for job (after filtering), completing job.");
             job.setStatus(LtoRetentionJob.JobStatus.COMPLETED);
             job.setCompletedOn(LocalDateTime.now());
             jobRepo.save(job);
-            log.info("Job completed successfully with no files to process");
             return;
         }
 
         log.info("Found {} document details to process", details.size());
 
-        Map<DocumentHeader, List<DocumentDetails>> grouped =
-                details.stream()
-                        .collect(Collectors.groupingBy(DocumentDetails::getDocumentHeader));
-
-        log.info("Grouped document details by header. Total headers: {}", grouped.size());
+        Map<DocumentHeader, List<DocumentDetails>> grouped = details.stream()
+                .collect(Collectors.groupingBy(DocumentDetails::getDocumentHeader));
 
         job.setTotalHeaders(grouped.size());
         job.setTotalFiles(details.size());
 
-        grouped.entrySet()
-                .parallelStream()
-                .forEach(entry -> {
-                    log.debug("Processing header: {}", entry.getKey());
-                    headerProcessor.processHeader(entry.getKey(), entry.getValue(), job);
-                });
+        grouped.entrySet().parallelStream().forEach(entry -> {
+            headerProcessor.processHeader(entry.getKey(), entry.getValue(), job);
+        });
 
         if (job.getFailedFiles() > 0 || job.getFailedHeaders() > 0) {
-            log.error("Job failed with {} failed files and {} failed headers", job.getFailedFiles(), job.getFailedHeaders());
             job.setStatus(LtoRetentionJob.JobStatus.FAILED);
             job.setFailureReason("Some files failed during archival");
         } else {
-            log.info("Job completed successfully. Deactivating retention policy.");
             job.setStatus(LtoRetentionJob.JobStatus.COMPLETED);
             job.setCompletedOn(LocalDateTime.now());
 
-            // ✅ deactivate policy ONLY if fully successful
-            policy.setIsActive(false);
-            log.info("Retention policy deactivated");
+            // 🔥 Catch-up job ke liye policy deactivate MAT karein
+            if (job.getSpecificDocumentHeaderId() == null) {
+                policy.setIsActive(false);
+                retentionPolicyRepository.save(policy);
+            }
         }
 
     } catch (Exception ex) {
-        if (ex.getMessage().contains("Tape Full")) {
-
+        if (ex.getMessage() != null && ex.getMessage().contains("Tape Full")) {
             job.setStatus(LtoRetentionJob.JobStatus.FAILED);
             job.setFailureReason("Tape Full");
-
             log.error("❌ Tape full. Insert new cartridge.");
         }
         log.error("Exception occurred during job processing: {}", ex.getMessage(), ex);
         job.setStatus(LtoRetentionJob.JobStatus.FAILED);
         job.setFailureReason(ex.getMessage());
-
     }
 
     job.setCompletedOn(LocalDateTime.now());
     jobRepo.save(job);
     log.info("Job with JobId={} completed. Final status: {}", jobId, job.getStatus());
 }
-
 
 //    for p5
 

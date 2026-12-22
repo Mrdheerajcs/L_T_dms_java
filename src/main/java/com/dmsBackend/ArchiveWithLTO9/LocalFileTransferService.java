@@ -1,13 +1,12 @@
 package com.dmsBackend.ArchiveWithLTO9;
 
-import com.dmsBackend.entity.ActionTypeForReport;
-import com.dmsBackend.entity.DocumentDetails;
-import com.dmsBackend.entity.RetentionPolicy;
+import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.DocumentDetailsRepository;
 import com.dmsBackend.repository.EmployeeRepository;
 import com.dmsBackend.repository.RetentionPolicyRepository;
 import com.dmsBackend.response.CartridgeInfo;
 import com.dmsBackend.service.DocumentActivityReportService;
+import com.dmsBackend.service.DocumentTransferLogService;
 import com.dmsBackend.utils.DetectCurrCartridge;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +40,9 @@ public class LocalFileTransferService {
 
     @Autowired
     private RetentionPolicyRepository retentionPolicyRepository;
+
+    @Autowired
+    private DocumentTransferLogService transferLogService;
 
     @Autowired
     private EmployeeRepository employeeRepository;
@@ -259,6 +261,8 @@ public class LocalFileTransferService {
         log.info("📦 CartridgeInfo = {}", cartridgeInfo);
         log.info("📦 Cartridge = {}", cartridgeInfo != null ? cartridgeInfo.getCartridge() : "NULL");
 
+        RetentionPolicy policy = retentionPolicyRepository.findById(job).orElse(null);
+
         try {
 
             // -------- LTO MOUNT CHECK --------
@@ -353,12 +357,29 @@ public class LocalFileTransferService {
             log.info("💾 Saving DocumentDetails...");
             detailRepo.save(detail);
 
+            // 🔥 TRANSFER LOG — SUCCESS
+            DocumentTransferLog logEntry = transferLogService.logTransfer(
+                    detail.getDocumentHeader(),
+                    detail,
+                    TransferOutletType.LTO,
+                    cartridgeInfo != null ? cartridgeInfo.getCartridge() : null,
+                    source.toString(),
+                    target.toString(),
+                    sourceHash,
+                    policy != null ? policy.getId() : null,
+                    policy != null ? policy.getArchiveName() : null,
+                    String.valueOf(job),
+                    policy != null && policy.getCreatedBy() != null
+                            ? employeeRepository.findById(policy.getCreatedBy()).map(Employee::getEmail).orElse("SYSTEM")
+                            : "SYSTEM",
+                    policy != null ? policy.getCreatedBy() : null
+            );
+            transferLogService.markSuccess(logEntry.getId(), null);
+
             log.info("📌 DocumentDetails saved");
 
             // -------- POLICY UPDATE --------
             log.info("🔍 Fetching RetentionPolicy for jobId={}", job);
-
-            RetentionPolicy policy = retentionPolicyRepository.findById(job).orElse(null);
 
             if (policy == null) {
                 log.warn("⚠️ RetentionPolicy NOT FOUND for jobId={}", job);
@@ -401,6 +422,28 @@ public class LocalFileTransferService {
             log.error("❌ ARCHIVE FAILED for DetailId={}", detail.getId(), ex);
 
             detail.setLtoStatus("FAILED");
+
+            // 🔥 TRANSFER LOG — FAILED
+            try {
+                DocumentTransferLog logEntry = transferLogService.logTransfer(
+                        detail.getDocumentHeader(),
+                        detail,
+                        TransferOutletType.LTO,
+                        cartridgeInfo != null ? cartridgeInfo.getCartridge() : null,
+                        detail.getPath(),
+                        null,
+                        null,
+                        policy != null ? policy.getId() : null,
+                        policy != null ? policy.getArchiveName() : null,
+                        String.valueOf(job),
+                        "SYSTEM",
+                        null
+                );
+                transferLogService.markFailed(logEntry.getId(), ex.getMessage());
+            } catch (Exception logEx) {
+                log.warn("Failed to write transfer log (non-fatal): {}", logEx.getMessage());
+            }
+
             detail.setLtoFailureReason(ex.getMessage());
 
             detailRepo.save(detail);
@@ -410,6 +453,5 @@ public class LocalFileTransferService {
             throw new RuntimeException(ex.getMessage(), ex);
         }
     }
-
 
 }

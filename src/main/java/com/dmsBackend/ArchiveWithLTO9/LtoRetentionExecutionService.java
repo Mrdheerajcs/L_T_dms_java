@@ -32,42 +32,42 @@ public class LtoRetentionExecutionService {
 //@Scheduled(cron = "0 0 0 * * *")
 @Scheduled(cron = "*/30 * * * * *")
 public void executeRetentionJobs() {
+    log.info("🔄 Retention scheduler triggered");
 
-        log.info("🔄 Retention scheduler triggered");
+    CartridgeInfo cartridgeInfo = DetectCurrCartridge.detect(currentLtfsDrive);
 
-        CartridgeInfo cartridgeInfo = DetectCurrCartridge.detect(currentLtfsDrive);
+    if (cartridgeInfo == null || cartridgeInfo.getCartridge() == null) {
+        log.warn("⚠️ No LTO cartridge detected. Scheduler will retry later.");
+        return;
+    }
 
-        if (cartridgeInfo == null || cartridgeInfo.getCartridge() == null) {
-            log.warn("⚠️ No LTO cartridge detected. Scheduler will retry later.");
-            return;
+    LocalDateTime now = LocalDateTime.now();
+
+    jobRepository.findPendingJobs().forEach(job -> {
+        RetentionPolicy policy = job.getRetentionPolicy();
+
+        // 🔥 Catch-up job ke liye date check skip karein
+        if (job.getSpecificDocumentHeaderId() == null) {
+            LocalDateTime retentionDateTime = policy.getRetentionDateTime();
+
+            if (retentionDateTime == null) {
+                log.warn("⚠️ Job {} has no retention datetime, skipping", job.getId());
+                return;
+            }
+            if (now.isBefore(retentionDateTime)) {
+                log.info("⏳ Job {} scheduled for {}, current time {} — skipping",
+                        job.getId(), retentionDateTime, now);
+                return;
+            }
+        } else {
+            log.info("⚡ Catch-up job detected | jobId={} headerId={}",
+                    job.getId(), job.getSpecificDocumentHeaderId());
         }
 
-        LocalDateTime now = LocalDateTime.now();
-
-        jobRepository.findPendingJobs()
-                .forEach(job -> {
-
-                    RetentionPolicy policy = job.getRetentionPolicy();
-                    LocalDateTime retentionDateTime = policy.getRetentionDateTime();
-
-                    if (retentionDateTime == null) {
-                        log.warn("⚠️ Job {} has no retention datetime, skipping", job.getId());
-                        return;
-                    }
-                    if (now.isBefore(retentionDateTime)) {
-                        log.info(
-                                "⏳ Job {} scheduled for {}, current time {} — skipping",
-                                job.getId(),
-                                retentionDateTime,
-                                now
-                        );
-                        return;
-                    }
-
-                    log.info("📦 Dispatching Job ID={}", job.getId());
-                    processor.processAsync(job.getId());
-                });
-    }
+        log.info("📦 Dispatching Job ID={}", job.getId());
+        processor.processAsync(job.getId());
+    });
+}
 
 
 //    @Scheduled(cron = "0 0 2 * * *")

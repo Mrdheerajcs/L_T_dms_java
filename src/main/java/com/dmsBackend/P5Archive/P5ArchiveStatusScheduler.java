@@ -2,12 +2,11 @@ package com.dmsBackend.P5Archive;
 
 import com.dmsBackend.ArchiveWithLTO9.LtoRetentionJob;
 import com.dmsBackend.ArchiveWithLTO9.LtoRetentionJobRepository;
-import com.dmsBackend.entity.ActionTypeForReport;
-import com.dmsBackend.entity.DocumentDetails;
-import com.dmsBackend.entity.RetentionPolicy;
+import com.dmsBackend.entity.*;
 import com.dmsBackend.repository.DocumentDetailsRepository;
 import com.dmsBackend.repository.RetentionPolicyRepository;
 import com.dmsBackend.service.DocumentActivityReportService;
+import com.dmsBackend.service.DocumentTransferLogService;
 import com.dmsBackend.utils.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +38,8 @@ public class P5ArchiveStatusScheduler {
 
     private final P5RestoreApiService statusService;
 
+    @Autowired
+    private DocumentTransferLogService transferLogService;
     @Autowired
     private CurrentUser currentUser;
 
@@ -193,7 +194,7 @@ public class P5ArchiveStatusScheduler {
         jobRepo.save(job);
 
         Long ltoJobId = job.getId();
-        log.info("🔍 Fetching DocumentDetails by ltoJobId='{}'", ltoJobId); //45
+        log.info("🔍 Fetching DocumentDetails by ltoJobId='{}'", ltoJobId);
 
         P5RequestResponce p5RR = p5RequestRepo.findByLtoRetentionJobId(ltoJobId);
 
@@ -218,6 +219,7 @@ public class P5ArchiveStatusScheduler {
             String hlpLog = "lto:";
             String archiveLocation = hlpLog + "/" + d.getPath();
             String jobId = d.getLtoJobId();
+
             documentActivityReportService.logAction(
                     d.getDocumentHeader(),
                     d,
@@ -230,6 +232,27 @@ public class P5ArchiveStatusScheduler {
                             "location", archiveLocation
                     )
             );
+
+            // 🔥 TRANSFER LOG — P5 SUCCESS
+            try {
+                DocumentTransferLog logEntry = transferLogService.logTransfer(
+                        d.getDocumentHeader(),
+                        d,
+                        TransferOutletType.P5,
+                        policy.getArchiveName(),
+                        d.getPath(),
+                        archiveLocation,
+                        d.getLtoChecksum(),
+                        policy.getId(),
+                        policy.getArchiveName(),
+                        p5RR.getP5JobId(),
+                        currentUser.getCurrentEmployeeOrThrow().getEmail(),
+                        currentUser.getCurrentEmployeeOrThrow().getId()
+                );
+                transferLogService.markSuccess(logEntry.getId(), null);
+            } catch (Exception logEx) {
+                log.warn("Failed to write P5 transfer log (non-fatal): {}", logEx.getMessage());
+            }
         }
 
         String result = clearStorageWhenP5success(docs);
@@ -237,7 +260,6 @@ public class P5ArchiveStatusScheduler {
         if ("SUCCESS".equals(result)) {
             log.info("✅ All Archived document delete operations completed");
         }
-
 
         detailRepo.saveAll(docs);
         log.info("✅ Documents updated successfully count={}", docs.size());
@@ -288,6 +310,7 @@ public class P5ArchiveStatusScheduler {
             String hlpLog = "lto:";
             String archiveLocation = hlpLog + "/" + d.getPath();
             String jobId = d.getLtoJobId();
+
             documentActivityReportService.logAction(
                     d.getDocumentHeader(),
                     d,
@@ -300,6 +323,27 @@ public class P5ArchiveStatusScheduler {
                             "location", archiveLocation
                     )
             );
+
+            // 🔥 TRANSFER LOG — P5 FAILED
+            try {
+                DocumentTransferLog logEntry = transferLogService.logTransfer(
+                        d.getDocumentHeader(),
+                        d,
+                        TransferOutletType.P5,
+                        policy.getArchiveName(),
+                        d.getPath(),
+                        null,
+                        null,
+                        policy.getId(),
+                        policy.getArchiveName(),
+                        p5RR.getP5JobId(),
+                        currentUser.getCurrentEmployeeOrThrow().getEmail(),
+                        currentUser.getCurrentEmployeeOrThrow().getId()
+                );
+                transferLogService.markFailed(logEntry.getId(), "P5 status: " + reason);
+            } catch (Exception logEx) {
+                log.warn("Failed to write P5 failure transfer log (non-fatal): {}", logEx.getMessage());
+            }
         }
 
         detailRepo.saveAll(docs);

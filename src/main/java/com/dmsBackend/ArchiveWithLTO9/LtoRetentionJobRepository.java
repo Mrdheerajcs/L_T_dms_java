@@ -57,4 +57,9 @@ public interface LtoRetentionJobRepository
 
 
     Optional<LtoRetentionJob> findByRetentionPolicyId(Long retentionPolicyId);
+
+
+    List<LtoRetentionJob> findByRetentionPolicyIdAndStatus(Long policyId, LtoRetentionJob.JobStatus status);
+
+    Optional<LtoRetentionJob> findByRetentionPolicyIdAndSpecificDocumentHeaderId(Long policyId, Integer specificDocumentHeaderId);
 }

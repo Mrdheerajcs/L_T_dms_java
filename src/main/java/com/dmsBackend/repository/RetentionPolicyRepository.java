@@ -122,6 +122,9 @@ public interface RetentionPolicyRepository extends JpaRepository<RetentionPolicy
             @Param("approvedOn") LocalDateTime approvedOn
     );
 
+    @Query("SELECT r FROM RetentionPolicy r WHERE :approvedOn BETWEEN r.fromDate AND r.toDate ORDER BY r.id DESC")
+    List<RetentionPolicy> findAllPoliciesByApprovedOn(@Param("approvedOn") LocalDateTime approvedOn);
+
 
     @Query("""
     SELECT r FROM RetentionPolicy r
